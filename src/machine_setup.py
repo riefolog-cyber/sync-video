@@ -187,11 +187,15 @@ def _gpus_linux() -> list[str]:
             if etichetta and etichetta not in sysfs:
                 sysfs.append(etichetta)
     except Exception:
+        # L'elencazione e' andata in errore: solo i risultati raccolti prima
+        # dell'errore provano che il probe ha funzionato.
         if sysfs:
             _probe_riuscita()
         return sysfs
-    if sysfs:
-        _probe_riuscita()
+    # Enumeration completata senza errori: "nessuna GPU" e' un RISULTATO,
+    # non un probe fallito. Senza questo, una macchina headless senza pciutils
+    # veniva segnalata come "rilevamento non riuscito" a ogni run.
+    _probe_riuscita()
     return sysfs
 
 
@@ -776,7 +780,10 @@ def machine_setup(args: _TranscriberArgs, force: bool = False) -> None:
             getattr(args, "openvino_device", rec.get("openvino_device")),
         )
     elif getattr(args, "whisper_device", "cpu") == "cuda":
-        log.info("   Device faster-whisper effettivo: CUDA (float16)")
+        log.info(
+            "   Device faster-whisper effettivo: CUDA (%s)",
+            getattr(args, "whisper_compute_type", "float16"),
+        )
     else:
         log.info(
             "   Device faster-whisper effettivo: %s (%s)",

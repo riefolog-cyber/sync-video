@@ -3273,7 +3273,10 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
     # I comandi a uscita anticipata non eseguono la pulizia: accettare
     # `--review --clean-cache --include-models --yes` faceva credere che i
     # modelli fossero stati rimossi mentre restavano intatti.
-    uscita_anticipata = ("review", "solo_riepilogo", "cache_du")
+    uscita_anticipata = (
+        "review", "solo_riepilogo", "cache_du", "version", "frozen_report",
+        "prefetch_models", "openvino_download",
+    )
     if args.clean_cache and any(getattr(args, flag, False) for flag in uscita_anticipata):
         log.error(
             "\n❌ --clean-cache non puo' essere usato insieme a %s: quei comandi "

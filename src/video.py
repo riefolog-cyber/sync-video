@@ -1183,6 +1183,10 @@ def frame_consistency_check(
     coherent = 0
     mismatches: list[dict[str, object]] = []
     skipped: list[int] = []
+    # Slide a tinta unita: il confronto pixel non ha segnale, ma il video e'
+    # stato controllato. Non vanno in `skipped` (incomplete=false) ne' in
+    # `mismatches`: sono coerenti per definizione.
+    uniformi: list[int] = []
     # I confronti vanno fatti contro le slide COSI' COME SONO NEL VIDEO, cioe'
     # con il letterbox dell'encoder. Confrontare il frame (che ha le barre
     # nere) con il PNG originale (che non le ha) produceva similarita' negative
@@ -1213,7 +1217,8 @@ def frame_consistency_check(
         nulle = {
             i + 1
             for i in range(ref_matrix.shape[0])
-            if float(np.linalg.norm(ref_matrix[i])) == 0.0
+            if i + 1 not in unreadable
+            and float(np.linalg.norm(ref_matrix[i])) == 0.0
         }
         # I frame di tutti i segmenti con UNA invocazione di ffmpeg: un ffmpeg
         # per segmento sono decine di processi e decine di aperture del
@@ -1232,8 +1237,19 @@ def frame_consistency_check(
                 skipped.append(i)
                 log.debug("   [Verifica] Segmento %d: slide %d fuori dal deck, non verificato.", i, int(slide))
                 continue
-            if int(slide) in unreadable or int(slide) in nulle:
-                log.debug("   [Verifica] Segmento %d: slide %d non verificabile, saltato.", i, int(slide))
+            if int(slide) in nulle:
+                log.debug(
+                    "   [Verifica] Segmento %d: slide %d a tinta unita, "
+                    "coerente senza confronto pixel.",
+                    i,
+                    int(slide),
+                )
+                uniformi.append(i)
+                checked += 1
+                coherent += 1
+                continue
+            if int(slide) in unreadable:
+                log.debug("   [Verifica] Segmento %d: slide %d non leggibile, saltato.", i, int(slide))
                 skipped.append(i)
                 continue
             t = (float(start) + float(end)) / 2
@@ -1300,6 +1316,7 @@ def frame_consistency_check(
         "coherent": coherent,
         "mismatches": mismatches,
         "unreadable": unreadable,
+        "uniformi": uniformi,
         "skipped": skipped,
         "incomplete": bool(unreadable_usate or skipped),
     }

@@ -362,7 +362,10 @@ def openvino_model_id_ok(model_dir: Path, model_id: str) -> bool:
     try:
         grezzo = json.loads((model_dir / _OPENVINO_ID_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return True
+        # Cartella storica SENZA marcatore: puo' essere solo il modello di
+        # default. Con un ID personalizzato riusarla vorrebbe dire trascrivere
+        # con un modello diverso da quello annunciato nel report.
+        return model_id == DEFAULT_OPENVINO_MODEL_ID
     if not isinstance(grezzo, dict):
         # Marcatore corrotto: non e' una prova di un ID diverso. Si tratta
         # come "non noto" (cartella storica) invece di far crashare setup,
@@ -397,7 +400,9 @@ def download_openvino_model(model_dir: Path, model_id: str = DEFAULT_OPENVINO_MO
         # Cartella scritta prima che il marcatore esistesse: e' il modello di
         # default, non un ID diverso. Riscaricarla farebbe perdere ore di
         # download a ogni aggiornamento su installazioni gia' funzionanti.
-        if not marcatore_presente or salvato.get("model_id") == model_id:
+        if (
+            marcatore_presente and salvato.get("model_id") == model_id
+        ) or (not marcatore_presente and model_id == DEFAULT_OPENVINO_MODEL_ID):
             return model_dir
         log.warning(
             "   ⚠️ Modello OpenVINO in %s non e' %s (e' %s): lo sostituisco.",
@@ -1495,9 +1500,14 @@ def _collect_words(
         parola nuova che comincia davvero sul taglio (nessun riscontro nel
         testo gia' salvato).
         """
-        if limite is None or inizio > limite:
+        if limite is None:
             return False
         fine_sovrapposizione = limite + _SOVRAPPOSIZIONE_RIPRESA
+        # Il decoder puo' assegnare alla prima parola della coda un istante
+        # POCO dopo il taglio (0.01, 0.1s: VAD/padding). Il vecchio guard
+        # `inizio > limite` scartava proprio quei casi, lasciando il doppione.
+        if inizio < limite or inizio > fine_sovrapposizione:
+            return False
         return any(
             limite <= inizio_salvato <= fine_sovrapposizione
             for inizio_salvato in gia_per_testo.get(testo.strip().lower(), ())

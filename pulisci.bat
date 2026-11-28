@@ -65,10 +65,14 @@ if /i "%RISPOSTA%"=="n" goto annulla
 set "ERRORI=0"
 echo.
 echo --- cache ---
+rem La cache puo' essere spostata da SYNC_VIDEO_CACHE_DIR nel .env: cancellare
+rem sempre ".cache" faceva dire "Pulizia finita" mentre quella vera restava.
+set "CACHE_REALE=.cache"
+for /f "usebackq delims=" %%P in (`python -c "import sys; sys.path.insert(0,'src'); from config import CACHE_DIR; print(CACHE_DIR)" 2^>NUL`) do set "CACHE_REALE=%%P"
 rem rd /s /q non chiede conferma: la domanda e' gia' stata fatta sopra.
 rem Controllare ERRORLEVEL: un file bloccato lasciava la cartella li'
 rem mentre il messaggio diceva "rimossa", e l'uscita era 0.
-for %%D in (".cache" ".mypy_cache" ".ruff_cache" "src\.mypy_cache" "__pycache__" "temp_slides" ".analysis_frames" ".analysis_refs") do (
+for %%D in ("!CACHE_REALE!" ".mypy_cache" ".ruff_cache" "src\.mypy_cache" "__pycache__" "temp_slides" ".analysis_frames" ".analysis_refs") do (
     if exist "%%~D" (
         rd /s /q "%%~D" 2>NUL
         if errorlevel 1 (

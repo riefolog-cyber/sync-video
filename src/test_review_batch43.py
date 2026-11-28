@@ -40,12 +40,16 @@ import prova_materiale_reale as pmr  # noqa: E402
 
 class TestHardwareECache(unittest.TestCase):
     def test_probe_lspci_mancato_non_butta_la_gpu_di_nvidia_smi(self) -> None:
-        def falso_run(cmd: list[str], timeout: int = 30) -> str:
+        # NON patchare `_run`: e' proprio la funzione che marca il fallimento.
+        # Si patcha subprocess.run perche' la logica reale giri davvero.
+        def falso_subprocess(cmd: list[str], **kw: object) -> object:
             if cmd[0] == "lspci":
                 raise FileNotFoundError("pciutils assente")
             if cmd[0] == "nvidia-smi":
-                return "GPU 0: NVIDIA A100-SXM4-40GB\n"
-            return ""
+                return SimpleNamespace(
+                    returncode=0, stdout="GPU 0: NVIDIA A100-SXM4-40GB\n", stderr=""
+                )
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
 
         args = SimpleNamespace(
             openvino_model_dir="ov",
@@ -56,7 +60,8 @@ class TestHardwareECache(unittest.TestCase):
             video_encoder="auto",
         )
         with (
-            mock.patch.object(machine_setup, "_run", side_effect=falso_run),
+            mock.patch.object(machine_setup.sys, "platform", "linux"),
+            mock.patch.object(machine_setup.subprocess, "run", side_effect=falso_subprocess),
             mock.patch.object(machine_setup, "_write_hardware") as salva,
             mock.patch.object(machine_setup, "_provision", side_effect=lambda rec, d: rec),
             mock.patch.object(machine_setup, "_validate", side_effect=lambda rec, d: rec),
@@ -67,6 +72,7 @@ class TestHardwareECache(unittest.TestCase):
         ):
             machine_setup.machine_setup(args, force=True)
         self.assertTrue(salva.called)
+        self.assertTrue(any("NVIDIA" in g for g in salva.call_args.args[0]))
         self.assertFalse(machine_setup._ULTIMO_PROBE_FALLITO)
 
     def test_json_non_utf8_non_abortisce_i_reader(self) -> None:
@@ -158,7 +164,9 @@ class TestReportEVideo(unittest.TestCase):
                     "video.mp4", [(1, 0.0, 10.0)], [str(percorso)], base / "verify"
                 )
         self.assertEqual(esito["mismatches"], [])
-        self.assertTrue(esito["incomplete"])
+        self.assertFalse(esito["incomplete"])
+        self.assertEqual(esito["checked"], 1)
+        self.assertEqual(esito["coherent"], 1)
 
     def test_video_riusato_con_encoder_non_dice_gpu(self) -> None:
         output: list[str] = []

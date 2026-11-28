@@ -54,7 +54,7 @@ from config import (
     DEFAULT_SEMANTIC_TEMPERATURE,
     log,
 )
-from timeline import reconcile_timeline
+from timeline import filter_anchor_remaps, reconcile_timeline
 
 try:
     from fastembed import TextEmbedding
@@ -2341,8 +2341,12 @@ def verify_anchor_mapping_embedding(
             descends = any(best_seq[i] < best_seq[i - 1] for i in range(1, len(best_seq)))
             has_duplicates = len(set(best_seq)) != len(best_seq)
             if not (has_duplicates and not descends):
-                kept = _lis_positions(best_seq)
-                kept_pairs = [ordered[i] for i in kept]
+                kept = set(_lis_positions(best_seq))
+                # Un'ancora CONFERMATA dal contenuto (off==0) e' un fatto: la
+                # LIS non la butta via per far stare un rimappo isolato.
+                kept.update(i for i, (_, _, off) in enumerate(ordered) if off == 0)
+                kept_ordinati = sorted(kept)
+                kept_pairs = [ordered[i] for i in kept_ordinati]
                 remaps = [
                     (spoken, spoken + off) for spoken, _, off in kept_pairs if off != 0
                 ]
@@ -2402,10 +2406,27 @@ def verify_anchor_mapping_embedding(
                             len(ordered),
                         )
                     return _done(None, True)
+                # La stessa regola del percorso deterministico: un rimappo
+                # isolato e' quasi sempre il contenuto della slide SUCCESSIVA,
+                # non uno spostamento della numerazione. Senza questo filtro
+                # due offset isolati e discordi bastavano a riscrivere ancore
+                # che il contenuto aveva invece confermato.
+                accettati, _scartati = filter_anchor_remaps(
+                    anchors, dict(remaps)
+                )
+                corrected = {
+                    accettati.get(s, s): t for s, t, _off in kept_pairs
+                }
+                remaps = [
+                    (s, accettati[s])
+                    for s, _ in remaps
+                    if s in accettati
+                ]
                 if (
                     len(remaps) >= 2
                     and len(corrected) == len(kept)
                     and set(corrected) != set(anchors)
+                    and all(1 <= s <= total_slides for s in corrected)
                 ):
                     log.info(
                         "   [Ancore] Drift progressivo corretto dagli embeddings: "

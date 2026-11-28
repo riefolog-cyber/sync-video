@@ -873,7 +873,9 @@ _COUNT_DETERMINERS = frozenset(
 
 # Separatori che interrompono la ricerca del determinante all'indietro: oltre
 # questi, il determinante non governa più il numero ("e poi le 13 slide" conta).
-_COUNT_BREAKS = frozenset({",", ".", "?", "!", "e", "ma", "però", "poi", "quando", "se"})
+# Le parole sono in forma NORMALE (senza accenti): `_normalize` mappa `però`
+# in `pero`, quindi la forma con l'accento non poteva mai essere trovata.
+_COUNT_BREAKS = frozenset({",", ".", "?", "!", "e", "ma", "pero", "poi", "quando", "se"})
 
 
 def _preceded_by_determiner(words: list[Word], num_idx: int, lookback: int = 3) -> bool:

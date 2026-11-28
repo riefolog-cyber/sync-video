@@ -2160,7 +2160,8 @@ def _openvino_model_fingerprint(args: Any) -> str:
     chiave separata da '_' che `_spiega_trascrizione_rifatta` sa leggere.
     L'hash identifica comunque in modo univoco cartella + ID del modello.
     """
-    identita = f"{args.openvino_model_dir}|{DEFAULT_OPENVINO_MODEL_ID}"
+    cartella = vars(args).get("openvino_model_dir", "") if hasattr(args, "__dict__") else ""
+    identita = f"{cartella}|{DEFAULT_OPENVINO_MODEL_ID}"
     return hashlib.sha1(identita.encode("utf-8")).hexdigest()[:12]
 
 
@@ -2235,7 +2236,9 @@ def _trascrizione_equivalente(chiave: str, params: dict[str, str]) -> str | None
             continue
         try:
             dati = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except (OSError, ValueError):
+            # UnicodeDecodeError e' ValueError, non JSONDecodeError: un file
+            # con un byte rotto faceva morire la run prima dell'OCR.
             continue
         if not isinstance(dati, dict):
             continue
@@ -2493,6 +2496,8 @@ def _beam_ab_cache_key(slides_key: str, audio_hash: str, args: Any) -> str:
             f"ba{campo('whisper_batch')}",
             f"lg{campo('lang')}",
             f"ov{campo('openvino_model_dir')}",
+            f"ovd{campo('openvino_device')}",
+            f"ovm{re.sub(r'[^A-Za-z0-9]+', '-', str(_openvino_model_fingerprint(args))).strip('-')}",
         ]
     )
 
@@ -3808,6 +3813,18 @@ def _main_impl(argv: list | None = None) -> None:
         attive: set[str] = set()
         try:
             pdf_qui = args.pdf_path
+            # Stessa ricerca della run vera: un deck con nome personalizzato
+            # (lezione.pptx) o un doppio download deve conservare le sue cache,
+            # non finire in "pulizia piena" perche' presentazione.pdf non c'e'.
+            if not pdf_qui.exists():
+                alternate = [
+                    pdf_qui.with_suffix(ext) for ext in (".pptx", ".ppt", ".pdf")
+                ]
+                pdf_qui = next((p for p in alternate if p.exists()), pdf_qui)
+            if not pdf_qui.exists() and args.pdf == DEFAULT_PDF:
+                trovato = find_presentation_file(BASE_DIR)
+                if trovato is not None:
+                    pdf_qui = trovato
             audio_qui: Path | None = Path(args.audio) if args.audio else None
             if audio_qui is None:
                 audio_qui = find_audio_file(BASE_DIR)
@@ -4224,6 +4241,10 @@ def _main_impl(argv: list | None = None) -> None:
                 # testo e' quello che conta, non il nome del file).
                 cached = _load_cache(_chiave_trascrizione_equivalente)
                 if cached:
+                    # Il referto deve citare IL FILE letto: altrimenti --review
+                    # cerca una chiave inesistente e ricade sulla trascrizione
+                    # piu' recente, che puo' essere un altro beam.
+                    chiave_parole_effettiva = _chiave_trascrizione_equivalente
                     log.info(
                         "2. [CACHE] Trascrizione recuperata dalla cache con un nome "
                         "diverso ma gli stessi parametri: nessuna decodifica."
@@ -5459,6 +5480,16 @@ def _main_impl(argv: list | None = None) -> None:
                 output_path=Path(args.output_video),
             )
         _save_sync_report(sync_report)
+        # Le slide che l'utente ha chiesto di NON mostrare non possono reggere
+        # un abort --strict-sync: il filtro qui sotto le sostituisce con la
+        # precedente valida, e i verdetto calcolati su di loro non valgono piu'
+        # per cio' che apparira' nel video.
+        skip_set: set[int] = set()
+        if args.skip_slides:
+            skip_set = {
+                int(x) for x in args.skip_slides.split(",") if x.strip().isdigit()
+            }
+            skip_set &= set(range(1, total_slides + 1))
         if anomalous:
             coherent = sorted(
                 slide_ids[pos] for pos, v in verdicts.items() if v == "coerente" and pos < len(slide_ids)
@@ -5466,7 +5497,9 @@ def _main_impl(argv: list | None = None) -> None:
             misaligned = [
                 (slide_ids[pos], d)
                 for pos, s, d in anomalous
-                if pos < len(slide_ids) and verdicts.get(pos) == "disallineata"
+                if pos < len(slide_ids)
+                and verdicts.get(pos) == "disallineata"
+                and slide_ids[pos] not in skip_set
             ]
             uncertain = [
                 (slide_ids[pos], d)
@@ -5542,7 +5575,7 @@ def _main_impl(argv: list | None = None) -> None:
                     durations[0],
                     slide_ids[0],
                 )
-                if args.strict_sync:
+                if args.strict_sync and slide_ids[0] not in skip_set:
                     _abort_senza_video(
                         sync_report,
                         f"Sincronizzazione sospetta: la prima sezione ({durations[0]:.0f}s) "
@@ -5570,8 +5603,7 @@ def _main_impl(argv: list | None = None) -> None:
                     "(attesi numeri di slide separati da virgole).",
                     ", ".join(repr(x) for x in non_validi),
                 )
-            skip_set = {int(x) for x in token_slide if x.isdigit()}
-            skip_set &= set(range(1, total_slides + 1))
+            # `skip_set` e' gia' stato calcolato prima dei gate strict-sync.
             if skip_set:
                 replaced: dict[int, int] = {}
                 posizioni_cambiate: set[int] = set()

@@ -104,9 +104,17 @@ def _conta_test(argomenti: str) -> int | None:
     """Quanti test esegue davvero il comando `python -m unittest <argomenti>`.
 
     Carica i moduli con lo stesso loader di unittest (nessun test viene
-    eseguito). Un comando che non si carica non deve far fallire questo
-    controllo: si salta restituendo None.
+    eseguito). Un comando che NON si carica e' un errore: restituire None
+    faceva saltare il controllo in silenzio proprio quando la documentazione
+    citava un modulo rinominato.
     """
+    def _verifica(suite: unittest.TestSuite) -> None:
+        # `loadTestsFromName` NON solleva per un modulo inesistente: restituisce
+        # un `_FailedTest` che `countTestCases()` conta come 1 test valido.
+        for test in suite:
+            if type(test).__name__ == "_FailedTest":
+                raise RuntimeError(f"modulo non caricabile: {test}")
+
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
     if "discover" in argomenti:
@@ -122,17 +130,19 @@ def _conta_test(argomenti: str) -> int | None:
                 partenza = RADICE / partenza
         try:
             suite.addTests(loader.discover(str(partenza), pattern="test_*.py", top_level_dir=str(partenza)))
-        except Exception:
-            return None
+        except Exception as e:
+            raise RuntimeError(f"discover non carica i test: {e}") from e
+        _verifica(suite)
         return suite.countTestCases()
     moduli = [a for a in argomenti.split() if a and not a.startswith("-")]
     if not moduli:
-        return None
+        raise RuntimeError("comando senza moduli da caricare")
     for nome in moduli:
         try:
             suite.addTests(loader.loadTestsFromName(nome))
-        except Exception:
-            return None
+        except Exception as e:
+            raise RuntimeError(f"modulo {nome} non caricabile: {e}") from e
+    _verifica(suite)
     return suite.countTestCases()
 
 
@@ -149,6 +159,16 @@ class TestDefaultDocumentati(unittest.TestCase):
             "DEFAULT_WHISPER_DEVICE": "cpu",
             "DEFAULT_WHISPER_COMPUTE_TYPE": "int8",
             "DEFAULT_OCR_LANG": "ita",
+            # Tutti gli altri default derivati da .env che finiscono nella
+            # tabella: senza neutralizzarli, un WHISPER_BEAM=5 nel .env (una
+            # configurazione documentata e lecita) faceva fallire il test.
+            "DEFAULT_WHISPER_BEAM": 1,
+            "DEFAULT_AUTO_BEAM": True,
+            "DEFAULT_MIN_SEGMENT_SECONDS": 8.0,
+            "DEFAULT_MIN_ANCHOR_COVERAGE": 0.5,
+            "DEFAULT_VIDEO_BUFFER_SEC": 3.0,
+            "DEFAULT_TAIL_RECOVERY_RATIO": 1.5,
+            "DEFAULT_RECOVERY_MAX_ZONE_SHARE": 0.5,
         }
         with contextlib.ExitStack() as stack:
             for nome, valore in default_da_env.items():
@@ -239,8 +259,10 @@ class TestConteggiDocumentati(unittest.TestCase):
                 comando = _COMANDO_TEST.search(riga)
                 if not comando:
                     continue
-                atteso = _conta_test(comando.group("argomenti").strip())
-                if atteso is None:
+                try:
+                    atteso = _conta_test(comando.group("argomenti").strip())
+                except RuntimeError as e:
+                    problemi.append(f"{doc.name}:{indice + 1}  {e}")
                     continue
                 # Il numero sta dopo il comando o, come nelle doc, nella riga
                 # di commento subito sopra.

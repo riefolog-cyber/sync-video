@@ -276,11 +276,14 @@ def prova_ffmpeg(r: Relazione) -> None:
             # di questa macchina, verra' ignorato dalla run: non annunciarlo
             # come "effettivo" in un referto che dice [OK].
             vendor = _video_vendor(detect_gpus() or [])
-            compatibile = (
-                candidato == "libx264"
-                or choose_video_encoder(
-                    vendor,
-                    frozenset(encoder_compilati) | {"libx264", candidato},
+            # Il candidato deve essere COMPILATO: aggiungerlo all'insieme
+            # passato a choose_video_encoder lo faceva sembrare disponibile
+            # anche quando ffmpeg non lo aveva, e il referto diceva OK su un
+            # encoder che la run non poteva usare.
+            compatibile = candidato == "libx264" or (
+                candidato in encoder_compilati
+                and choose_video_encoder(
+                    vendor, frozenset({candidato, "libx264"})
                 )
                 == candidato
             )

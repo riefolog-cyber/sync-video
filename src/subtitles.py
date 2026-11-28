@@ -515,7 +515,14 @@ def _titolo_da_testo(testo: str, numero: int) -> str:
 
 def _titolo_da_frammento(frammento: str, numero: int) -> str:
     raw = " ".join(frammento.split())
-    raw = re.sub(r"^\s*\d+[.)]?\s+", "", raw)  # numero di pagina ("15 La via...")
+    # Il numero in testa e' quello di pagina SOLO se coincide con la slide:
+    # "1984 George Orwell" e' un titolo che comincia con un anno, non "slide 15".
+    prefix = re.match(r"^\s*(\d+)[.)]?\s+", raw)
+    # Un anno (1984, 1948) e' >999 e non e' mai un numero di pagina: le slide
+    # numerate stampano 1..N, anche quando l'indice della sequenza e' diverso
+    # (--skip-slides). Quindi si confronta con una soglia, non con l'indice.
+    if prefix and int(prefix.group(1)) < 1000:
+        raw = raw[prefix.end():]
     if " = " in raw[:40]:
         raw = raw.split(" = ", 1)[1]  # "muss. e ion. = Il titolo"
     parole_maiuscole = raw.split()
@@ -584,7 +591,12 @@ def _titolo_da_frammento(frammento: str, numero: int) -> str:
     while parole:
         originale = parole[0]
         pulita = originale.lower().strip(".,;:!?\"'“”‘’")
-        if not any(c.isalpha() for c in pulita) or pulita in _RUMORE_IN_TESTA:
+        # Un numero in testa e' testo (l'anno di "1984 George Orwell"): solo
+        # il numero di pagina uguale a `numero` e' stato tolto sopra.
+        if (
+            not any(c.isalpha() for c in pulita)
+            and not (pulita.isdigit() and int(pulita) >= 1000)
+        ) or pulita in _RUMORE_IN_TESTA:
             parole.pop(0)
             continue
         if pulita in _ARTICOLI_TITOLO:

@@ -5,8 +5,8 @@ proposte sono state fatte o hanno una risposta esplicita. Questo file resta
 come registro delle **decisioni**, non delle operazioni — i dettagli di ogni
 cambiamento sono nei messaggi di commit e nei commenti del codice.
 
-Ultimo aggiornamento: batch 43 (revisione delle revisioni, hardware/cache e
-report/video), dopo il batch 42.
+Ultimo aggiornamento: batch 44 (revisione delle revisioni, decoder e
+orchestrazione), dopo il batch 43.
 Il piano resta un registro delle decisioni: i dettagli sono nei messaggi di
 commit e nei test.
 
@@ -1595,6 +1595,40 @@ scontato Whisper su ARM, dove non viene piu' scaricato.
 Verifiche: `ruff` e `mypy` puliti (win32/linux/darwin), 1930 test verdi,
 `controlli.py` 6/6.
 
+## Batch 44 — revisione delle revisioni (2026-11)
+
+Trentaduesima revisione: le correzioni del batch 43 e le aree decoder/titoli,
+orchestrazione e strumenti. 19 difetti corretti con test in
+`test_review_batch44.py`; il test vacuo del batch 43 sul fallback GPU e' stato
+riscritto per esercitare la funzione vera.
+
+**Hardware e orchestrazione.** Una scansione sysfs completata senza trovare GPU
+veniva ancora creduta un probe fallito (warning e rilevamento ripetuti a ogni
+run). Il log diceva "CUDA (float16)" anche quando il decodificatore girava in
+int8. Un `VIDEO_ENCODER` valido ma non compilato restava [OK]. Un byte non UTF-8
+in una trascrizione faceva morire la run prima dell'OCR. `--clean-cache` veniva
+ignorato in silenzio con `--version`/`--frozen-report`, e non riconosceva un deck
+con nome personalizzato, cancellando cache vive. La chiave A/B non includeva il
+device e l'ID del modello OpenVINO. Il report citava una chiave di trascrizione
+inesistente dopo il riuso di una cache con nome diverso. I gate `--strict-sync`
+si appoggiavano a verdetto su slide che `--skip-slides` stesso dichiara non
+applicabili.
+
+**Titoli, trascrizione e verifica.** Un anno in testa al titolo ("1984 George
+Orwell") veniva scambiato per numero di pagina. Il doppione al giunto della
+ripresa sopravviveva se il decoder gli assegnava 0.05s invece di 0. Una cartella
+IR senza marcatore veniva riusata anche con un `OPENVINO_MODEL_ID`
+personalizzato. "Però" non interrompeva la frase perche' il set di separatori
+conteneva la forma accentata, mentre il confronto e' sulla forma normalizzata.
+Rimappi isolati delle ancore venivano accettati anche quando due ancore
+confermavano la numerazione. Una slide a tinta unita faceva ancora abortire
+`--strict-sync` (ora e' contata come coerente senza confronto pixel). Infine
+`confronta-embedding.ps1` e `pulisci.bat` segnalavano successo rispettivamente
+con zero modelli validati e con la cache spostata dal `.env` intatta.
+
+Verifiche: `ruff` e `mypy` puliti (win32/linux/darwin), 1949 test verdi,
+`controlli.py` 6/6.
+
 ## Stato delle voci
 
 | # | Voce | Stato |
@@ -1690,5 +1724,5 @@ e fa fallire la CI su tutte e tre le versioni di Python, perché mypy
 valuta la condizione e sul ramo non-Windows il nome risulta non definito.
 È successo, e i test in CI non erano nemmeno arrivati a girare.
 
-Stato all'ultimo lancio (batch 43): ruff pulito, mypy pulito su tre
-piattaforme, 1930 test verdi, `_debug_hardware.py` e controlli 6/6.
+Stato all'ultimo lancio (batch 44): ruff pulito, mypy pulito su tre
+piattaforme, 1949 test verdi, `_debug_hardware.py` e controlli 6/6.

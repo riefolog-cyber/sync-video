@@ -170,3 +170,13 @@ if ($candidates) {
 } else {
     Write-Host "Nessun modello valutabile." -ForegroundColor Yellow
 }
+
+# Un confronto in cui OGNI modello e' fallito (o non e' stato riconosciuto) NON
+# e' un successo: l'automazione vedeva $LASTEXITCODE=0 e credeva che l'A/B
+# fosse andato a buon fine.
+$falliti = @($results | Where-Object { $_.Anomalie -ne "0" -or $null -eq $_.SimMedia })
+if ($falliti.Count -gt 0 -or $results.Count -eq 0) {
+    Write-Host "Confronto NON riuscito: $($falliti.Count)/$($results.Count) modelli con anomalie." -ForegroundColor Red
+    exit 1
+}
+exit 0
