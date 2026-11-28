@@ -70,7 +70,7 @@ from config import (
     openvino_device_available,
     openvino_model_complete,
 )
-from hardware import choose_video_encoder, ffmpeg_encoders
+from hardware import choose_video_encoder, encoder_valido, ffmpeg_encoders
 
 MACHINE_CONFIG_PATH = CACHE_DIR / "machine_setup.json"
 
@@ -507,6 +507,18 @@ def _apply_video_encoder(args: _TranscriberArgs, gpus: list[str]) -> None:
     scelto = (getattr(args, "video_encoder", "auto") or "auto").strip()
     if scelto == "auto":
         scelto = os.environ.get("VIDEO_ENCODER", "").strip()
+        # La CLI rifiuta i valori non noti con choices: il .env, che non passa
+        # da argparse, li accettava e poi ffmpeg ripiegava su libx264 mentre
+        # il log e il referto dichiaravano "GPU accelerata".
+        if scelto and not encoder_valido(scelto):
+            log.warning(
+                "   VIDEO_ENCODER='%s' non e' un encoder noto: lo ignoro e "
+                "lascio scegliere alla run (come --video-encoder auto).",
+                scelto,
+            )
+            scelto = ""
+        elif scelto:
+            scelto = scelto.lower()
     if not scelto:
         scelto = choose_video_encoder(_video_vendor(gpus), ffmpeg_encoders())
     args.video_encoder = scelto
@@ -694,7 +706,18 @@ def machine_setup(args: _TranscriberArgs, force: bool = False) -> None:
             gpus = []
             fresh_detection = False
         else:
-            _write_hardware(gpus)
+            # La cache hardware e' best-effort come tutte le altre: una cartella
+            # in sola lettura, un ACL o il disco pieno non devono abortire la
+            # run prima dell'OCR. L'elenco appena rilevato resta valido in
+            # memoria e `fresh_detection` fa comunque girare il provisioning.
+            try:
+                _write_hardware(gpus)
+            except OSError as e:
+                log.warning(
+                    "   GPU rilevate ma non salvate in cache (%s): uso comunque "
+                    "il risultato di questa run e riprovo al prossimo avvio.",
+                    e,
+                )
             log.info("   GPU rilevate: %s", ", ".join(gpus) if gpus else "(nessuna)")
     else:
         fresh_detection = False

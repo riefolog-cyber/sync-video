@@ -364,6 +364,10 @@ def _make_embed_fn(model: TextEmbedding, batch_size: int | None = None) -> Embed
             # Anche un embedding fallito è tempo speso: va contato.
             _EMBED_SECONDS += time.time() - t0
         arr = np.vstack(vecs)
+        # Un backend puo' restituire inf (overflow float32): senza questa
+        # guardia `inf/inf` diventerebbe NaN e avvelenerebbe la matrice di
+        # similarita' e la cache. Stessa difesa di FunctionEmbedder.embed.
+        np.copyto(arr, 0.0, where=~np.isfinite(arr))
         norms = np.linalg.norm(arr, axis=1, keepdims=True)
         norms[norms == 0] = 1.0
         return cast(np.ndarray, arr / norms)
@@ -514,6 +518,13 @@ def _riuso_parziale(
                     if riga >= len(chiavi) or str(chiavi[riga]) != wanted[pos]:
                         raise ValueError("chiave di testo diversa")
                 emb = np.asarray(data["emb"], dtype=np.float32)
+                # La cache e' Content-addressed, non un contratto: una voce
+                # scritta a meta' o da una versione con vettori avvelenati puo'
+                # contenere NaN. Riusarla avrebbe propagato il NaN alla
+                # similarita' senza che nessun guard lo vedesse (il controllo
+                # esisteva solo nel percorso "lista esatta").
+                if not np.isfinite(emb).all():
+                    raise ValueError("vettori non finiti nella voce di cache")
         except (OSError, ValueError, KeyError):
             if _retry:
                 invalida_indice_embedding()
@@ -723,6 +734,11 @@ def _embed_list_and_save(
     embed_id = str(getattr(embed_fn, "embed_id", "") or "")
     if not embed_id or not _EMBED_CACHE_ENABLED:
         return arr
+    # Un embed_fn iniettabile puo' restituire valori non finiti: non scriverli
+    # in cache, altrimenti il riuso parziale li propagherebbe a run future.
+    if not np.isfinite(arr).all():
+        log.warning("   [%s] Embedding non finito: non lo metto in cache.", context)
+        return arr
     _salva_cache_voce(embed_id, texts, arr, saved)
     return arr
 
@@ -853,18 +869,26 @@ def _embed_list(embed_fn: EmbedFn, texts: Sequence[str], context: str) -> np.nda
             dimensioni = {vec.shape[0] for vec in riusati.values()}
             if len(dimensioni) == 1:
                 arr = np.stack([riusati[i] for i in range(len(texts))])
-                # Non riscrivere la voce con `saved=0`: azzererebbe il tempo
-                # misurato nelle voci da cui questi vettori vengono, e il
-                # riepilogo direbbe "0s risparmiati" su una cache che invece
-                # ha fatto risparmiare minuti. Solo memo di processo.
-                _EMBED_MEMO[_embed_cache_key(embed_id, texts)] = (arr, 0.0)
-                log.info(
-                    "   [%s] Embedding riusato per tutti i %d testi (stessi testi, "
-                    "stesso modello): nessun vettore ricalcolato.",
-                    context,
-                    len(texts),
-                )
-                return arr
+                if not np.isfinite(arr).all():
+                    # Una voce avvelenata (NaN/inf) non puo' diventare il
+                    # risultato della run: si butta e si ricalcola tutto.
+                    # Il percorso "lista esatta" ha lo stesso guard.
+                    log.warning(
+                        "   [%s] Vettori non finiti riusati dalla cache: ricalcolo.", context
+                    )
+                else:
+                    # Non riscrivere la voce con `saved=0`: azzererebbe il tempo
+                    # misurato nelle voci da cui questi vettori vengono, e il
+                    # riepilogo direbbe "0s risparmiati" su una cache che invece
+                    # ha fatto risparmiare minuti. Solo memo di processo.
+                    _EMBED_MEMO[_embed_cache_key(embed_id, texts)] = (arr, 0.0)
+                    log.info(
+                        "   [%s] Embedding riusato per tutti i %d testi (stessi testi, "
+                        "stesso modello): nessun vettore ricalcolato.",
+                        context,
+                        len(texts),
+                    )
+                    return arr
         if riusati and mancanti and len(mancanti) < len(texts):
             t0 = time.time()
             try:
@@ -883,6 +907,12 @@ def _embed_list(embed_fn: EmbedFn, texts: Sequence[str], context: str) -> np.nda
                         arr[pos] = nuovi[k]
                     for pos, vec in riusati.items():
                         arr[pos] = vec
+                    if not np.isfinite(arr).all():
+                        log.warning(
+                            "   [%s] Embedding parziale non finito: ricalcolo senza riuso.",
+                            context,
+                        )
+                        return _embed_list_and_save(embed_fn, texts, context)
                     # Il tempo della voce nuova e' il costo dei vettori
                     # ricalcolati PIU' quello dei vettori riusati (che qualcuno
                     # ha gia' pagato): cosi' il prossimo riuso dice la verita'.
@@ -1062,9 +1092,21 @@ def competition_matrix(
     narrazione a scapito dei picchi locali delle altre slide.
     """
     m = np.array(sim, dtype=np.float64, copy=True)
+    # Il vecchio guard azzerava solo il MASSIMO (mx), non la cella malata:
+    # con un inf/NaN nella riga, `m - mx` dava NaN, `exp(NaN)` dava NaN e
+    # l'intera riga diventava inutilizzabile. Si ripulisce la matrice, come
+    # fa signal_quality_report prima di misurare il segnale.
+    if not np.isfinite(m).all():
+        np.copyto(m, 0.0, where=~np.isfinite(m))
     mx = m.max(axis=1, keepdims=True)
-    mx[np.isnan(mx)] = 0.0
-    e = np.exp((m - mx) / max(temperature, 1e-3))
+    # `max(nan, 1e-3)` restituisce nan in Python: la temperatura arrivava
+    # dal .env e un valore non finito faceva esplodere la softmax.
+    try:
+        temp = float(temperature)
+    except (TypeError, ValueError, OverflowError):
+        temp = 1e-3
+    temp = temp if math.isfinite(temp) and temp > 0 else 1e-3
+    e = np.exp((m - mx) / temp)
     return cast(np.ndarray, e / e.sum(axis=1, keepdims=True))
 
 
@@ -2145,6 +2187,18 @@ def verify_anchor_mapping_embedding(
         # comunque <= righe embeddate) che finiva nei pairs, in `unconfirmed`
         # e nella stima del derive.
         if not (1 <= s <= sims.shape[0]):
+            continue
+        # Con vettori non finiti `argmax` sceglie l'indice 0 e il margine e'
+        # NaN: l'ancora veniva dichiarata "non confermata" e il mapping
+        # sospetto su dati che non potevano dare alcun parere. Le ancore sono
+        # vincoli esatti: se il contenuto non e' leggibile non si fa finta di
+        # averle verificate, e soprattutto non si avvisa l'utente a vuoto.
+        if not np.isfinite(sims).all():
+            log.info(
+                "   [Ancore] Similarita' non finita a %.1fs: lascio l'ancora "
+                "pronunciata senza verificarla dal contenuto.",
+                t,
+            )
             continue
         best = int(np.argmax(sims)) + 1  # 1-based: slide del PDF più simile
         off = best - s

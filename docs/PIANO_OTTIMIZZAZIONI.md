@@ -5,7 +5,8 @@ proposte sono state fatte o hanno una risposta esplicita. Questo file resta
 come registro delle **decisioni**, non delle operazioni — i dettagli di ogni
 cambiamento sono nei messaggi di commit e nei commenti del codice.
 
-Ultimo aggiornamento: batch 33 (encoding, A/B e diagnostiche), dopo il batch 32.
+Ultimo aggiornamento: batch 39 (revisione incrociata su cache, timeline,
+orchestrazione, titoli e diagnostica), dopo il batch 38.
 Il piano resta un registro delle decisioni: i dettagli sono nei messaggi di
 commit e nei test.
 
@@ -1379,6 +1380,63 @@ li scartava), i due bundle nello stesso secondo hanno nomi distinti, e
 `--review` con esito 3 rimuove le anteprime stale. Il riepilogo distingue zero
 pagine da una pagina e non rimanda piu' a una tabella che non stampa.
 
+## Batch 39 — revisione incrociata (2026-11)
+
+Ventiduesima revisione, in parallelo su cinque aree (semantica/cache, chunk,
+orchestrazione, titoli/subtitoli, aggiornamenti/hardware/script). 22 difetti
+tutti corretti con test in `test_review_batch39.py` (26 test nuovi, uno dei
+vecchi test "sul sorgente" reso comportamentale).
+
+**Semantica e cache.** Un vettore con `inf` (overflow float32) diventava NaN in
+`_make_embed_fn` (`inf/inf`), veniva scritto in cache e riusato dal percorso
+PARZIALE senza alcun controllo: il percorso "lista esatta" aveva il guard, gli
+altri no. Ora si azzerano i valori non finiti prima della norma, si rifiuta la
+voce di cache non finita e non si memorizza un array inutilizzabile.
+`competition_matrix` azzerava solo il MASSIMO (NaN) e non la cella malata:
+un solo `inf` rendeva NaN l'intera riga; ora si ripulisce la matrice e si
+coercisce una temperatura non finita. La verifica delle ancore, con similarità
+NaN, dichiarava quattro ancore "non confermate" e il mapping sospetto: ora
+una finestra illeggibile lascia l'ancora pronunciata senza fingere una verifica.
+
+**Finestre.** Un timestamp scritto come stringa ("1.5") passava il `float()`
+del filtro ma poi `str < float` uccideva la run. L'ultima parola esattamente
+sul confine di una finestra (durata multipla di `step`) spariva dal flusso dei
+blocchi: ora si conserva il tempo convertito e l'ultimo riquadro include il
+confine.
+
+**Orchestrazione e abort.** `--preview` e `--dry-run` riscrivevano
+`timeline_finale.json` senza video: `analysis_sync` la confrontava col video
+della run precedente. Ora la timeline viene rimossa in entrambe le uscite.
+`_abort` marcava il report `senza_video` ma lasciava la pagina leggibile della
+run buona precedente: ora aggiorna anche il riepilogo. Un abort con report già
+marcato conservava il `motivo_interruzione` VECCHIO e non cancellava la timeline;
+ora il motivo è sempre quello della run corrente e la cancellazione dipende solo
+da `timeline_valida`. I due abort `--strict-sync` dopo il rendering dicevano
+"video generato" mentre toglievano la timeline e dichiaravano "senza video":
+ora conservano la timeline, hanno un motivo stabile (`verifica_frame_*`) e non
+mentono sul video.
+
+**Aggiornamenti, hardware e script.** Una cache scaduta con PyPI irraggiungibile
+ristampava il vecchio "X -> Y" mentre l'avviso diceva che niente veniva messo in
+cache; un `ts: Infinity` la rendeva valida per sempre. `VIDEO_ENCODER` nel .env
+non passava dai `choices` della CLI: un refuso finiva su libx264 con il referto
+che dichiarava GPU. Una cache hardware non scrivibile abortiva prima dell'OCR.
+`prova_materiale_reale` usciva 1 (timeline cambiata) senza presentazione invece
+di 2 (non verificabile). `analysis_sync --video=lezione.mp4` veniva ignorato e
+analizzava il video di default: il parsing è ora un helper puro, testato anche
+nella forma con `=`.
+
+**Titoli e diagnostica.** Gli acronimi plausibili in titoli misti ("SQL
+database", "DNA culturale") venivano penalizzati come rumore OCR o tolti dalla
+testa per una whitelist incompleta. Un `numeri_slide` sporco ("n/d") faceva
+perdere SRT e capitoli già calcolati. `--review` moriva con `KeyError` su una
+parola di cache senza `word` e citava "slide 3" quando il relatore aveva detto
+"pagina 3". Infine una copia annidata di `notes` vinceva sui valori autorevoli
+in cima al report, generando falsi avvisi sulla coda non coperta.
+
+Verifiche: `ruff` e `mypy` puliti (win32/linux/darwin), 1853 test verdi,
+`controlli.py` 6/6.
+
 ## Stato delle voci
 
 | # | Voce | Stato |
@@ -1474,5 +1532,5 @@ e fa fallire la CI su tutte e tre le versioni di Python, perché mypy
 valuta la condizione e sul ramo non-Windows il nome risulta non definito.
 È successo, e i test in CI non erano nemmeno arrivati a girare.
 
-Stato all'ultimo lancio (batch 38): ruff pulito, mypy pulito su tre
-piattaforme, 1827 test verdi, `_debug_hardware.py` e controlli 6/6.
+Stato all'ultimo lancio (batch 39): ruff pulito, mypy pulito su tre
+piattaforme, 1853 test verdi, `_debug_hardware.py` e controlli 6/6.

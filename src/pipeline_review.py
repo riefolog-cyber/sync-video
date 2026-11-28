@@ -23,7 +23,7 @@ from pipeline_cache import latest_transcript_words, load_sync_report, save_sync_
 from pipeline_report import format_time as _format_time
 from pipeline_report import slide_list_text as _slide_list_text
 from riepilogo import scrivi_riepilogo
-from timeline import announcements_off_timeline
+from timeline import _is_page_word, announcements_off_timeline
 
 
 def _intero_sicuro(valore: object) -> int:
@@ -51,6 +51,26 @@ def _intero_o_none(valore: object) -> int | None:
         return None
 
 
+def _parola_annuncio(words: Sequence[Word], momento: float) -> str:
+    """La parola che il relatore ha DETTO vicino all'annuncio del numero.
+
+    "Passiamo alla pagina 3" e' un'ancora quanto "slide 3": dire all'utente
+    `annuncio 'slide 3'` citava una frase che non era stata pronunciata. Si
+    guarda la trascrizione vicina al momento dell'annuncio; il default resta
+    "slide" per i report scritti a mano e per le vecchie anteprime.
+    """
+    for w in words:
+        try:
+            inizio = float(w.get("start", 0.0))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if math.isfinite(inizio) and abs(inizio - momento) <= 1.5 and _is_page_word(
+            str(w.get("word", ""))
+        ):
+            return "pagina"
+    return "slide"
+
+
 def _boundary_preview_moments(item: dict[str, object]) -> list[tuple[str, float]]:
     """I due istanti di un confine dubbio: l'annuncio e il confine dichiarato.
 
@@ -62,8 +82,9 @@ def _boundary_preview_moments(item: dict[str, object]) -> list[tuple[str, float]
     slide = _intero_sicuro(item.get("slide"))
     mention = _numero_sicuro(item.get("mention"))
     declared = _numero_sicuro(item.get("declared"))
+    parola = str(item.get("parola") or "slide")
     return [
-        (f"parlato: annuncio 'slide {slide}' a {_format_time(mention)}", mention),
+        (f"parlato: annuncio '{parola} {slide}' a {_format_time(mention)}", mention),
         (f"video: la slide {slide} compare qui ({_format_time(declared)})", declared),
     ]
 
@@ -125,9 +146,10 @@ def _boundary_doubt_text(item: dict[str, object]) -> str:
     slide = _intero_sicuro(item.get("slide"))
     mention = _numero_sicuro(item.get("mention"))
     declared = _numero_sicuro(item.get("declared"))
+    parola = str(item.get("parola") or "slide")
     preview = f" (anteprima: {item.get('preview')})" if item.get("preview") else ""
     return (
-        f"nel parlato la slide {slide} viene annunciata a {_format_time(mention)} "
+        f"nel parlato la {parola} {slide} viene annunciata a {_format_time(mention)} "
         f"ma il video la mostra da {_format_time(declared)}: "
         + (
             "il video è in ritardo sull'annuncio"
@@ -255,6 +277,14 @@ def _review_boundary_doubts(video_path: Path, *, cache_dir: Path) -> int:
             ),
         )
         if words:
+            # Una voce di cache con la forma sbagliata (manca 'word') faceva
+            # sollevare KeyError in announcements_off_timeline: --review e'
+            # uno strumento diagnostico, non deve morire per un JSON sporco.
+            words = [
+                w
+                for w in words
+                if isinstance(w, dict) and isinstance(w.get("word"), str)
+            ]
             controllo_non_fatto = False
             # Usare solo lo `spoken_offset` (correzione manuale) ignorava
             # quella automatica del mapping: i dubbi veri venivano azzerati.
@@ -287,7 +317,12 @@ def _review_boundary_doubts(video_path: Path, *, cache_dir: Path) -> int:
                     controllo_non_fatto = True
                 else:
                     items = [
-                        {"slide": s, "mention": m, "declared": d}
+                        {
+                            "slide": s,
+                            "mention": m,
+                            "declared": d,
+                            "parola": _parola_annuncio(words, m),
+                        }
                         for s, m, d in announcements_off_timeline(
                             words,
                             starts,

@@ -252,6 +252,22 @@ _ENCODER_ARGS: dict[str, list[str]] = {
     "h264_videotoolbox": ["-c:v", "h264_videotoolbox", "-q:v", "65"],
 }
 
+# Unica fonte autoritativa di ciò che l'encoder puo' essere: la CLI, il .env e
+# machine_setup devono usare LA STESSA lista. Prima la CLI rifiutava un refuso
+# mentre il .env lo accettava, e il video veniva codificato in CPU con il
+# report che dichiarava "GPU accelerata".
+VIDEO_ENCODERS = frozenset({"auto", *_ENCODER_ARGS})
+# Ordine stabile per l'help della CLI (auto e il software prima degli accelerati).
+VIDEO_ENCODER_CHOICES = tuple(
+    ["auto", "libx264"] + [e for e in _ENCODER_ARGS if e not in ("auto", "libx264")]
+)
+
+
+def encoder_valido(nome: str) -> bool:
+    """True se il nome e' un encoder noto (o 'auto'), case-insensitive."""
+    return str(nome).strip().lower() in VIDEO_ENCODERS
+
+
 # VAAPI escluso di proposito: funziona solo con il filtro hwupload e una
 # -vaapi_device, percorsi fragili che falliscono a runtime. Megli libx264
 # che un video che non esce.

@@ -23,7 +23,7 @@ from typing import Any
 
 from hardware import PYTHON_MAX as _PYTHON_MAX
 from hardware import PYTHON_MIN as _PYTHON_MIN
-from hardware import disk_free_bytes, memory_tier, project_root, ram_total_bytes
+from hardware import VIDEO_ENCODER_CHOICES, disk_free_bytes, memory_tier, project_root, ram_total_bytes
 
 # stdout/stderr in UTF-8 con fallback 'replace': evita UnicodeEncodeError
 # (codice cp1252 di Windows) quando il bootstrap stampa emoji (es. ⏳ 🔧).
@@ -2344,7 +2344,11 @@ def _video_res_da_env(valore: str) -> tuple[int, int]:
     if not valore:
         return default
     parti = valore.strip().lower().split("x")
-    if len(parti) == 2 and all(parte.isdigit() for parte in parti):
+    # `str.isdigit()` e' true anche per cifre non-ASCII ("²", cifre arabe ecc.),
+    # ma `int()` le rifiuta: con VIDEO_RES=1280x² il modulo moriva all'IMPORT,
+    # quindi non partivano nemmeno --version e --help. Si richiedono cifre
+    # ASCII e si converte con guardia, come per ogni altro valore del .env.
+    if len(parti) == 2 and all(re.fullmatch(r"[0-9]+", parte) for parte in parti):
         larghezza, altezza = int(parti[0]), int(parti[1])
         if larghezza > 0 and altezza > 0:
             return (larghezza, altezza)
@@ -2987,7 +2991,7 @@ Esempi:
     parser.add_argument(
         "--video-encoder",
         default="auto",
-        choices=["auto", "libx264", "h264_nvenc", "h264_qsv", "h264_amf", "h264_videotoolbox"],
+        choices=list(VIDEO_ENCODER_CHOICES),
         help="Encoder H.264 per il video. 'auto' (default) sceglie quello "
         "accelerato se la GPU lo supporta (NVIDIA/Intel/AMD/Apple) e altrimenti "
         "libx264 su CPU. Se l'encoder accelerato fallisce a runtime si ripiega "

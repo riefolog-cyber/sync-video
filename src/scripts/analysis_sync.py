@@ -39,6 +39,7 @@ from pathlib import Path
 # Deve stare PRIMO: mette la radice del progetto nel sys.path, senza di lei
 # i moduli core qui sotto non sono importabili da scripts/.
 from _bootstrap import RADICE
+from analysis_sync_args import video_da_argv
 
 BASE = RADICE
 
@@ -132,19 +133,15 @@ print(f"[Verifica] Uso timeline finale validata: {FINAL_TIMELINE.name}")
 SLIDES_FILE = _newest("slides_*.json")
 TRANSCRIPT_FILE = _newest("transcript_*.json")
 VIDEO = BASE / "video_finale.mp4"
-if "--video" in sys.argv:
-    _indice = sys.argv.index("--video")
-    _valore = sys.argv[_indice + 1] if _indice + 1 < len(sys.argv) else ""
+try:
+    VIDEO = video_da_argv(sys.argv, VIDEO)
+except ValueError as _e:
     # Senz'argomento (o con un'altra flag presa per percorso) il vecchio
     # codice verificava silenziosamente il video di DEFAULT e riportava OK:
-    # un falso positivo su un video mai controllato.
-    if not _valore or _valore.startswith("-"):
-        print(
-            "ERRORE: --video richiede un percorso (es. --video lezione.mp4).",
-            file=sys.stderr,
-        )
-        sys.exit(2)
-    VIDEO = Path(_valore)
+    # un falso positivo su un video mai controllato. La stessa guardia vale
+    # per `--video=...`, forma standard di argparse prima ignorata.
+    print(f"ERRORE: {_e}", file=sys.stderr)
+    sys.exit(2)
 if not VIDEO.is_file():
     # Senza video il controllo dei frame non puo' girare: uscire 2 (non
     # verificabile) e meglio di "0/0 frame coerenti" che fa credere che il

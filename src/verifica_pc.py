@@ -244,7 +244,7 @@ def prova_ffmpeg(r: Relazione) -> None:
     # encoder disponibili: usare la stessa funzione evita due verita' diverse.
     determinabile = True
     try:
-        from hardware import choose_video_encoder
+        from hardware import choose_video_encoder, encoder_valido
         from machine_setup import _video_vendor, detect_gpus
 
         scelto = choose_video_encoder(
@@ -255,9 +255,22 @@ def prova_ffmpeg(r: Relazione) -> None:
         # macchina configurata per libx264, e l'utente cercava la lentezza
         # nella GPU invece che nella scelta di configurazione.
         override = os.environ.get("VIDEO_ENCODER", "").strip()
-        if override and override.lower() != "auto":
-            scelto = override
-        utilizzabile = scelto != "libx264"
+        if override and not encoder_valido(override):
+            # Un refuso nel .env non e' una scelta valida: la run lo ignorerebbe
+            # e finirebbe su CPU, quindi il referto deve dirlo (AVV), non
+            # dichiarare "encoder effettivo: <refuso> [OK]".
+            print(
+                f"   VIDEO_ENCODER='{override}' non e' un encoder noto: "
+                "verra' ignorato e risolto automaticamente.",
+                file=sys.stderr,
+            )
+            utilizzabile = False
+            scelto = "auto"
+        elif override and override.lower() != "auto":
+            scelto = override.lower()
+            utilizzabile = scelto != "libx264"
+        else:
+            utilizzabile = scelto != "libx264"
     except Exception as e:  # noqa: BLE001 - il referto non deve morire per un probe
         # Non confondere "encoder non utilizzabile" con "non determinabile":
         # gli encoder COMPILATI non provano che siano usabili, e un import

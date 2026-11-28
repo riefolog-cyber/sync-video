@@ -147,7 +147,7 @@ from moviepy import AudioFileClip, VideoFileClip
 
 from boundary_snap import aggancia_confini, confini_dentro_parole, starts_parole
 from chunks import Word
-from hardware import choose_video_encoder, ffmpeg_encoders
+from hardware import choose_video_encoder, encoder_valido, ffmpeg_encoders
 from machine_setup import _video_vendor, detect_gpus, machine_setup
 from ocr import (
     PRESENTATION_SUFFIXES,
@@ -320,7 +320,24 @@ def _save_cache(key: str, data: dict) -> None:
 # =====================================================================
 # ERRORE FATALE: blocca il pipeline con messaggio uniforme
 # =====================================================================
-def _invalida_artefatti_run(messaggio: str, *, timeline_valida: bool = False) -> None:
+def _rimuovi_timeline_non_renderizzata() -> None:
+    """Toglie la timeline di una run che non ha prodotto un video.
+
+    `analysis_sync.py` la legge a prescindere dal video: se resta quella di un
+    --dry-run/--preview, la confronta col video della run precedente e segnala
+    mismatch inventati. Best-effort come tutte le cache.
+    """
+    with suppress(OSError):
+        (CACHE_DIR / "timeline_finale.json").unlink(missing_ok=True)
+
+
+def _invalida_artefatti_run(
+    messaggio: str,
+    *,
+    timeline_valida: bool = False,
+    motivo: str | None = None,
+    senza_video: bool = True,
+) -> None:
     """Segna come non validi report e timeline della run precedente.
 
     I gate che chiamano `_abort` prima della costruzione del report lasciavano
@@ -332,24 +349,48 @@ def _invalida_artefatti_run(messaggio: str, *, timeline_valida: bool = False) ->
         dati = json.loads(rapporto.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         dati = None
-    gia_segnato = False
     if isinstance(dati, dict):
-        gia_segnato = bool(dati.get("senza_video"))
-        dati["senza_video"] = True
-        dati["motivo_interruzione"] = dati.get("motivo_interruzione") or messaggio
+        dati["senza_video"] = senza_video
+        # Il motivo della run CORRENTE sostituisce sempre quello vecchio: tenere
+        # `dati.get("motivo_interruzione") or messaggio` faceva dire a --review
+        # e al riepilogo la causa di un abort precedente, non di questo.
+        dati["motivo_interruzione"] = motivo or messaggio
         with suppress(OSError):
             atomic_write_text(rapporto, json.dumps(dati, ensure_ascii=False, indent=2))
     # Se `_abort_senza_video` ha gia' deciso che la timeline e' valida
     # (video generato con quella timeline), non cancellarla: il caso e'
     # l'abort DOPO il rendering, dove la timeline finale descrive il video.
-    if not gia_segnato and not timeline_valida:
-        with suppress(OSError):
-            (CACHE_DIR / "timeline_finale.json").unlink(missing_ok=True)
+    # Il vecchio `gia_segnato` (report già marcato senza_video) saltava la
+    # cancellazione anche quando la timeline era appena stata invalidata.
+    if not timeline_valida:
+        _rimuovi_timeline_non_renderizzata()
+        # La pagina leggibile accanto al video restava quella della run buona
+        # precedente, mentre il JSON diceva "nessun video": aggiornarla subito, come
+        # fa `_abort_senza_video`, senza aspettare un --solo-riepilogo che
+        # l'utente non sa di dover lanciare.
+        output = getattr(_STATO_RUN, "output_path", None)
+        if output is not None and isinstance(dati, dict):
+            try:
+                from riepilogo import scrivi_riepilogo
+
+                scrivi_riepilogo(
+                    dati, output, data=time.strftime("%d/%m/%Y"), video_presente=False
+                )
+            except Exception as e:  # noqa: BLE001 - best-effort, l'abort va avanti
+                log.debug("   Riepilogo non aggiornato dopo l'abort (%s).", e)
 
 
-def _abort(message: str, *, timeline_valida: bool = False) -> NoReturn:
+def _abort(
+    message: str,
+    *,
+    timeline_valida: bool = False,
+    motivo: str | None = None,
+    senza_video: bool = True,
+) -> NoReturn:
     """Logga l'errore in un blocco uniforme ed esce con codice 1."""
-    _invalida_artefatti_run(message, timeline_valida=timeline_valida)
+    _invalida_artefatti_run(
+        message, timeline_valida=timeline_valida, motivo=motivo, senza_video=senza_video
+    )
     log.error("\n" + "=" * 70)
     log.error(" [ESECUZIONE INTERROTTA] ")
     log.error(" %s", message)
@@ -480,7 +521,7 @@ def _abort_senza_video(
             data=time.strftime("%d/%m/%Y"),
             video_presente=video_generato,
         )
-    _abort(messaggio, timeline_valida=video_generato)
+    _abort(messaggio, timeline_valida=video_generato, motivo=motivo)
 
 
 def _verifica_audio_invariato(
@@ -3492,7 +3533,18 @@ def _risolvi_encoder_video(args: Any) -> str:
     if scelto and scelto != "auto":
         return scelto
     scelto = os.environ.get("VIDEO_ENCODER", "").strip()
+    if scelto and not encoder_valido(scelto):
+        # Stessa validazione della CLI e di machine_setup: un refuso nel .env
+        # finiva in video.encoder_args() che ripiegava su libx264 senza
+        # `-threads`, con il riepilogo che dichiarava encoder GPU.
+        log.warning(
+            "   VIDEO_ENCODER='%s' non e' un encoder noto: lo ignoro e risolvo "
+            "automaticamente (come --video-encoder auto).",
+            scelto,
+        )
+        scelto = ""
     if scelto and scelto != "auto":
+        scelto = scelto.lower()
         args.video_encoder = scelto
         return scelto
     try:
@@ -3519,6 +3571,10 @@ def _avvisa_verifica_non_eseguita(args: Any, motivo: str) -> None:
 
 def _main_impl(argv: list | None = None) -> None:
     args = parse_args(argv)
+    # Gli abort dei gate devono aggiornare la pagina leggibile accanto al
+    # video: tenere il percorso nello stato di RUN evita di passarlo a una
+    # dozzina di chiamate di `_abort`, e rispetta le run in thread diversi.
+    _STATO_RUN.output_path = Path(args.output_video)
     # Uno stato di processo (ripresa da un parziale) non deve riversarsi in
     # una SECONDA main() nella stessa interpreter: il report direbbe
     # "trascrizione ripresa" anche se questa run e' partita da capo.
@@ -5546,6 +5602,10 @@ def _main_impl(argv: list | None = None) -> None:
             # strada normale.
             _write_boundary_previews(args.output_video, [], CACHE_DIR / "review")
             _avvisa_verifica_non_eseguita(args, "--preview")
+            # La timeline appena calcolata non descrive nessun video: senza
+            # questa rimozione analysis_sync la confronterebbe col video della
+            # run precedente, segnalando mismatch inventati.
+            _rimuovi_timeline_non_renderizzata()
             return
 
         # --- Controllo incrociato annunci / confini dichiarati ---
@@ -5623,6 +5683,10 @@ def _main_impl(argv: list | None = None) -> None:
             log.info(" [DRY-RUN] Timeline generata con successo.")
             log.info(" Il video NON è stato creato (--dry-run attivo).")
             log.info("=" * 70)
+            # Come per --preview: la timeline salvata in questa run non ha un
+            # video che la corrisponda. analysis_sync deve fermarsi (exit 2)
+            # invece di confrontarla col video vecchio.
+            _rimuovi_timeline_non_renderizzata()
             return
 
         # --- Fase 4: Assemblaggio video ---
@@ -5820,14 +5884,24 @@ def _main_impl(argv: list | None = None) -> None:
                     "e i loro segmenti non hanno potuto essere controllati. Il "
                     "video esiste ma NON e' certificato (--strict-sync attivo): "
                     "controlla .cache/sync_report.json e rigenera le slide "
-                    "danneggiate."
+                    "danneggiate.",
+                    # Il video e' stato generato CON QUESTA timeline: cancellarla
+                    # faceva uscire analysis_sync con "nessuna timeline" invece
+                    # di lasciare diagnosticare il video sospetto. Motivo stabile
+                    # per --review e riepilogo.
+                    timeline_valida=True,
+                    motivo="verifica_frame_incompleta",
+                    senza_video=False,
                 )
             if mismatches and args.strict_sync:
                 _abort(
                     f"Verifica frame fallita: {len(mismatches)} segmenti mostrano "
                     "una slide diversa da quella prevista dalla timeline. Il video "
                     "È stato generato ma non è affidabile: controlla "
-                    ".cache/sync_report.json e i frame in .cache/verify_frames/."
+                    ".cache/sync_report.json e i frame in .cache/verify_frames/.",
+                    timeline_valida=True,
+                    motivo="verifica_frame_fallita",
+                    senza_video=False,
                 )
 
         # --- Riepilogo finale ---

@@ -18,6 +18,7 @@ segnala solo e rispetta le versioni pinnate in requirements.txt.
 
 import importlib.metadata
 import json
+import math
 import platform
 import re
 import shutil
@@ -513,6 +514,12 @@ def check_updates(ttl_hours: float = DEFAULT_UPDATE_TTL_HOURS) -> list[dict]:
         )
         with suppress(OSError):
             UPDATES_CACHE.unlink(missing_ok=True)
+        cache = {}
+    elif cache:
+        # Cache SCADUTA: non deve essere il ripiego quando PyPI non risponde.
+        # I ritorni "senza rete" qui sotto richiamano `_voci_cache_valide(cache)`:
+        # con la vecchia cache ancora in mano ristampavano "X -> Y" di ore fa
+        # mentre l'avviso diceva "niente viene messo in cache".
         cache = {}
 
     outdated: list[dict] = []
@@ -1417,6 +1424,11 @@ def _read_cache() -> dict:
     # valida si comporta come cache assente.
     ts = data.get("ts")
     if not isinstance(ts, (int, float)) or isinstance(ts, bool):
+        return {}
+    # `json.loads` accetta `Infinity` e `1e999`: `now - inf` e' -inf, sempre
+    # minore del TTL, quindi una cache con ts non finito restava "valida" per
+    # sempre e non interrogava piu' PyPI. Stessa guardia di hardware.py.
+    if not math.isfinite(float(ts)):
         return {}
     return data
 

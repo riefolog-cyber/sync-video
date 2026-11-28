@@ -89,7 +89,11 @@ def build_windows(
             continue
         if math.isfinite(t):
             tempi.append(t)
-            date.append(w)
+            # Il confronto nel loop qui sotto usa `words[idx]["start"]`: se il
+            # JSON ha tempi come stringhe numeriche ("1.5"), `float()` qui
+            # riusciva ma poi `str < float` sollevava TypeError a metà run.
+            # Si conserva il valore convertito, una volta per tutte.
+            date.append({**w, "start": t})
     if not math.isfinite(durata) or durata <= 0:
         durata = 0.0
     # Un timestamp oltre la durata dichiarata (ASR che sborda sull'audio) non
@@ -110,9 +114,16 @@ def build_windows(
     start = 0.0
     while start < durata - 1e-6:
         end = start + step
+        fine = min(end, durata)
         chunk_words: list[str] = []
         first_time: float | None = None
-        while idx < n and words[idx]["start"] < end:
+        while idx < n and (
+            words[idx]["start"] < end
+            # L'ultima parola puo' cadere ESATTAMENTE sul confine dell'ultima
+            # finestra (durata multipla di `step`): col solo `<` spariva dal
+            # flusso di blocchi senza che nessuno se ne accorgesse.
+            or (fine >= durata - 1e-6 and abs(words[idx]["start"] - fine) <= 1e-6)
+        ):
             if first_time is None:
                 first_time = float(words[idx]["start"])
             chunk_words.append(words[idx]["word"])
@@ -120,7 +131,7 @@ def build_windows(
         windows.append(
             {
                 "start": start,
-                "end": min(end, durata),
+                "end": fine,
                 "first_time": first_time if first_time is not None else start,
                 "words": chunk_words,
                 "text": " ".join(chunk_words) if chunk_words else "...",

@@ -421,17 +421,28 @@ def _qualita_titolo(riga: str) -> float:
         # interamente maiuscole ma non acronimi (IEEARSI DIRLA, SFFSITE)
         # restano penalizzate come prima del batch 24.
         tutte_maiuscole = all(p.isupper() for p in parole if any(c.isalpha() for c in p))
-        if not tutte_maiuscole and not (
-            len(parole) == 1 and _acronimo_plausibile(parole[0])
-        ):
+        # Un acronimo plausibile (SQL, PDF, API, NASA) e' un titolo legittimo
+        # anche in mezzo a parole minuscole ("SQL database"): l'esenzione del
+        # batch 26 copriva solo i titoli di UNA parola, quindi quei titoli
+        # tecnici venivano scartati come tuoni OCR. Lo si esclude da ENTRAMBE
+        # le penalita', non solo da quella delle maiuscole.
+        acronimi = {
+            p
+            for p in parole
+            if p.lower() in _ACRONIMI_NOTI
+            or (len(p) >= 3 and _acronimo_plausibile(p))
+        }
+        if not tutte_maiuscole:
             maiuscole = sum(
-                1 for p in parole if len(p) >= 2 and p.isalpha() and p.isupper() and p != "IO"
+                1
+                for p in parole
+                if p not in acronimi and len(p) >= 2 and p.isalpha() and p.isupper() and p != "IO"
             )
             punteggio *= 1.0 - 0.7 * (maiuscole / len(parole))
         # Tre consonanti consecutive in una parola italiana sono quasi sempre
         # un errore di lettura (inggtanno, cunosita' e' piu' sottile ma almeno
         # le sequenze rumorose vengono penalizzate).
-        rumorose = sum(1 for p in parole if _sequenza_rumorosa(p))
+        rumorose = sum(1 for p in parole if p not in acronimi and _sequenza_rumorosa(p))
         punteggio *= 1.0 - 0.45 * (rumorose / len(parole))
     return max(0.0, min(1.0, punteggio))
 
@@ -573,7 +584,15 @@ def _titolo_da_frammento(frammento: str, numero: int) -> str:
             and originale.isalpha()
             and originale.isupper()
             and len(originale) >= 2
-            and pulita not in _ACRONIMI_NOTI
+            # La whitelist da sola butta via acronimi legittimi non ancora
+            # elencati ("DNA culturale"): la stessa regola di plausibilita'
+            # usata per il punteggio decide se e' un titolo o rumore OCR.
+            # I frammenti di due lettere ("LI", "TA") restano rumore: solo i
+            # acronimi noti di due lettere (AI, CD, TV) sono ammessi.
+            and not (
+                pulita in _ACRONIMI_NOTI
+                or (len(originale) >= 3 and _acronimo_plausibile(originale))
+            )
         ):
             parole.pop(0)
             continue
@@ -949,13 +968,27 @@ def build_capitoli(
             return 0.0
         return t if math.isfinite(t) else 0.0
 
+    def _numero_slide_sicuro(valore: object, ripiego: int) -> int:
+        # `numeri_slide` arriva dai metadata di --skip-slides e puo' essere
+        # scritto a mano ("n/d"): un int() grezzo faceva perdere SRT e capitoli
+        # gia' calcolati, per una sola voce sporca.
+        try:
+            n = int(float(valore))  # type: ignore[arg-type]
+        except (TypeError, ValueError, OverflowError):
+            return ripiego
+        return n if n > 0 else ripiego
+
     inizi = [_inizio_sicuro(timeline[s]) for s in sorted(timeline)]
     if inizi:
         inizi[0] = 0.0
     for pos, slide in enumerate(sorted(timeline)):
         inizio = inizi[pos]
         testo = slide_texts[slide - 1] if 0 <= slide - 1 < len(slide_texts) else ""
-        numero = int(numeri_slide[pos]) if numeri_slide is not None and pos < len(numeri_slide) else slide
+        numero = (
+            _numero_slide_sicuro(numeri_slide[pos], slide)
+            if numeri_slide is not None and pos < len(numeri_slide)
+            else slide
+        )
         titolo_ocr = _titolo_capitolo(testo, numero)
         titolo = titolo_ocr
         fonte_sintesi = testo

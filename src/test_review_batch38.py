@@ -103,9 +103,20 @@ class TestScriptAusiliari(unittest.TestCase):
             self.assertFalse(riferimento.exists())
 
     def test_video_senza_valore_viene_rifiutato(self) -> None:
-        sorgente = (SCRIPTS / "analysis_sync.py").read_text(encoding="utf-8")
-        self.assertIn("_valore.startswith(\"-\")", sorgente)
-        self.assertIn("sys.exit(2)", sorgente)
+        # Prima il test guardava una stringa nel sorgente: spostare il parsing
+        # in un helper puro (per coprire anche `--video=...`) lo rendeva vacuo.
+        # Ora esercita la funzione che lo script usa davvero.
+        from analysis_sync_args import video_da_argv
+
+        predefinito = Path("video_finale.mp4")
+        self.assertEqual(video_da_argv([], predefinito), predefinito)
+        self.assertEqual(
+            video_da_argv(["--video", "lezione.mp4"], predefinito), Path("lezione.mp4")
+        )
+        self.assertEqual(video_da_argv(["--video=lezione.mp4"], predefinito), Path("lezione.mp4"))
+        for argv in (["--video"], ["--video", "--verify"], ["--video="]):
+            with self.subTest(argv=argv), self.assertRaises(ValueError):
+                video_da_argv(argv, predefinito)
 
 
 class TestBatAvvio(unittest.TestCase):

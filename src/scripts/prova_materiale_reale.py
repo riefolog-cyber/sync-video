@@ -73,6 +73,16 @@ def _materiale() -> tuple[Path, Path]:
     # in `file_hash()` dopo aver lanciato la pipeline.
     trovato = find_presentation_file(RADICE)
     pdf = trovato if trovato is not None else RADICE / DEFAULT_PDF
+    if not pdf.is_file():
+        # Come per l'audio: senza presentazione non si puo' nemmeno iniziare.
+        # Senza questo controllo la pipeline tornava prima e `file_hash(pdf)`
+        # sollevava FileNotFoundError, cioe' uscita 1 ("timeline CAMBIATA") per
+        # un checkout senza materiale, non per una regressione del codice.
+        print(
+            f"Nessuna presentazione trovata: aspettavo {pdf.name} "
+            "(oppure un .pptx/.ppt) accanto al podcast."
+        )
+        raise SystemExit(ESITO_NON_VERIFICABILE)
     audio = find_audio_file(RADICE)
     if audio is None:
         print(

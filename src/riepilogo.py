@@ -106,7 +106,10 @@ def riepilogo_markdown(
     notes: dict[str, Any] = dict(report)
     annidate = report.get("notes")
     if isinstance(annidate, dict):
-        notes.update(annidate)
+        # Il report VERO ha i valori in cima (report.update(notes)); se una
+        # copia annidata vecchia e' rimasta, NON deve sovrascrivere i valori
+        # autorevoli. Si parte dall'annidata e si sovrappongono i campi veri.
+        notes = {**annidate, **notes}
     # Un abort per audio sostituito / trascrizione troncata NON e' un dry-run:
     # dirlo nel riepilogo e' importante quanto non generare il video.
     motivo = str(report.get("motivo_interruzione") or "").strip()
@@ -160,6 +163,8 @@ def riepilogo_markdown(
             "allineamento_sospetto": "interrotto: allineamento sospetto",
             "prima_sezione_disallineata": "interrotto: prima sezione disallineata",
             "encoding_fallito": "interrotto: generazione del video fallita",
+            "verifica_frame_incompleta": "interrotto: verifica frame incompleta (video generato, non certificato)",
+            "verifica_frame_fallita": "interrotto: verifica frame fallita (video generato, non certificato)",
         }.get(motivo, f"interrotto: {motivo}")
         righe.append(f"| Esito | **{etichetta}** |")
     righe.append(f"| Pagine | {pagine} |")
