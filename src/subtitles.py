@@ -133,7 +133,7 @@ def _fine_dichiarata(w: Mapping[str, Any]) -> float:
     """La ``end`` della parola se la trascrizione la porta, altrimenti 0."""
     try:
         return max(0.0, float(w["end"]))
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError, OverflowError):
         return 0.0
 
 
@@ -199,7 +199,7 @@ def costruisci_cue(
     def _tempo(w: Mapping[str, Any]) -> float:
         try:
             valore = float(w.get("start", 0.0))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return float("inf")
         return valore if math.isfinite(valore) else float("inf")
 
@@ -537,7 +537,10 @@ def _titolo_da_frammento(frammento: str, numero: int) -> str:
             return f"Slide {numero}"
 
     tagli: list[int] = []
-    sezione = _SEZIONI_TITOLO.search(raw, 8)
+    # Il prefisso numerico ("15 ") e' gia' stato rimosso sopra: partire da 8
+    # saltava i primi caratteri del titolo vero ("Il Mito: la vendetta" non
+    # veniva mai tagliato al ": ").
+    sezione = _SEZIONI_TITOLO.search(raw)
     # Solo l'INTESTAZIONE di sezione ("L'Esito: ...") e' un confine: la
     # stessa parola in mezzo a una frase ("ha stabilito l'esito del ricorso")
     # fa parte del titolo e non va tagliata.
@@ -545,24 +548,31 @@ def _titolo_da_frammento(frammento: str, numero: int) -> str:
     # inizio riga): "ha stabilito l'esito del ricorso" e' normale prosa.
     if (
         sezione
-        and (
-            raw[sezione.end():].lstrip()[:1] in (":", "(")
-            or sezione.start() == 0
-        )
+        and sezione.start() > 0
+        and raw[sezione.end():].lstrip()[:1] in (":", "(")
     ):
         tagli.append(sezione.start())
     for separatore in (". ", ": ", "? ", "! ", " — ", " – ", " - ", "; "):
-        pos = raw.find(separatore, 8)
+        pos = raw.find(separatore)
         # Il punto di "slide 2." non chiude la frase: e' il numero annunciato.
-        while pos != -1 and separatore == ". " and pos > 0 and raw[pos - 1].isdigit():
+        while (
+            pos != -1
+            and separatore == ". "
+            and pos > 0
+            and (
+                raw[pos - 1].isdigit()
+                # "Art. 4" e' un titolo, non una frase chiusa dall'abbreviazione.
+                or (pos <= 5 and raw[:pos].strip().isalpha())
+            )
+        ):
             pos = raw.find(separatore, pos + 2)
         if pos != -1:
             tagli.append(pos + (1 if separatore[0] in ".?!" else 0))
     # Solo una parola che apre una sezione ("Lo stupro...") e' un confine;
     # un nome proprio ("dell’Alcol") non lo e'.
-    for m in re.finditer(r"\s+([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]{1,})", raw[8:]):
-        if 8 + m.start() >= 15 and m.group(1).lower() in _NUOVA_SEZIONE:
-            tagli.append(8 + m.start())
+    for m in re.finditer(r"\s+([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]{1,})", raw):
+        if m.start() >= 7 and m.group(1).lower() in _NUOVA_SEZIONE:
+            tagli.append(m.start())
             break
     if tagli:
         raw = raw[: min(tagli)]

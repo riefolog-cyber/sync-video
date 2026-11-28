@@ -163,8 +163,12 @@ def applica_override(
         if slide == 1:
             raise ValueError("la slide 1 parte sempre da 0: non e' un confine spostabile")
         if slide not in nuove:
+            # L'intervallo 1-N mentiva quando la timeline ha buchi (skip-slides):
+            # la slide richiesta poteva stare "nel range" e non esistere.
             raise ValueError(
-                f"slide {slide} non esiste nella timeline (slide disponibili: 1-{max(nuove)})"
+                f"slide {slide} non esiste nella timeline (slide disponibili: "
+                + ", ".join(str(s) for s in sorted(nuove))
+                + ")"
             )
         t = float(override[slide])
         if not (0.0 <= t < total_duration):

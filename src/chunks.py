@@ -99,9 +99,11 @@ def build_windows(
     # Un timestamp oltre la durata dichiarata (ASR che sborda sull'audio) non
     # deve essere perso: si allarga il tetto quanto basta a consumarlo.
     if tempi:
-        # Basta un epsilon: allargare di un'intera finestra creerebbe un
-        # ultimo riquadro vuoto quando l'ultima parola e' gia' dentro duration.
-        durata = max(durata, max(tempi) + 1e-6)
+        ultimo = max(tempi)
+        # Con l'ultima parola a zero il solo epsilon dava durata 1e-6 e il
+        # while non partiva: tutte le parole sparivano. Negli altri casi basta
+        # l'epsilon (un'intera finestra creerebbe un riquadro vuoto).
+        durata = max(durata, ultimo + step) if ultimo <= 0 else max(durata, ultimo + 1e-6)
     windows: list[WordWindow] = []
     # `TimeIndex` tollera parole non ordinate e ripiega su scansione lineare:
     # qui il puntatore `idx` dava per scontato l'ordine, e un solo timestamp
@@ -161,8 +163,22 @@ class TimeIndex:
         # Tupla: `times` e `words` devono restare la stessa sequenza. Con la
         # lista del chiamante, una modifica dopo la costruzione li separerebbe
         # e la ricerca binaria restituirebbe parole sbagliate.
-        self.words: tuple[Word, ...] = tuple(words)
-        self.times = [float(w["start"]) for w in self.words]
+        # Stessa politica di `build_windows`: una parola con timestamp sporco
+        # (None, "n/d", intero gigante) faceva sollevare float() qui, a meta'
+        # verifica delle ancore, dopo minuti di trascrizione.
+        pulite: list[Word] = []
+        tempi: list[float] = []
+        for w in words:
+            try:
+                t = float(w["start"])
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if not math.isfinite(t):
+                continue
+            pulite.append({**w, "start": t})
+            tempi.append(t)
+        self.words: tuple[Word, ...] = tuple(pulite)
+        self.times = tempi
         self.ordered = all(
             self.times[i] <= self.times[i + 1] for i in range(len(self.times) - 1)
         )

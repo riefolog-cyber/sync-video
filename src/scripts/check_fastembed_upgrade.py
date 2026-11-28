@@ -653,7 +653,11 @@ def main(argv: list | None = None) -> int:
 
     # La cache dei modelli e' derivata da quella della run, come in config.py
     # (a meno di EMBEDDING_CACHE_DIR); updates.py la passa esplicita alla candidata.
-    embedding_cache = _embedding_cache_dir(cache_dir / "embedding_model" if cache_dir else None)
+    # EMBEDDING_CACHE_DIR e' uno choose esplicito dell'utente (anche dal .env)
+    # e ha precedenza sulla cache della run passata con --cache-dir.
+    embedding_cache = _embedding_cache_dir(None) if os.environ.get("EMBEDDING_CACHE_DIR") else (
+        _embedding_cache_dir(cache_dir / "embedding_model" if cache_dir else None)
+    )
 
     all_texts = texts["slides"] + texts["blocks"]
     base = baseline_embeddings(all_texts, model=args.model, cache_dir=embedding_cache)

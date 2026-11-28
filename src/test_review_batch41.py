@@ -123,7 +123,8 @@ class TestOcrEConfig(unittest.TestCase):
 
     def test_fallback_degradato_riconverte_se_arriva_un_converter(self) -> None:
         sorgente = (ROOT / "src" / "ocr.py").read_text(encoding="utf-8")
-        self.assertIn('if "|fallback" in marca and has_converter:', sorgente)
+        self.assertIn("degradato = \"|fallback\" in marca", sorgente)
+        self.assertIn("ricostruito senza grafica (non autorizzato)", sorgente)
 
     def test_logo_piccolo_non_disattiva_il_testo_digitale(self) -> None:
         sorgente = (ROOT / "src" / "ocr.py").read_text(encoding="utf-8")

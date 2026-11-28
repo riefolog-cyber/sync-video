@@ -31,9 +31,9 @@ echo  2 = azione consigliata (fai il test A/B)
 echo  3 = errore di rete (ripeti il controllo)
 echo ========================================
 echo.
-set "CARTELLA_CACHE=.cache"
-if defined SYNC_VIDEO_CACHE_DIR set "CARTELLA_CACHE=%SYNC_VIDEO_CACHE_DIR%"
-echo Report: %CARTELLA_CACHE%\embedding_model_check_report.md
+rem Il percorso del report lo stampa lo script: la cache puo' venire dal .env
+rem (SYNC_VIDEO_CACHE_DIR), che cmd.exe non legge. Ricostruirlo qui indicava
+rem all'utente un file diverso da quello realmente scritto.
 echo.
 
 exit /b %EXIT%

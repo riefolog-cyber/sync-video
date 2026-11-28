@@ -40,6 +40,7 @@ from config import (
     DEFAULT_VIDEO_THREADS,
     DEFAULT_WHISPER_BEAM_ACCURATE,
     DEFAULT_WHISPER_THREADS,
+    IS_ARM,
     STOPWORDS_ITA,
     WHISPER_REVISIONI,
     atomic_write_text,
@@ -155,6 +156,7 @@ from ocr import (
     azzera_dpi_effettivo,
     convert_presentation_to_pdf,
     extract_slides_text_ocr,
+    slide_png_dpi_corrisponde,
     slide_png_valida,
     ultimo_dpi_effettivo,
 )
@@ -406,15 +408,17 @@ def _abort(
     motivo: str | None = None,
     senza_video: bool = True,
     video_presente: bool | None = None,
+    invalida_artefatti: bool = True,
 ) -> NoReturn:
     """Logga l'errore in un blocco uniforme ed esce con codice 1."""
-    _invalida_artefatti_run(
-        message,
-        timeline_valida=timeline_valida,
-        motivo=motivo,
-        senza_video=senza_video,
-        video_presente=video_presente,
-    )
+    if invalida_artefatti:
+        _invalida_artefatti_run(
+            message,
+            timeline_valida=timeline_valida,
+            motivo=motivo,
+            senza_video=senza_video,
+            video_presente=video_presente,
+        )
     log.error("\n" + "=" * 70)
     log.error(" [ESECUZIONE INTERROTTA] ")
     log.error(" %s", message)
@@ -1518,6 +1522,36 @@ def _quality_phrase(
     )
 
 
+def _slide_files_per_verifica(
+    slide_ids: Sequence[int], slide_files_allineati: Sequence[str]
+) -> list[str]:
+    """Referenze per il controllo frame indicizzate dal NUMERO di slide.
+
+    `frame_consistency_check` vuole l'indice 0 = slide 1, ma con
+    `--skip-slides` la lista `slide_files` e' riallineata alla sequenza
+    MOSTRATA. Passare la lista grezza faceva costruire le immagini di
+    riferimento con il canvas della slide saltata (piu' larga), e ogni
+    segmento corretto veniva segnalato come mismatch.
+    """
+    mostrati = {
+        int(s): f for s, f in zip(slide_ids, slide_files_allineati, strict=False)
+    }
+    if not mostrati:
+        return list(slide_files_allineati)
+    risultato: list[str] = []
+    for numero in range(1, max(mostrati) + 1):
+        if numero in mostrati:
+            risultato.append(mostrati[numero])
+            continue
+        # Una slide non mostrata e' sostituita nel video dalla precedente
+        # valida: usare la sua stessa PNG come riferimento non cambia il canvas.
+        precedenti = [s for s in mostrati if s < numero]
+        risultato.append(
+            mostrati[max(precedenti)] if precedenti else mostrati[min(mostrati)]
+        )
+    return risultato
+
+
 def _frame_check_video(
     video_path: Path,
     slide_ids: Sequence[int],
@@ -2429,6 +2463,16 @@ def _beam_ab_cache_key(slides_key: str, audio_hash: str, args: Any) -> str:
     riapplica a ogni run, quindi cambiare soglia non invalida nulla.
     """
     model_tag = re.sub(r"[^A-Za-z0-9]+", "-", args.semantic_model.rsplit("/", 1)[-1]).strip("-")
+
+    def campo(nome: str, default: str = "") -> str:
+        # `vars()` e' fondamentale: con un MagicMock nei test, `getattr`
+        # inventerebbe un oggetto con `<` e spazi nel nome, rendendo la chiave
+        # un percorso di file non valido su Windows.
+        valore = vars(args).get(nome) if hasattr(args, "__dict__") else getattr(args, nome, None)
+        if not isinstance(valore, (str, int, float, bool)):
+            return default
+        return re.sub(r"[^A-Za-z0-9]+", "-", str(valore)).strip("-")
+
     return "_".join(
         [
             "beamab",
@@ -2438,6 +2482,13 @@ def _beam_ab_cache_key(slides_key: str, audio_hash: str, args: Any) -> str:
             f"w{args.semantic_window}",
             f"d{args.semantic_min_duration}",
             f"t{args.semantic_temperature}",
+            # La misura A/B confronta DUE TRASCRIZIONI: se cambia il motore o
+            # il modello, il `delta_avg_z` misurato prima non descrive piu'
+            # queste parole e la scelta del beam sarebbe inventata.
+            f"tr{campo('transcriber', 'auto')}",
+            f"m{campo('whisper_model')}",
+            f"dv{campo('whisper_device')}",
+            f"lg{campo('whisper_language') or campo('language')}",
         ]
     )
 
@@ -3178,38 +3229,46 @@ def _prefetch_models(args: Any) -> bool:
     # 2) faster-whisper: i pesi stanno su HuggingFace come
     #    Systran/faster-whisper-<size>. Si scarica il pacchetto senza caricarlo
     #    in memoria (il prefetch non deve costare RAM).
-    try:
-        from huggingface_hub import snapshot_download
+    if IS_ARM:
+        # Nessun motore di trascrizione e' installabile su ARM nativo: scaricare
+        # i pesi costa rete e spazio per un modello che nessuno potra' caricare.
+        log.info(
+            "   · Pesi Whisper non scaricabili su ARM nativo: "
+            "motore di trascrizione non installabile."
+        )
+    else:
+        try:
+            from huggingface_hub import snapshot_download
 
-        # Il repo non e' sempre Systran/faster-whisper-<taglia>: per 'turbo'
-        # faster-whisper usa un altro repo. Sbagliarlo qui significa
-        # annunciare un download che non avviene, saltare il controllo dello
-        # spazio e far credere che il prefetch abbia fallito.
-        repo = whisper_repo(args.whisper_model)
-        if repo is None:
-            # Fuori elenco (percorso locale o repo esplicito): non c'e' un repo
-            # Systran da scaricare, e "Systran/faster-whisper-<percorso>"
-            # sarebbe un 404 garantito.
-            log.info("   · Pesi Whisper non da scaricare: %s", args.whisper_model)
-        else:
-            log.info("   ⏳ Download pesi Whisper %s...", repo)
-            # Revisione esplicita: senza, si prende il 'main' di oggi. Se chi
-            # mantiene il repo pubblica pesi nuovi, il PC di un collega scarica
-            # un modello diverso da quello su cui e' stata misurata la baseline,
-            # e non lo segnala: il caso silenzioso e' il peggiore di tutti.
-            revisione = WHISPER_REVISIONI.get(args.whisper_model)
-            if revisione is None:
-                # Senza revisione si prende il 'main' di oggi: va detto, perche' il
-                # resto del progetto dichiara che la baseline vale sui pesi fissati.
-                log.info("   · Revisione non fissata per %s: si scarica il main di oggi.", repo)
-            snapshot_download(repo, revision=revisione)
-            log.info("   ✅ Pesi Whisper pronti: %s", repo)
-    except ImportError:
-        falliti.append("pesi Whisper (dipendenze mancanti)")
-        log.warning("   ⚠️  faster-whisper/huggingface_hub non installati: pesi Whisper non scaricabili.")
-    except Exception as e:  # noqa: BLE001 - rete
-        falliti.append(f"whisper {args.whisper_model}")
-        log.warning("   ⚠️  Download pesi Whisper fallito: %s", e)
+            # Il repo non e' sempre Systran/faster-whisper-<taglia>: per 'turbo'
+            # faster-whisper usa un altro repo. Sbagliarlo qui significa
+            # annunciare un download che non avviene, saltare il controllo dello
+            # spazio e far credere che il prefetch abbia fallito.
+            repo = whisper_repo(args.whisper_model)
+            if repo is None:
+                # Fuori elenco (percorso locale o repo esplicito): non c'e' un repo
+                # Systran da scaricare, e "Systran/faster-whisper-<percorso>"
+                # sarebbe un 404 garantito.
+                log.info("   · Pesi Whisper non da scaricare: %s", args.whisper_model)
+            else:
+                log.info("   ⏳ Download pesi Whisper %s...", repo)
+                # Revisione esplicita: senza, si prende il 'main' di oggi. Se chi
+                # mantiene il repo pubblica pesi nuovi, il PC di un collega scarica
+                # un modello diverso da quello su cui e' stata misurata la baseline,
+                # e non lo segnala: il caso silenzioso e' il peggiore di tutti.
+                revisione = WHISPER_REVISIONI.get(args.whisper_model)
+                if revisione is None:
+                    # Senza revisione si prende il 'main' di oggi: va detto, perche' il
+                    # resto del progetto dichiara che la baseline vale sui pesi fissati.
+                    log.info("   · Revisione non fissata per %s: si scarica il main di oggi.", repo)
+                snapshot_download(repo, revision=revisione)
+                log.info("   ✅ Pesi Whisper pronti: %s", repo)
+        except ImportError:
+            falliti.append("pesi Whisper (dipendenze mancanti)")
+            log.warning("   ⚠️  faster-whisper/huggingface_hub non installati: pesi Whisper non scaricabili.")
+        except Exception as e:  # noqa: BLE001 - rete
+            falliti.append(f"whisper {args.whisper_model}")
+            log.warning("   ⚠️  Download pesi Whisper fallito: %s", e)
 
     # 3) OpenVINO IR: serve solo se il motore scelto e' OpenVINO.
     _ovino_dir = Path(args.openvino_model_dir)
@@ -3696,10 +3755,13 @@ def _main_impl(argv: list | None = None) -> None:
     # parte").
     _esito_blocco = _blocco.tenta(attesa_secondi=_BLOCCO_ATTESA_SECONDI)
     if _esito_blocco == OCCUPATO:
+        # Questa run NON ha prodotto niente: invalidare report/timeline/pagina
+        # distruggeva gli artefatti dell'ALTRA run, che sta ancora lavorando.
         _abort(
             "Un'altra run è già in corso su questa cartella (blocco "
             f"{_blocco.path}). Due run insieme si pestano le slide e le cache: "
-            "aspetta che l'altra finisca e rilancia."
+            "aspetta che l'altra finisca e rilancia.",
+            invalida_artefatti=False,
         )
     if _esito_blocco == NON_DISPONIBILE:
         log.warning(
@@ -4038,7 +4100,10 @@ def _main_impl(argv: list | None = None) -> None:
             cached
             and "slide_files" in cached
             and "slide_texts" in cached
-            and all(slide_png_valida(f) for f in cached["slide_files"])
+            and all(
+                slide_png_valida(f) and slide_png_dpi_corrisponde(f, args.dpi)
+                for f in cached["slide_files"]
+            )
         ):
             # Cache valida: i file immagine esistono ancora
             slide_files = cached["slide_files"]
@@ -4052,7 +4117,9 @@ def _main_impl(argv: list | None = None) -> None:
 
     if slide_files is None or slide_texts is None:
         # Pulizia slide vecchie prima di rigenerare (solo a cache miss o --no-cache)
-        cleaned = _clean_directory(args.slides_dir, "slide_*.png")
+        # Anche i sidecar `.dpi`: una cache vecchia lasciava un "300" accanto
+        # a un PNG a 72 dpi, e il controllo successivo lo credeva valido.
+        cleaned = _clean_directory(args.slides_dir, "slide_*.png*")
         if cleaned:
             log.info("   🧹 Pulite %d slide vecchie da %s.", cleaned, args.slides_dir.name)
 
@@ -4082,9 +4149,8 @@ def _main_impl(argv: list | None = None) -> None:
         sys.exit(1)
     # Copia della lista COMPLETA 1..N: più avanti `slide_files` viene riallineata
     # alla sequenza reale dei segmenti (--skip-slides). La verifica
-    # frame vs slide deve confrontare col file della slide per NUMERO, quindi
-    # deve usare questa lista intatta.
-    all_slide_files = list(slide_files)
+    # I file immagine riallineati (se --skip-slides) vengono usati sia per il
+    # rendering sia, indicizzati per numero di slide, per la verifica frame.
     t_ocr = time.time() - t_phase_start
 
     # --- Durata audio ---
@@ -5741,6 +5807,13 @@ def _main_impl(argv: list | None = None) -> None:
             encoder_out=encoder_video_effettivo,
             reused_out=video_riutilizzato,
         )
+        # Il controllo prima del build non copre i minuti di encoding: il
+        # podcast puo' essere sostituito mentre ffmpeg lavora, e il video
+        # verrebbe muxato con l'audio NUOvo su una timeline calcolata sul
+        # vecchio (caso reale del 26/11).
+        _verifica_audio_invariato(
+            sync_report, audio_path, audio_hash, Path(args.output_video), video_generato=True
+        )
         t_video = time.time() - t_phase_start
         t_verify = 0.0  # definito anche senza --verify-video
 
@@ -5782,7 +5855,10 @@ def _main_impl(argv: list | None = None) -> None:
         if args.verify_video:
             inizio_verifica = time.time()
             frame_check = _frame_check_video(
-                args.output_video, slide_ids, durations, all_slide_files
+                args.output_video,
+                slide_ids,
+                durations,
+                _slide_files_per_verifica(slide_ids, slide_files),
             )
             t_verify += time.time() - inizio_verifica
             mismatches = cast("list[dict[str, object]]", frame_check["mismatches"])
@@ -5883,7 +5959,10 @@ def _main_impl(argv: list | None = None) -> None:
                     # bucket: prima non era cronometrata e il tempo spariva.
                     inizio_seconda_verifica = time.time()
                     frame_check = _frame_check_video(
-                        args.output_video, slide_ids, durations, all_slide_files
+                        args.output_video,
+                        slide_ids,
+                        durations,
+                        _slide_files_per_verifica(slide_ids, slide_files),
                     )
                     t_verify += time.time() - inizio_seconda_verifica
                     mismatches = cast("list[dict[str, object]]", frame_check["mismatches"])

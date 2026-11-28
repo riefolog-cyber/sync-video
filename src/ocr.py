@@ -408,21 +408,29 @@ def convert_presentation_to_pdf(ppt_path: Path, out_dir: Path, *, fallback_senza
         motivo = "sorgente cambiato"
         try:
             marca = marker_path.read_text(encoding="ascii").strip()
-            if "|fallback" in marca and not has_converter:
-                # Il flag puo' restare acceso: il PDF degradato viene riusato,
-                # ma almeno non si fa credere che abbia la grafica originale.
-                log.warning(
-                    "   PDF ricostruito SENZA grafica riusato dalla cache: non c'e' "
-                    "alcun converter nativo per ricostruirlo con il layout."
-                )
-            if "|fallback" in marca and has_converter:
+            degradato = "|fallback" in marca
+            if degradato and not has_converter:
+                # Il PDF senza grafica puo' essere riusato SOLO se l'utente ha
+                # esplicitamente scelto --fallback-senza-grafica: con flag spento
+                # il contratto e' fermarsi, non produrre slide peggiori in silenzio.
+                if fallback_senza_grafica:
+                    log.warning(
+                        "   PDF ricostruito SENZA grafica riusato dalla cache: non c'e' "
+                        "alcun converter nativo per ricostruirlo con il layout."
+                    )
+                    if marca.split("|", 1)[0] == _file_md5(ppt_path) and _pdf_valido(pdf_path):
+                        log.info("   -> PDF degradato già presente (riusato): %s", pdf_path)
+                        return pdf_path
+                else:
+                    motivo = "ricostruito senza grafica (non autorizzato)"
+            if degradato and has_converter:
                 # Il PDF era stato ricostruito dal solo testo quando non c'era
                 # alcun converter. Installare LibreOffice dopo non bastava:
                 # il marker MD5 invariato faceva riusare per sempre il PDF
                 # degradato, senza piu' avvisi. Si riconverte col converter
                 # nativo ora che e' disponibile.
                 motivo = "ricostruito senza grafica"
-            elif marca.split("|", 1)[0] == _file_md5(ppt_path):
+            elif not degradato and marca.split("|", 1)[0] == _file_md5(ppt_path):
                 # Il marker dice che il sorgente e' invariato, ma il PDF puo'
                 # essere stato danneggiato DOPO la conversione (copia
                 # interrotta, disco pieno). Riusarlo senza aprirlo significava
@@ -664,6 +672,19 @@ def slide_png_valida(path: str | Path) -> bool:
     return True
 
 
+def slide_png_dpi_corrisponde(path: str | Path, dpi: int) -> bool:
+    """True se il PNG in cache e' stato renderizzato col DPI richiesto.
+
+    Il sidecar `.dpi` e' scritto da `_render_page`. Senza questo controllo
+    `main.py` riusava le immagini di una run a 72 dpi in una a 300, mentre il
+    report dichiarava il DPI nuovo.
+    """
+    try:
+        return Path(str(path) + ".dpi").read_text(encoding="ascii").strip() == str(dpi)
+    except OSError:
+        return False
+
+
 def _render_page(args: tuple[str, int, str, int]) -> tuple[str, int]:
     """Renderizza una singola pagina PDF in PNG (eseguita in processo separato).
 
@@ -872,13 +893,24 @@ def extract_slides_text_ocr(
                 # immagine, per quanto piccola, disattivava la scorciatoia e
                 # poi l'OCR della pagina veniva concatenato al testo certo.
                 area_pagina = max(1.0, abs(pagina.rect.width * pagina.rect.height))
+                area_immagini = 0.0
+                irrisolvibili = False
+                visti: set[tuple[float, float, float, float]] = set()
                 for img in immagini:
                     retts = pagina.get_image_rects(img[0]) or []
-                    if not retts or any(
-                        abs(r.width * r.height) >= 0.04 * area_pagina for r in retts
-                    ):
-                        pagine_con_immagini.add(i)
-                        break
+                    if not retts:
+                        irrisolvibili = True
+                        continue
+                    for r in retts:
+                        chiave = (round(r.x0, 2), round(r.y0, 2), round(r.x1, 2), round(r.y1, 2))
+                        if chiave in visti:
+                            continue
+                        visti.add(chiave)
+                        area_immagini += abs(r.width * r.height)
+                # SOMMA le aree: 20 tasselli da 0.7% coprono il 14% della
+                # pagina e contengono il contenuto, ma nessuno supera il 4%.
+                if irrisolvibili or area_immagini >= 0.04 * area_pagina:
+                    pagine_con_immagini.add(i)
             except Exception:  # un PDF strano non deve bloccare l'estrazione
                 continue
 

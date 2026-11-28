@@ -1458,6 +1458,10 @@ def _min_gap_blocks(
     quindi con ``--semantic-min-duration`` non nullo confrontava due
     segmentazioni diverse (vedi ``TestBeamAbQuality``).
     """
+    # `build_windows` clampa la finestra, ma i chiamanti potevano passare
+    # l'opzione grezza (0 o NaN): qui faceva ZeroDivisionError/ValueError.
+    if not math.isfinite(window_seconds) or window_seconds <= 0:
+        window_seconds = 1.0
     min_gap = max(1, math.ceil(min_slide_duration / window_seconds))
     if min_gap * total_slides > n_blocks:
         return max(1, n_blocks // total_slides)
@@ -1622,6 +1626,12 @@ def semantic_timeline_from_texts(
     """
     opts = options or SemanticOptions()
     window_seconds = opts.window_seconds
+    if not math.isfinite(window_seconds) or window_seconds <= 0:
+        log.warning(
+            "   [Semantico] Finestra %.1fs non valida: uso 1s (come build_windows).",
+            window_seconds,
+        )
+        window_seconds = 1.0
     min_slide_duration = opts.min_slide_duration
     min_avg_z = opts.min_avg_z
     temperature = opts.temperature
@@ -2675,7 +2685,19 @@ def refine_segment_boundaries(
         return segments
     slide_emb = _normalizza_l2_in_place(slide_emb)
 
-    word_times = [float(w["start"]) for w in words]
+    # Sanitize una volta: una sola parola con start sporco faceva esplodere
+    # il refine (e la verifica delle ancore) dopo minuti di trascrizione.
+    parole_valide: list[Word] = []
+    word_times: list[float] = []
+    for w in words:
+        try:
+            t = float(w["start"])
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if math.isfinite(t):
+            parole_valide.append(w)
+            word_times.append(t)
+    words = parole_valide
     out = [dict(s) for s in segments]
     moved = 0
     for i in range(1, len(out)):

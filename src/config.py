@@ -1373,7 +1373,10 @@ def _destinazioni_spazio_modelli(
     if totale == 0:
         return []
     etichetta_emb = "cache dei modelli (cartella del progetto)"
-    cache_whisper = _cache_whisper_faster(modello_whisper)
+    # Su ARM il modello Whisper non viene scaricato: la seconda destinazione
+    # chiedeva comunque ~9 GB (totale embedding+whisper) su una cache che non
+    # verra' mai usata, facendo abortire la run per spazio inesistente.
+    cache_whisper = None if IS_ARM else _cache_whisper_faster(modello_whisper)
     if cache_whisper is None:
         return [(cache_embedding, etichetta_emb, totale + _MARGINE_DISCO)]
     if _stesso_disco(cache_embedding, cache_whisper):
@@ -2405,6 +2408,9 @@ def _env_device(
         ", ".join(validi),
         default,
     )
+    # main.py considera "esplicita" la semplice PRESENZA della variabile:
+    # lasciarla impeditrebbe l'auto-selezione della GPU anche dopo il ripiego.
+    os.environ.pop(nome, None)
     return default
 
 

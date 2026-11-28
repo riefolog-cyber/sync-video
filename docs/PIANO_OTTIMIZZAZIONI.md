@@ -5,8 +5,8 @@ proposte sono state fatte o hanno una risposta esplicita. Questo file resta
 come registro delle **decisioni**, non delle operazioni — i dettagli di ogni
 cambiamento sono nei messaggi di commit e nei commenti del codice.
 
-Ultimo aggiornamento: batch 41 (revisione delle revisioni, OCR/cache/config
-e strumenti/CI), dopo il batch 40.
+Ultimo aggiornamento: batch 42 (revisione delle revisioni, finestre/timestamp
+e orchestrazione), dopo il batch 41.
 Il piano resta un registro delle decisioni: i dettagli sono nei messaggi di
 commit e nei test.
 
@@ -1522,6 +1522,43 @@ verde con l'E2E saltato su tre versioni su quattro, e `controlli.py` ereditava
 Verifiche: `ruff` e `mypy` puliti (win32/linux/darwin), 1893 test verdi,
 `controlli.py` 6/6.
 
+## Batch 42 — revisione delle revisioni (2026-11)
+
+Trentesima revisione: ancora le correzioni del batch precedente, poi le
+finestre/timestamp e l'orchestrazione. 18 difetti corretti con test in
+`test_review_batch42.py`.
+
+**Regressioni del batch 41.** Il sidecar `.dpi` scritto da `_render_page` non
+veniva letto dal consumer principale (`main.py`), che riusava PNG a 72 dpi in
+una run a 300 mentre il report dichiarava 300. Il PDF degradato veniva riusato
+anche senza `--fallback-senza-grafica`, contro il contratto della funzione.
+Il filtro anti-logo guardava la singola immagine, non l'area totale: 20 tasselli
+che coprono la pagina passavano come "solo logo". Su ARM la seconda destinazione
+di controllo spazio chiedeva ancora ~9 GB per Whisper. Un device non valido del
+`.env` restava nella variabile e `main` lo considerava una scelta esplicita.
+
+**Finestre e timestamp.** Con durata audio non finita e prima parola a zero
+`build_windows` emetteva ZERO finestre: tutte le parole sparivano senza avviso.
+Una finestra a zero divideva per zero nel calcolo del minimo di durata.
+`TimeIndex` e il refine non sanitizzavano i timestamp: una parola con `start`
+sporco abortiva la sincronizzazione dopo minuti di trascrizione. Un intero JSON
+gigante sollevava `OverflowError` nell'SRT. L'override con timeline buchi
+diceva "slide disponibili: 1-N" anche quando la slide non c'era. Infine il taglio
+del titolo partiva dall'ottavo carattere, ormai privo del numero di pagina già
+rimosso: "Il Mito: la vendetta" non veniva accorciato.
+
+**Orchestrazione e script.** La chiave della cache A/B non conteneva l'identità
+della trascrizione: cambiare modello Whisper riusava una misura fatta sulle
+parole vecchie. Un rifiuto del blocco (`OCCUPATO`) marchiava come interrotti gli
+artefatti dell'ALTRA run ancora in corso. Mancava il controllo audio dopo
+l'encoding (il caso reale del 26/11). La verifica frame usava il canvas della
+slide saltata con `--skip-slides`, segnalando mismatch su un video corretto.
+`--prefetch-models` scaricava Whisper su ARM. Il launcher del monitor embedding
+indicava un percorso report sintetizzato invece di quello risolto dal `.env`.
+
+Verifiche: `ruff` e `mypy` puliti (win32/linux/darwin), 1911 test verdi,
+`controlli.py` 6/6.
+
 ## Stato delle voci
 
 | # | Voce | Stato |
@@ -1617,5 +1654,5 @@ e fa fallire la CI su tutte e tre le versioni di Python, perché mypy
 valuta la condizione e sul ramo non-Windows il nome risulta non definito.
 È successo, e i test in CI non erano nemmeno arrivati a girare.
 
-Stato all'ultimo lancio (batch 41): ruff pulito, mypy pulito su tre
-piattaforme, 1893 test verdi, `_debug_hardware.py` e controlli 6/6.
+Stato all'ultimo lancio (batch 42): ruff pulito, mypy pulito su tre
+piattaforme, 1911 test verdi, `_debug_hardware.py` e controlli 6/6.
