@@ -203,7 +203,10 @@ def clean_cache(
         # Anche questa scrittura e' manutenzione: se il disco non collabora
         # non deve interrompere i passi 4 e 5 (parziali e modelli).
         if esito["verify_frames"]:
-            with contextlib.suppress(OSError):
+            # `_load_sync_report` puo' sollevare ValueError (JSON con byte
+            # non UTF-8): sopprimere solo OSError faceva saltare i passi 4-5
+            # dopo aver gia' cancellato i frame.
+            with contextlib.suppress(OSError, ValueError):
                 report = _load_sync_report(cache_dir=cache_dir)
                 if report and report.get("frame_check") is not None:
                     report["frame_check"] = None

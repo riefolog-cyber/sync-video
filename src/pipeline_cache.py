@@ -126,7 +126,7 @@ def load_sync_report(cache_dir: Path | None = None) -> dict[str, object] | None:
     path = cd / "sync_report.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) else None
 
@@ -152,7 +152,7 @@ def latest_transcript_words(cache_dir: Path | None = None, preferred_key: str | 
                 continue
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError) as e:
+            except (OSError, ValueError) as e:
                 log.debug("   Trascrizione in cache illeggibile (%s): %s", path, e)
                 continue
             words = data.get("words_raw") if isinstance(data, dict) else None
@@ -166,10 +166,17 @@ def latest_transcript_words(cache_dir: Path | None = None, preferred_key: str | 
         except OSError:
             return 0.0
 
-    for path in sorted(cd.glob("transcript_*.json"), key=_mtime, reverse=True):
+    try:
+        candidati = sorted(cd.glob("transcript_*.json"), key=_mtime, reverse=True)
+    except OSError as e:
+        # ACL negate o share sparita: `clean_orphan_cache` gia' protegge
+        # l'iterazione, `--review` no e moriva con un traceback.
+        log.debug("   Trascrizioni in cache non elencabili (%s): %s", cd, e)
+        return []
+    for path in candidati:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as e:
+        except (OSError, ValueError) as e:
             log.debug("   Trascrizione in cache illeggibile (%s): %s", path, e)
             continue
         words = data.get("words_raw") if isinstance(data, dict) else None
@@ -208,7 +215,7 @@ def load_cache(key: str, cache_dir: Path | None = None) -> dict | None:
             data = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(data, dict):
                 return data
-        except (json.JSONDecodeError, OSError) as e:
+        except (OSError, ValueError) as e:
             log.debug("   Cache corrotta (%s), ignoro: %s", key, e)
     return None
 

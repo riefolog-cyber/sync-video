@@ -177,7 +177,8 @@ installazione: **non** fallisce con un errore incomprensibile.
 > a metà sistemato e l'errore successivo non dice nulla della causa. Quindi
 > il programma controlla lo spazio su **due dischi** (la cache dei modelli sta
 > nella cartella del progetto, quella di Whisper nella home) e, se non basta,
-> **ferma** dicendo cosa liberare. Se lo spazio si libera da solo durante il
+> **ferma** dicendo cosa liberare. Su **ARM nativo** il modello Whisper non è
+> installabile: resta un solo disco di controllo e un solo download (~2,1 GB). Se lo spazio si libera da solo durante il
 > download, si rilancia con `--ignora-spazio` e si torna al comportamento di
 > prima: avviso e si prosegue.
 >

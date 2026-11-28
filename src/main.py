@@ -2488,7 +2488,11 @@ def _beam_ab_cache_key(slides_key: str, audio_hash: str, args: Any) -> str:
             f"tr{campo('transcriber', 'auto')}",
             f"m{campo('whisper_model')}",
             f"dv{campo('whisper_device')}",
-            f"lg{campo('whisper_language') or campo('language')}",
+            f"ct{campo('whisper_compute_type')}",
+            f"bm{campo('whisper_beam')}",
+            f"ba{campo('whisper_batch')}",
+            f"lg{campo('lang')}",
+            f"ov{campo('openvino_model_dir')}",
         ]
     )
 
@@ -3815,11 +3819,23 @@ def _main_impl(argv: list | None = None) -> None:
                     # hashare il .pptx dava una chiave che non esiste, e la
                     # cache OCR viva veniva cancellata come orfana. La
                     # conversione e' cache herself, quindi costa poco.
-                    pdf_qui = convert_presentation_to_pdf(
-                        pdf_qui,
-                        CACHE_DIR / "ppt_pdf",
-                        fallback_senza_grafica=args.fallback_senza_grafica,
-                    )
+                    try:
+                        pdf_qui = convert_presentation_to_pdf(
+                            pdf_qui,
+                            CACHE_DIR / "ppt_pdf",
+                            fallback_senza_grafica=args.fallback_senza_grafica,
+                        )
+                    except RuntimeError as e:
+                        if "SENZA grafica" not in str(e):
+                            raise
+                        # --clean-cache non produce un video: serve solo
+                        # l'hash del PDF per riconoscere le cache vive. Usare
+                        # il degradato gia' in cache non e' una scelta di
+                        # qualita', e non deve trasformarsi in una pulizia
+                        # TOTALE con la scusa "non trovo i materiali".
+                        pdf_qui = convert_presentation_to_pdf(
+                            pdf_qui, CACHE_DIR / "ppt_pdf", fallback_senza_grafica=True
+                        )
                 chiave_slide = _cache_key_slides(_file_hash(pdf_qui), args.dpi, args.lang)
                 hash_audio = _file_hash(audio_qui)
                 # `--clean-cache` torna PRIMA di bootstrap/machine_setup, quindi
@@ -3844,6 +3860,14 @@ def _main_impl(argv: list | None = None) -> None:
                     _transcript_cache_key(hash_audio, args) + "_gap",
                     _transcript_cache_key(hash_audio, args, beam=DEFAULT_WHISPER_BEAM_ACCURATE),
                     _beam_ab_cache_key(chiave_slide, hash_audio, args),
+                    # La chiave A/B viene ricalcolata con gli args RAW, prima di
+                    # machine_setup: transcriber/device risolti dopo non sono
+                    # gli stessi. Senza questo glob `--clean-cache` cancellava
+                    # la misura A/B della run vera come "orfana".
+                    *(
+                        p.stem
+                        for p in CACHE_DIR.glob(f"beamab_*_{hash_audio[:12]}*.json")
+                    ),
                 }
         except (OSError, TypeError, ValueError, AttributeError, RuntimeError):
             # Nessun converter installato: `--clean-cache` non deve morire con
@@ -5936,6 +5960,12 @@ def _main_impl(argv: list | None = None) -> None:
                         # (l'impronta cambia coi tempi).
                         reuse=not args.no_cache,
                         video_generato=True,
+                    )
+                    # Anche il SECONDO encoding puo' durare minuti: il controllo
+                    # prima del build non copre la sostituzione del podcast
+                    # mentre ffmpeg ricostruisce il video riparato.
+                    _verifica_audio_invariato(
+                        sync_report, audio_path, audio_hash, Path(args.output_video), video_generato=True
                     )
                     # SOMMA dei due encoding: con riparazione il secondo
                     # costrutto sostituiva il tempo del primo, e la tabella

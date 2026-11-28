@@ -1206,6 +1206,15 @@ def frame_consistency_check(
         # confronta con la matrice (prodotto matriciale), senza più riaprire
         # le PNG delle slide a ogni segmento.
         ref_matrix = _reference_matrix(slide_paths)
+        # Una slide uniforme (divider bianco/a tinta unita) ha vettore nullo:
+        # non e' un mismatch, e' VERIFICABILE con nessun segnale. Senza questo
+        # `sim_dichiarata=0` finiva nei mismatches e --strict-sync abortiva su
+        # un video corretto, con `incomplete=False` per giunta.
+        nulle = {
+            i + 1
+            for i in range(ref_matrix.shape[0])
+            if float(np.linalg.norm(ref_matrix[i])) == 0.0
+        }
         # I frame di tutti i segmenti con UNA invocazione di ffmpeg: un ffmpeg
         # per segmento sono decine di processi e decine di aperture del
         # container (su un video da 15 minuti: secondi). Il percorso uno per
@@ -1223,8 +1232,8 @@ def frame_consistency_check(
                 skipped.append(i)
                 log.debug("   [Verifica] Segmento %d: slide %d fuori dal deck, non verificato.", i, int(slide))
                 continue
-            if int(slide) in unreadable:
-                log.debug("   [Verifica] Segmento %d: slide %d non leggibile, saltato.", i, int(slide))
+            if int(slide) in unreadable or int(slide) in nulle:
+                log.debug("   [Verifica] Segmento %d: slide %d non verificabile, saltato.", i, int(slide))
                 skipped.append(i)
                 continue
             t = (float(start) + float(end)) / 2

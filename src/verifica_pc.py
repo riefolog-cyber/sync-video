@@ -243,6 +243,7 @@ def prova_ffmpeg(r: Relazione) -> None:
     # La scelta reale la fa `choose_video_encoder`, che incrocia la famiglia GPU e
     # encoder disponibili: usare la stessa funzione evita due verita' diverse.
     determinabile = True
+    override_ignorato: str | None = None
     try:
         from hardware import choose_video_encoder, encoder_valido
         from machine_setup import _video_vendor, detect_gpus
@@ -267,9 +268,26 @@ def prova_ffmpeg(r: Relazione) -> None:
             # La run ignorera' il refuso e usera' l'encoder risolto dalla GPU:
             # il referto deve dire QUELLO, non "auto" con "nessun encoder
             # accelerato USABILE" (falso allarme su una macchina NVIDIA).
+            override_ignorato = override
             utilizzabile = scelto != "libx264"
         elif override and override.lower() != "auto":
-            scelto = override.lower()
+            candidato = override.lower()
+            # Un encoder valido ma non compilato, o non compatibile con la GPU
+            # di questa macchina, verra' ignorato dalla run: non annunciarlo
+            # come "effettivo" in un referto che dice [OK].
+            vendor = _video_vendor(detect_gpus() or [])
+            compatibile = (
+                candidato == "libx264"
+                or choose_video_encoder(
+                    vendor,
+                    frozenset(encoder_compilati) | {"libx264", candidato},
+                )
+                == candidato
+            )
+            if compatibile:
+                scelto = candidato
+            else:
+                override_ignorato = override
             utilizzabile = scelto != "libx264"
         else:
             utilizzabile = scelto != "libx264"
@@ -284,13 +302,18 @@ def prova_ffmpeg(r: Relazione) -> None:
     dettaglio = f"{Path(exe).name}, " + (
         ", ".join(encoder_compilati) if encoder_compilati else "solo encoder software"
     )
-    if not utilizzabile:
+    if not utilizzabile or override_ignorato:
         rimedio = (
             "Impossibile determinare l'encoder effettivo: il rilevamento hardware non "
             "e' disponibile. Controlla che le dipendenze del programma siano integre."
             if not determinabile
-            else "Nessun encoder accelerato USABILE su questa GPU: il video si produce, "
-            "ma molto piu' lentamente. Gli encoder compilati non bastano senza la GPU."
+            else (
+                f"VIDEO_ENCODER='{override_ignorato}' non e' utilizzabile su questa "
+                "macchina: e' stato ignorato e la run risolvera' l'encoder da sola."
+                if override_ignorato
+                else "Nessun encoder accelerato USABILE su questa GPU: il video si produce, "
+                "ma molto piu' lentamente. Gli encoder compilati non bastano senza la GPU."
+            )
         )
         r.aggiungi(
             Esito(

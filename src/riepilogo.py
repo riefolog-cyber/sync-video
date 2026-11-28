@@ -58,10 +58,19 @@ def _numeri(segmenti: list[dict[str, Any]]) -> tuple[int, float, float, dict[str
     return pagine, totale, _float_sicuro(corto.get("duration")), corto
 
 
+def _lista_sicura(valore: object) -> list[Any]:
+    """Una lista, anche se il report e' stato scritto a mano con un numero.
+
+    `or []` non protegge da valori truthy non iterabili (5, 1.5, True): il
+    `TypeError` successivo faceva sparire l'intero riepilogo.
+    """
+    return list(valore) if isinstance(valore, (list, tuple)) else []
+
+
 def _dubbi(anchors: dict[str, Any]) -> list[str]:
     """I confini in cui l'annuncio e il video non coincidono."""
     righe: list[str] = []
-    for item in cast("list[dict[str, Any]]", anchors.get("mentions_off") or []):
+    for item in _lista_sicura(anchors.get("mentions_off")):
         if not isinstance(item, dict):
             continue
         slide = _intero_sicuro(item.get("slide"))
@@ -94,7 +103,7 @@ def riepilogo_markdown(
     video_presente: bool = True,
 ) -> str:
     """Il riepilogo in markdown, a partire da `sync_report.json`."""
-    segmenti = [s for s in cast("list[dict[str, Any]]", report.get("segments") or []) if isinstance(s, dict)]
+    segmenti = [s for s in _lista_sicura(report.get("segments")) if isinstance(s, dict)]
     anchors = cast("dict[str, Any]", report.get("anchors") or {})
     if not isinstance(anchors, dict):
         anchors = {}
@@ -120,9 +129,7 @@ def riepilogo_markdown(
     media = totale / pagine if pagine else 0.0
     transitions = _intero_sicuro(anchors.get("transitions") or 0)
     anchored = _intero_sicuro(anchors.get("anchored") or 0)
-    senza = sorted(
-        _intero_sicuro(s) for s in cast("list[Any]", anchors.get("unanchored_slides") or [])
-    )
+    senza = sorted(_intero_sicuro(s) for s in _lista_sicura(anchors.get("unanchored_slides")))
 
     righe: list[str] = ["# Riepilogo della lezione", ""]
     if nome_video:

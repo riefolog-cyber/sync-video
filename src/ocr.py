@@ -404,6 +404,7 @@ def convert_presentation_to_pdf(ppt_path: Path, out_dir: Path, *, fallback_senza
     # avere un mtime più vecchio del PDF in cache, cosa che faceva riusare un PDF
     # stantio. Il marker a lato memorizza l'MD5 del sorgente convertito.
     marker_path = out_dir / (ppt_path.stem + ".src_md5")
+    non_autorizzato = False
     if pdf_path.exists() and marker_path.exists():
         motivo = "sorgente cambiato"
         try:
@@ -423,6 +424,7 @@ def convert_presentation_to_pdf(ppt_path: Path, out_dir: Path, *, fallback_senza
                         return pdf_path
                 else:
                     motivo = "ricostruito senza grafica (non autorizzato)"
+                    non_autorizzato = True
             if degradato and has_converter:
                 # Il PDF era stato ricostruito dal solo testo quando non c'era
                 # alcun converter. Installare LibreOffice dopo non bastava:
@@ -455,6 +457,15 @@ def convert_presentation_to_pdf(ppt_path: Path, out_dir: Path, *, fallback_senza
     # che dice "PDF convertito".
     # Nota il fallback Python usa lo stesso pdf_path di output: rimuovere qui
     # vale anche per lui, che altrimenti ha lo stesso problema.
+    if non_autorizzato:
+        # Rifiutare il PDF degradato NON significa distruggerlo: senza
+        # python-pptx (non dipendenza dichiarata) non si potrebbe ricostruire.
+        # Si lascia li' e si arriva al messaggio con le istruzioni.
+        raise RuntimeError(
+            "PDF ricostruito SENZA grafica in cache: l'opzione corrente non lo "
+            "autorizza. Rilancia con --fallback-senza-grafica per usarlo, oppure "
+            "installa un converter nativo (LibreOffice) per ricostruirlo."
+        )
     for stale in (pdf_path, marker_path):
         with contextlib.suppress(OSError):
             stale.unlink()

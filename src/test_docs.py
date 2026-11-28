@@ -194,7 +194,7 @@ class TestDefaultDocumentati(unittest.TestCase):
                     )
 
         if controllati == 0:
-            self.skipTest("nessuna riga di tabella con un default semplice da confrontare")
+            self.fail("nessuna riga di tabella con un default semplice da confrontare")
         self.assertEqual(problemi, [], "\n".join(problemi))
 
     def test_i_documenti_esistono(self) -> None:
@@ -262,7 +262,7 @@ class TestConteggiDocumentati(unittest.TestCase):
                     )
 
         if controllati == 0:
-            self.skipTest("nessun conteggio di test dichiarato nelle doc")
+            self.fail("nessun conteggio di test dichiarato nelle doc")
         self.assertEqual(problemi, [], "\n".join(problemi))
 
 
@@ -346,7 +346,7 @@ class TestFlagDocumentatiEsistono(unittest.TestCase):
                         problemi.append(f"{doc.name}:{riga}  flag documentato ma inesistente: {flag}")
 
         if controllati == 0:
-            self.skipTest("nessun flag di riga di comando trovato nelle tabelle")
+            self.fail("nessun flag di riga di comando trovato nelle tabelle")
         self.assertEqual(problemi, [], "\n".join(problemi))
 
 

@@ -259,11 +259,22 @@ class TestCINotturno(unittest.TestCase):
         self.assertNotIn("matrix.python-version == '3.12' && '1'", sorgente)
 
     def test_controlli_forza_la_suite_veloce(self) -> None:
+        # Controllare l'ambiente del FIGLIO, non una stringa nel sorgente.
         import controlli
 
-        sorgente = (ROOT / "src" / "controlli.py").read_text(encoding="utf-8")
-        self.assertIn('ambiente["SYNC_VIDEO_RUN_SLOW"] = "0"', sorgente)
-        self.assertTrue(any(c.nome == "unittest" for c in controlli._passi()))
+        passo = controlli.Controllo(
+            "unittest", ["python", "-m", "unittest"], "prova", timeout=1
+        )
+        processo = mock.MagicMock()
+        processo.communicate.return_value = ("OK", "")
+        processo.returncode = 0
+        processo.__enter__.return_value = processo
+        with (
+            mock.patch.dict(os.environ, {"SYNC_VIDEO_RUN_SLOW": "1"}),
+            mock.patch.object(controlli.subprocess, "Popen", return_value=processo) as popen,
+        ):
+            controlli._esegui(passo)
+        self.assertEqual(popen.call_args.kwargs["env"]["SYNC_VIDEO_RUN_SLOW"], "0")
 
 
 if __name__ == "__main__":

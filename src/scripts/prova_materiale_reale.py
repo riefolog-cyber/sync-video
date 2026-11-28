@@ -100,17 +100,29 @@ def _pipeline() -> None:
     """Lancia la pipeline sul materiale (solo timeline: il video non serve)."""
     import main
 
-    main.main(
-        [
-            "--dry-run",
-            # Il riferimento e' la timeline senza aggancio: il confronto deve
-            # essere fra cose uguali, lo snap ha una sua prova dedicata.
-            "--no-snap-pauses",
-            "--no-update-check",
-            "--no-auto-setup",
-            "--no-confirm",
-        ]
-    )
+    try:
+        main.main(
+            [
+                "--dry-run",
+                # Il riferimento e' la timeline senza aggancio: il confronto deve
+                # essere fra cose uguali, lo snap ha una sua prova dedicata.
+                "--no-snap-pauses",
+                "--no-update-check",
+                "--no-auto-setup",
+                "--no-confirm",
+            ]
+        )
+    except SystemExit as e:
+        if not e.code:
+            raise
+        # Un gate della pipeline (converter assente, blocco occupato, zero
+        # slide) non e' una "timeline CAMBIATA": e' una prova NON VERIFICABILE.
+        print(
+            f"Pipeline interrotta (codice {e.code}): impossibile confrontare la "
+            "timeline con il riferimento.",
+            file=sys.stderr,
+        )
+        raise SystemExit(ESITO_NON_VERIFICABILE) from e
 
 
 def _timeline() -> list[dict[str, object]]:

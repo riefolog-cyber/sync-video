@@ -108,8 +108,22 @@ class TestOcrEConfig(unittest.TestCase):
             self.assertNotIn("WHISPER_DEVICE", os.environ)
 
     def test_prefetch_su_arm_non_scarica_whisper(self) -> None:
-        sorgente = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
-        self.assertIn("Pesi Whisper non scaricabili su ARM nativo", sorgente)
+        args = SimpleNamespace(
+            semantic_model="e5",
+            semantic_cache_dir=str(Path(tempfile.gettempdir()) / "emb"),
+            semantic_model_alternate="",
+            whisper_model="small",
+            openvino_model_dir=str(Path(tempfile.gettempdir()) / "ov"),
+            transcriber="auto",
+        )
+        with (
+            mock.patch.object(main, "IS_ARM", True),
+            mock.patch("semantic_sync._load_embed_model", return_value=object()),
+            mock.patch("huggingface_hub.snapshot_download") as scarica,
+        ):
+            esito = main._prefetch_models(args)
+        self.assertTrue(esito)
+        scarica.assert_not_called()
 
 
 class TestOrchestrazione(unittest.TestCase):
@@ -155,9 +169,18 @@ class TestOrchestrazione(unittest.TestCase):
             self.assertTrue((base / "timeline_finale.json").exists())
 
     def test_controllo_audio_dopo_l_encoding(self) -> None:
-        sorgente = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
-        blocco = sorgente.split("# --- Fase 4: Assemblaggio video ---", 1)[1]
-        self.assertIn("_verifica_audio_invariato(", blocco.split("t_video =", 1)[0])
+        # La guardia va chiamata con video_generato=True anche dopo l'encoding:
+        # senza, un podcast sostituito mentre ffmpeg lavora passa inosservato.
+        report: dict[str, object] = {"segments": []}
+        with (
+            mock.patch.object(main, "_audio_cambiato_durante_la_run", return_value=True),
+            mock.patch.object(main, "_abort_senza_video") as abort,
+        ):
+            main._verifica_audio_invariato(
+                report, Path("podcast.m4a"), "hash", Path("video.mp4"), video_generato=True
+            )
+        self.assertTrue(abort.called)
+        self.assertTrue(abort.call_args.kwargs["video_generato"])
 
     def test_riferimenti_frame_usano_le_slide_mostrate(self) -> None:
         file_show = ["/tmp/second.png", "/tmp/third.png"]

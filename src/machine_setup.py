@@ -90,6 +90,17 @@ _CPU_FALLBACK = {
 _ULTIMO_PROBE_FALLITO = False
 
 
+def _probe_riuscita() -> None:
+    """Una fonte ha trovato dati: i fallimenti delle altre non contano.
+
+    Senza questo, `lspci` assente (pciutils non installato) marcava il flag
+    globale come fallito e `machine_setup()` buttava via la GPU trovata da
+    `nvidia-smi`, mandando la run su CPU 5-10x piu' lenta.
+    """
+    global _ULTIMO_PROBE_FALLITO
+    _ULTIMO_PROBE_FALLITO = False
+
+
 def _run(cmd: list[str], timeout: int = 30) -> str:
     global _ULTIMO_PROBE_FALLITO
     try:
@@ -135,12 +146,14 @@ def _gpus_linux() -> list[str]:
         if any(k in low for k in ("vga compatible", "3d controller", "display controller")):
             gpus.append(line.strip())
     if gpus:
+        _probe_riuscita()
         return gpus
 
     # 2. nvidia-smi: risponde solo se c'e' una GPU NVIDIA con i driver
     #    installati, quindi e' un segnale affidabile da solo.
     nvidia = _run(["nvidia-smi", "-L"])
     if nvidia.strip():
+        _probe_riuscita()
         return [line.strip() for line in nvidia.splitlines() if line.strip()]
 
     # 3. sysfs: /sys/class/drm/card*/device/vendor e /uevent (PCI_ID).
@@ -174,7 +187,11 @@ def _gpus_linux() -> list[str]:
             if etichetta and etichetta not in sysfs:
                 sysfs.append(etichetta)
     except Exception:
+        if sysfs:
+            _probe_riuscita()
         return sysfs
+    if sysfs:
+        _probe_riuscita()
     return sysfs
 
 
@@ -741,8 +758,6 @@ def machine_setup(args: _TranscriberArgs, force: bool = False) -> None:
     log.info("   Motore scelto: %s (%s)", rec["transcriber"], rec["reason"])
     if rec["transcriber"] == "openvino":
         log.info("   Device OpenVINO: %s", rec["openvino_device"])
-    elif rec["whisper_device"] == "cuda":
-        log.info("   Device faster-whisper: CUDA (float16)")
 
     _apply_video_encoder(args, gpus)
     _warn_ram_bassa(args)
@@ -752,3 +767,19 @@ def machine_setup(args: _TranscriberArgs, force: bool = False) -> None:
         log.warning("   ⚠️  %s", nota)
 
     _apply(args, rec)
+    # Loggare il device PRIMA di `_apply` annunciava CUDA/float16 anche quando
+    # l'utente aveva scelto esplicitamente CPU: il motore effettivo e' negli
+    # args, non nella raccomandazione.
+    if getattr(args, "transcriber", rec["transcriber"]) == "openvino":
+        log.info(
+            "   Device OpenVINO effettivo: %s",
+            getattr(args, "openvino_device", rec.get("openvino_device")),
+        )
+    elif getattr(args, "whisper_device", "cpu") == "cuda":
+        log.info("   Device faster-whisper effettivo: CUDA (float16)")
+    else:
+        log.info(
+            "   Device faster-whisper effettivo: %s (%s)",
+            getattr(args, "whisper_device", "cpu"),
+            getattr(args, "whisper_compute_type", "int8"),
+        )

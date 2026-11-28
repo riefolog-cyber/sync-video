@@ -5,8 +5,8 @@ proposte sono state fatte o hanno una risposta esplicita. Questo file resta
 come registro delle **decisioni**, non delle operazioni — i dettagli di ogni
 cambiamento sono nei messaggi di commit e nei commenti del codice.
 
-Ultimo aggiornamento: batch 42 (revisione delle revisioni, finestre/timestamp
-e orchestrazione), dopo il batch 41.
+Ultimo aggiornamento: batch 43 (revisione delle revisioni, hardware/cache e
+report/video), dopo il batch 42.
 Il piano resta un registro delle decisioni: i dettagli sono nei messaggi di
 commit e nei test.
 
@@ -1559,6 +1559,42 @@ indicava un percorso report sintetizzato invece di quello risolto dal `.env`.
 Verifiche: `ruff` e `mypy` puliti (win32/linux/darwin), 1911 test verdi,
 `controlli.py` 6/6.
 
+## Batch 43 — revisione delle revisioni (2026-11)
+
+Trentunesima revisione: le correzioni del batch 42 e le aree hardware/cache,
+report/video, test/CI e script. 19 difetti corretti con test in
+`test_review_batch43.py`; tre test che controllavano stringhe nel sorgente sono
+diventati funzionali (prefetch ARM, audio dopo l'encoding, env di `controlli.py`).
+
+**Hardware e cache.** Su Linux senza `pciutils` il fallimento di `lspci` marcava
+un flag globale e faceva buttare via la GPU trovata da `nvidia-smi`: run su CPU
+5-10x piu' lenta a ogni avvio. Un JSON di cache con byte non UTF-8 sollevava
+`UnicodeDecodeError` (non `OSError`) e interrompeva `--clean-cache` a meta',
+lasciando i parziali vecchi. Un `glob` non protetto faceva morire `--review` su
+una cartella con ACL negate. Un `VIDEO_ENCODER` valido ma non compilato veniva
+annunciato come «effettivo» con esito OK. Il log diceva CUDA/float16 anche
+quando l'utente aveva scelto CPU (il device veniva loggato prima di `_apply`).
+
+**Report e video.** Un solo campo non iterabile (`"segments": 5`) azzerava
+l'intero riepilogo. Copiare `timeline_finale.json` in un file di override era
+sempre rifiutato per la slide 1 a zero. Una slide uniforme (divider) aveva
+vettore nullo e veniva segnalata come mismatch, con `incomplete=False`. Un video
+riusato con un encoder passato nei flag diceva «GPU» invece di «nessun encoding
+in questa run».
+
+**Orchestrazione e strumenti.** La chiave A/B non includeva compute type, beam,
+batch e lingua: cambiare decodifica riusava una misura sulle parole vecchie.
+`--clean-cache` calcolava la chiave A/B prima di `machine_setup` e cancellava
+quella vera come orfana. Il rifiuto del PDF degradato lo distruggeva, e
+`--clean-cache` finiva in pulizia totale con la scusa «non trovo i materiali».
+Il secondo encoding (dopo riparazione frame) restava senza controllo audio.
+`prova_materiale_reale` attribuiva a «timeline cambiata» un abort della
+pipeline. La CI mascherava un ffmpeg rotto con `| head -1`. Le doc davano per
+scontato Whisper su ARM, dove non viene piu' scaricato.
+
+Verifiche: `ruff` e `mypy` puliti (win32/linux/darwin), 1930 test verdi,
+`controlli.py` 6/6.
+
 ## Stato delle voci
 
 | # | Voce | Stato |
@@ -1654,5 +1690,5 @@ e fa fallire la CI su tutte e tre le versioni di Python, perché mypy
 valuta la condizione e sul ramo non-Windows il nome risulta non definito.
 È successo, e i test in CI non erano nemmeno arrivati a girare.
 
-Stato all'ultimo lancio (batch 42): ruff pulito, mypy pulito su tre
-piattaforme, 1911 test verdi, `_debug_hardware.py` e controlli 6/6.
+Stato all'ultimo lancio (batch 43): ruff pulito, mypy pulito su tre
+piattaforme, 1930 test verdi, `_debug_hardware.py` e controlli 6/6.

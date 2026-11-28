@@ -107,8 +107,10 @@ jobs:
           # in silenzio, e la CI passava senza aver verificato niente.
           command -v ffmpeg
           command -v tesseract
-          ffmpeg -version | head -1
-          tesseract --version | head -1
+          # Niente `| head`: in bash -e lo stato e' quello dell'ULTIMO comando
+          # della pipe, quindi un ffmpeg/Tesseract rotto passava il controllo.
+          ffmpeg -version >/dev/null
+          tesseract --version >/dev/null
 
       - name: Lint (ruff)
         run: python -m ruff check .
@@ -262,8 +264,10 @@ jobs:
           # in silenzio, e la CI passava senza aver verificato niente.
           command -v ffmpeg
           command -v tesseract
-          ffmpeg -version | head -1
-          tesseract --version | head -1
+          # Niente `| head`: in bash -e lo stato e' quello dell'ULTIMO comando
+          # della pipe, quindi un ffmpeg/Tesseract rotto passava il controllo.
+          ffmpeg -version >/dev/null
+          tesseract --version >/dev/null
 
       - name: Cache modello embedding (2 GB, serve al test end-to-end)
         # La suite notturna include la pipeline INTERA: senza questa cache il

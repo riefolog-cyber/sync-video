@@ -182,19 +182,18 @@ def print_timing(
         )
         righe_hw.append(f"batch whisper {batch}{nota_batch}, embedding {DEFAULT_EMBED_BATCH}")
         _enc = (video_encoder or "").strip().lower()
-        if _enc in _ENCODER_GPU:
+        # Questi due casi vanno PRIMA dell'encoder: un video riusato puo'
+        # arrivare con l'encoder della run precedente nei flag, e dire
+        # "h264_nvenc (GPU)" mentre in QUESTA run non e' stato codificato niente.
+        if video_presente is False:
+            righe_hw.append("video non generato (dry-run)")
+        elif video_presente is True and t_video <= 0:
+            righe_hw.append("video riusato (nessun encoding in questa run)")
+        elif _enc in _ENCODER_GPU:
             righe_hw.append(f"video {_enc} (GPU)")
         elif _enc == "libx264":
             righe_hw.append("video libx264 (CPU)")
-        elif video_presente is False:
-            # Dry-run esplicito: nessun video scritto, nessun encoder usato.
-            righe_hw.append("video non generato (dry-run)")
-        elif video_presente is True and t_video <= 0:
-            # Video riusato dalla run precedente: nessun encoding in QUESTA
-            # run, ma il file c'e'. Non e' un dry-run.
-            righe_hw.append("video riusato (nessun encoding in questa run)")
         elif t_video <= 0:
-            # Compatibilita' coi chiamanti che non passano il flag.
             righe_hw.append("video non generato (dry-run)")
         else:
             righe_hw.append(f"video {_enc or 'sconosciuto'} (non verificato)")

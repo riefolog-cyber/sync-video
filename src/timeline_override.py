@@ -160,8 +160,14 @@ def applica_override(
         )
     mosse: list[tuple[int, float, float]] = []
     for slide in sorted(override):
+        t = float(override[slide])
         if slide == 1:
-            raise ValueError("la slide 1 parte sempre da 0: non e' un confine spostabile")
+            # Copiare `timeline_finale.json` e' un flusso documentato: li'
+            # dentro c'e' anche slide 1 a 0. Non e' uno spostamento, e non
+            # deve bloccare un override perfettamente valido sulle altre.
+            if not math.isclose(t, 0.0, abs_tol=1e-9):
+                raise ValueError("la slide 1 parte sempre da 0: non e' un confine spostabile")
+            continue
         if slide not in nuove:
             # L'intervallo 1-N mentiva quando la timeline ha buchi (skip-slides):
             # la slide richiesta poteva stare "nel range" e non esistere.
@@ -170,7 +176,6 @@ def applica_override(
                 + ", ".join(str(s) for s in sorted(nuove))
                 + ")"
             )
-        t = float(override[slide])
         if not (0.0 <= t < total_duration):
             raise ValueError(
                 f"slide {slide}: {t:.1f}s e' fuori dall'audio (0-{total_duration:.1f}s)"
