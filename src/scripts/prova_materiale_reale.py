@@ -116,6 +116,13 @@ def _pipeline() -> None:
 def _timeline() -> list[dict[str, object]]:
     """I segmenti della timeline prodotta dalla run."""
     path = CACHE / "timeline_finale.json"
+    if not path.exists():
+        # La pipeline gira con --dry-run: main sposta la timeline in una copia
+        # diagnostica perche' analysis_sync non la confronti col video vecchio.
+        # Per QUESTA prova e' comunque la timeline della run appena fatta.
+        copia = CACHE / "timeline_non_renderizzata.json"
+        if copia.exists():
+            path = copia
     try:
         dati = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as e:

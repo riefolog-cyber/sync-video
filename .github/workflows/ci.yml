@@ -20,6 +20,9 @@ on:
 jobs:
   lint-typecheck-test:
     runs-on: ubuntu-latest
+    # Stessi tetti dei passi di controlli.py: un figlio appeso non puo'
+    # consumare le 6 ore di default del runner GitHub.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -152,6 +155,7 @@ jobs:
     # volta, e `nightly-full` lo aspetta prima di girare.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -184,6 +188,7 @@ jobs:
     # Gira col cron notturno O se lanciato a mano (workflow_dispatch).
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -295,6 +300,7 @@ jobs:
     # Python per tenere corto il job (le versioni le copre la matrice sopra);
     # gli strumenti di sistema servono al test del PC sano.
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
@@ -414,6 +420,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [lint-typecheck-test, windows-rapido]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:

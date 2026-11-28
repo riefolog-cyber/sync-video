@@ -3,8 +3,8 @@ rem ============================================================
 rem  Sync Video: controlli del codice in un unico comando
 rem
 rem  Esegue, nello stesso ordine della CI piu' gli extra locali:
-rem    ruff, mypy su win32/linux/darwin, la suite completa,
-rem    _debug_hardware.py (encoder reali e ripiego a runtime).
+rem    ruff, mypy su win32/linux/darwin, la suite veloce (i test lenti
+rem    girano solo nella CI notturna), _debug_hardware.py (encoder reali).
 rem
 rem  NON e' la verifica post-run del video (quella e' analysis_sync.py,
 rem  vedi docs/verifica.md): qui si controlla il codice.
@@ -13,7 +13,8 @@ rem  Uso:
 rem    controlli.bat                 tutti i controlli
 rem    controlli.bat --no-pause      non fermarsi (automazione)
 rem    controlli.bat mypy            solo i controlli col nome che contiene "mypy"
-rem  Esito: 0 se tutto passa, 1 se qualcosa fallisce.
+rem  Esito: 0 se tutto passa, 1 se qualcosa fallisce, 2 se il filtro
+rem         non trova nulla o mancano ruff/mypy (requirements-dev.txt).
 rem
 rem  NOTA: mantenere questo file in SOLO ASCII. I caratteri accentati
 rem  (UTF-8 multibyte) confondono il parser di cmd.exe anche con chcp 65001
@@ -46,7 +47,7 @@ call "%~dp0_python.bat"
 if errorlevel 1 (
     echo.
     if "%PAUSE_IT%"=="1" pause
-    exit /b 9009
+    exit /b 1
 )
 echo Python scelto: !PY_CMD!
 !PY_CMD! src\controlli.py!CONTROLLI_ARGS!

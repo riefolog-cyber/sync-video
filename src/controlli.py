@@ -22,11 +22,12 @@ docs/verifica.md): qui si controlla il CODICE, non l'artefatto generato.
 
 Uso:
     .\\controlli.bat                 Windows: usa il Python del progetto
-    python controlli.py             ovunque
+    python src/controlli.py         ovunque (il file sta in src/)
 
-Esito unico: 0 se TUTTO passa, 1 se almeno un controllo fallisce (2 se il
-filtro non trova nulla). Di un controllo fallito si stampa l'output completo;
-per quelli che passano basta la riga di esito.
+Esito unico: 0 se TUTTO passa, 1 se almeno un controllo fallisce, 2 se il
+filtro non trova nulla oppure mancano ruff/mypy (requirements-dev.txt). Di un
+controllo fallito si stampa l'output completo; per quelli che passano basta la
+riga di esito. La suite e' QUELLA VELOCE: i test lenti girano solo in nightly.
 
 Opzionale: passando uno o piu' testi si eseguono solo i controlli il cui nome
 li contiene (es. `python controlli.py mypy`), utile per iterare in fretta.

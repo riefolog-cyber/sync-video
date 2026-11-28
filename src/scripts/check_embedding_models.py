@@ -407,12 +407,23 @@ def main(argv: list | None = None) -> int:
         action, reasons = _recommendation(prev, data, known=known)
 
     # Ogni candidato osservato diventa noto: non si ripete l'allarme.
-    if not args.force:
-        # `--force` e' solo "genera il report anche senza novita'": non deve
-        # silentare per sempre gli allarmi sui nuovi candidati.
-        known |= set(data["new_candidates"])
-        _save_state(data, known=known)
-    _write_report(action, reasons, data)
+    try:
+        if not args.force:
+            # `--force` e' solo "genera il report anche senza novita'": non deve
+            # silentare per sempre gli allarmi sui nuovi candidati.
+            known |= set(data["new_candidates"])
+            _save_state(data, known=known)
+        _write_report(action, reasons, data)
+    except OSError as e:
+        # Le cache sono best-effort: una cartella in sola lettura o un percorso
+        # che e' un file faceva uscire 1 con un traceback, fuori dal contratto
+        # 0/2/3 della CLI e della legenda del .bat. Esito NON VERIFICABILE.
+        print(
+            f"ERRORE: controllo non verificabile (cache non scrivibile: {e}). Riprova più tardi.",
+            file=sys.stderr,
+        )
+        print("Esito: NON VERIFICABILE")
+        return 3
 
     print(f"\nControllo completato. Report: {REPORT_FILE}")
     if reasons:

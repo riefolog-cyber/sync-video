@@ -1167,8 +1167,29 @@ def _salva_parziale(
                 vecchio.unlink(missing_ok=True)
             log.info(
                 "   [Trascrizione] Audio sostituito durante la decodifica: "
-                "butto il parziale vecchio e risalvo quello attuale."
+                "butto il parziale vecchio."
             )
+    # Le parole in memoria arrivano dal file aperto all'INIZIO della run: se
+    # l'audio e' stato sostituito nel frattempo, risalvarle con la firma nuova
+    # farebbe credere alla run successiva che siano del podcast nuovo (era
+    # proprio cio' che la difesa contro la race voleva evitare).
+    # Il guard vale solo per l'audio che QUEL decoder ha aperto: le chiamate
+    # dirette a questo helper (test, ripieghi) non devono ereditare la firma
+    # di una run diversa nello stesso thread.
+    inizio = getattr(_STATO_RIPRESA, "firma_inizio", None)
+    audio_inizio = getattr(_STATO_RIPRESA, "firma_audio", None)
+    if (
+        audio_inizio == str(audio_path)
+        and inizio is not None
+        and firma != inizio
+    ):
+        with contextlib.suppress(OSError):
+            percorso_parziale(audio_path, firma).unlink(missing_ok=True)
+        log.info(
+            "   [Trascrizione] Audio cambiato durante la decodifica: nessun "
+            "parziale viene scritto con la firma nuova (parole del vecchio audio)."
+        )
+        return
     try:
         path = percorso_parziale(audio_path, firma)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -1276,6 +1297,8 @@ def azzera_ripresa() -> None:
     """Azzera il segnale all'inizio di una nuova run nello stesso thread."""
     _STATO_RIPRESA.coperto = 0.0
     _STATO_RIPRESA.coperto_iniziale = 0.0
+    _STATO_RIPRESA.firma_inizio = None
+    _STATO_RIPRESA.firma_audio = None
 
 
 def _prepara_ripresa(
@@ -1777,6 +1800,11 @@ def transcribe_with_whisper(
         "vad": bool(vad_filter),
         "batch": int(batch_size),
     }
+    # La firma del file che il decoder STA per leggere: se il podcast viene
+    # sostituito a meta', i checkpoint successivi parlano ancora del vecchio
+    # audio e non vanno salvati con la firma nuova (guard in _salva_parziale).
+    _STATO_RIPRESA.firma_inizio = _firma_audio(audio_path)
+    _STATO_RIPRESA.firma_audio = str(audio_path)
     if riprendi:
         iniziali, sorgente, offset = _prepara_ripresa(audio_path, _params)
     else:

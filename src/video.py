@@ -4,6 +4,7 @@ FASE 4 — Assemblaggio video con MoviePy.
 Include riconciliazione timeline e supporto per transizioni.
 """
 
+import math
 import os
 import shutil
 import subprocess
@@ -12,6 +13,7 @@ import threading
 import time
 from collections.abc import Sequence
 from contextlib import suppress
+from glob import escape as _glob_escape
 from pathlib import Path
 from typing import cast
 
@@ -257,15 +259,24 @@ def _write_concat_file(
     minimo = 1.0 / fps if fps > 0 else 0.001
     lines = ["ffconcat version 1.0"]
     for path, duration in entries:
-        if duration <= 0:
+        try:
+            secondi = float(duration)
+        except (TypeError, ValueError, OverflowError):
+            secondi = float("nan")
+        # `NaN <= 0` e' False e `max(nan, minimo)` restituisce nan: senza
+        # questo guard una durata non finita finiva nel file ffconcat come
+        # "duration nan", ffmpeg rigettava l'intera catena e il fallimento
+        # veniva riferito come un generico "encoding fallito".
+        if not math.isfinite(secondi) or secondi <= 0:
             log.warning(
-                "   [Video] Durata non positiva (%.3fs) per %s: uso un frame (%.3fs).",
+                "   [Video] Durata non valida (%r) per %s: uso un frame (%.3fs).",
                 duration,
                 path.name,
                 minimo,
             )
+            secondi = minimo
         lines.append(f"file {_concat_quote(path)}")
-        lines.append(f"duration {max(float(duration), minimo):.6f}")
+        lines.append(f"duration {secondi:.6f}")
     lines.append(f"file {_concat_quote(entries[-1][0])}")
     list_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -316,6 +327,10 @@ def _run_ffmpeg(cmd: list[str], total_duration: float) -> None:
     assert proc.stdout is not None
     output_lines: list[str] = []
     last_pct = -10
+    # ffmpeg puo' mandare `progress=end` e poi morire nel muxing: il 100% va
+    # stampato SOLO se il processo esce davvero con successo, altrimenti la
+    # console dice "Encoding: 100%" subito prima di "ffmpeg e' fallito".
+    fine_riportata = False
     last_output = time.monotonic()
     done = threading.Event()
 
@@ -348,7 +363,7 @@ def _run_ffmpeg(cmd: list[str], total_duration: float) -> None:
                     last_pct = pct
                     log.info("   Encoding: %d%%", pct)
             elif line.startswith("progress=end"):
-                log.info("   Encoding: 100%")
+                fine_riportata = True
             elif line and not line.startswith(_FFMPEG_PROGRESS_PREFIXES) and not line.startswith("stream_"):
                 output_lines.append(line)
     finally:
@@ -368,6 +383,8 @@ def _run_ffmpeg(cmd: list[str], total_duration: float) -> None:
     if returncode != 0:
         tail = "\n".join(output_lines[-20:])
         raise RuntimeError(f"ffmpeg è fallito (exit code {returncode}). Ultimo output:\n{tail}")
+    if fine_riportata:
+        log.info("   Encoding: 100%")
 
 
 def _audio_si_puo_copiare(audio_path: Path) -> bool:
@@ -412,7 +429,10 @@ def _pulisci_temporanei_vecchi(output_path: Path, ore: float = 24.0) -> None:
     """
     scadenza = time.time() - ore * 3600
     with suppress(OSError):
-        for candidato in output_path.parent.glob(f"{output_path.stem}.*.tmp.mp4"):
+        # Lo stem va ESCAPATO: un output tipo "video[1].mp4" diventava una
+        # classe di caratteri nel glob, non trovava nulla e lasciava per sempre
+        # i temporanei da centinaia di MB di ogni run interrotta.
+        for candidato in output_path.parent.glob(f"{_glob_escape(output_path.stem)}.*.tmp.mp4"):
             with suppress(OSError):
                 if candidato.is_file() and candidato.stat().st_mtime < scadenza:
                     candidato.unlink()
@@ -595,8 +615,6 @@ def _build_video_ffmpeg(
                 _run_ffmpeg(_comando(enc, copia), total_duration)
                 if not tmp_out.exists() or tmp_out.stat().st_size == 0:
                     raise RuntimeError("ffmpeg e' uscito senza scrivere il video.")
-                os.replace(tmp_out, output_path)
-                return
             except (RuntimeError, OSError) as e:
                 # L'ultimo errore e' quello che esce: contiene il log di ffmpeg
                 # della combinazione piu' "sicura" provata.
@@ -615,6 +633,22 @@ def _build_video_ffmpeg(
                     tmp_out.unlink()
                 _ripristina_video_precedente(output_path)
                 raise
+            else:
+                # L'encoding e' riuscito: SOSTITUIRE l'output e' un'operazione
+                # distinta. Un OSError qui (destinazione aperta, directory,
+                # ACL) non si risolve provando un altro encoder: il vecchio
+                # codice lo prendeva come "encoding fallito" e ricodificava
+                # per minuti un video che era gia' pronto.
+                try:
+                    os.replace(tmp_out, output_path)
+                except OSError as e:
+                    with suppress(OSError):
+                        tmp_out.unlink()
+                    _ripristina_video_precedente(output_path)
+                    raise RuntimeError(
+                        f"Impossibile sostituire il video finale {output_path}: {e}"
+                    ) from e
+                return
         with suppress(OSError):
             tmp_out.unlink()
         _ripristina_video_precedente(output_path)

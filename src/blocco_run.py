@@ -174,7 +174,12 @@ class BloccoRun:
             elif msvcrt is not None:
                 msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
         except OSError as e:
-            fh.close()
+            # Stesso guard del ramo di preparazione: se anche close() solleva
+            # (byte in sospeso, disco pieno, share sparita), un OSError grezzo
+            # sfuggiva da `tenta()` e la run moriva senza il messaggio
+            # "altra run in corso" che e' lo scopo di questo modulo.
+            with suppress(OSError):
+                fh.close()
             # Solo la contesa e' "un'altra run". Un filesystem di rete o
             # virtuale che non supporta il locking solleva per esempio
             # WinError 50: mandare OCCUPATO faceva aspettare 15 minuti e poi

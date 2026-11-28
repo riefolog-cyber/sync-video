@@ -5,8 +5,8 @@ proposte sono state fatte o hanno una risposta esplicita. Questo file resta
 come registro delle **decisioni**, non delle operazioni — i dettagli di ogni
 cambiamento sono nei messaggi di commit e nei commenti del codice.
 
-Ultimo aggiornamento: batch 39 (revisione incrociata su cache, timeline,
-orchestrazione, titoli e diagnostica), dopo il batch 38.
+Ultimo aggiornamento: batch 40 (revisione delle revisioni e aree latenti:
+video/lock, timeline/trascrizione, script/CI), dopo il batch 39.
 Il piano resta un registro delle decisioni: i dettagli sono nei messaggi di
 commit e nei test.
 
@@ -1437,6 +1437,52 @@ in cima al report, generando falsi avvisi sulla coda non coperta.
 Verifiche: `ruff` e `mypy` puliti (win32/linux/darwin), 1853 test verdi,
 `controlli.py` 6/6.
 
+## Batch 40 — revisione delle revisioni (2026-11)
+
+Ventiduesima revisione. Si e' guardato prima cio' che il batch 39 aveva appena
+cambiato, poi le aree che non toccava da tempo (video/lock, timeline/trascrizione,
+script/CI). 19 difetti corretti con test in `test_review_batch40.py`.
+
+**Regressioni del batch 39.** `--dry-run`/`--preview` spostavano la timeline in
+una copia diagnostica per non ingannare `analysis_sync`, ma `prova_materiale_reale`
+usa PROPRIO un dry-run e poi rilegge la timeline: la prova sul materiale vero
+usciva sempre 2. Ora la copia ha un nome esplicito e la prova la legge. La parola
+detta ("pagina") veniva salvata solo nei dubbi ricalcolati da `--review`, non in
+quelli scritti dalla run: Ora viene salvata a run e backfillata nei report vecchi.
+Gli abort `--strict-sync` dopo il rendering conservavano la timeline ma non
+aggiornavano la pagina leggibile, che continuava a dichiarare successo. Infine
+`analysis_sync` accusava "permessi/spazio" dopo un dry-run invece di dire che
+nessun video era stato generato.
+
+**Video e lock.** Uno stem con `[` (output `video[1].mp4`) diventava una classe
+di caratteri nel glob: i temporanei dei crash non venivano mai puliti. Una
+durata `NaN` finiva nel ffconcat come `duration nan` (`max(nan, x)` e' nan) e
+faceva fallire tutta la catena di encoder. Un `os.replace` fallito (destinazione
+bloccata) veniva preso per errore di encoding e faceva ricodificare per minuti.
+`progress=end` stampava "Encoding: 100%" anche se ffmpeg moriva nel muxing.
+Infine un `OSError` dal `close()` del file di blocco sfuggiva annullando la
+degradation a `OCCUPATO`/`NON_DISPONIBILE`.
+
+**Timeline e trascrizione.** Un conteggio tardivo ("le 2 slide" a 301s) rubava
+l'ancora alla transizione vera della slide 3 a 11s: i conteggi non entrano piu'
+nella catena LIS e vengono aggiunti dopo, solo se monotoni. L'ellissi ("slide 2
+e poi 3 slide") perdeva la seconda ancora perche' la ricerca del precedente
+"slide" non si fermava alle congiunzioni. "Passiamo, passiamo al blocco
+successivo" contava due transizioni (slide 2 e 3 a 0.2s di distanza). Un audio
+sostituito a meta' decodifica riscriveva le parole vecchie con la firma nuova:
+ora i checkpoint dopo il cambio non vengono scritti.
+
+**Script, CI e documentazione.** Tre `.bat` documentavano uscita 1 ma tornavano
+9009 senza Python. `controlli.bat` prometteva "la suite completa" mentre i test
+lenti girano solo in nightly. La CI non ha timeouts (6 ore di default) mentre
+`controlli.py` li ha per passo. `check_embedding_models.py` usciva 1 con
+traceback su una cache non scrivibile, fuori dal contratto 0/2/3. Il test che
+diceva di confrontare le piattaforme CI/controlli guardava solo una delle due
+parti: ora le confronta davvero.
+
+Verifiche: `ruff` e `mypy` puliti (win32/linux/darwin), 1872 test verdi,
+`controlli.py` 6/6.
+
 ## Stato delle voci
 
 | # | Voce | Stato |
@@ -1532,5 +1578,5 @@ e fa fallire la CI su tutte e tre le versioni di Python, perché mypy
 valuta la condizione e sul ramo non-Windows il nome risulta non definito.
 È successo, e i test in CI non erano nemmeno arrivati a girare.
 
-Stato all'ultimo lancio (batch 39): ruff pulito, mypy pulito su tre
-piattaforme, 1853 test verdi, `_debug_hardware.py` e controlli 6/6.
+Stato all'ultimo lancio (batch 40): ruff pulito, mypy pulito su tre
+piattaforme, 1872 test verdi, `_debug_hardware.py` e controlli 6/6.

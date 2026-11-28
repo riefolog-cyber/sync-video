@@ -99,13 +99,23 @@ class TestControlliCopronoLaCi(unittest.TestCase):
                 self.assertIn("command -v tesseract", passo, "l'installazione va verificata sul binario")
 
     def test_il_type_check_copre_le_tre_piattaforme(self) -> None:
+        # Prima si guardavano SOLO i passi di controlli.py: togliere darwin
+        # dalla CI lasciava il test verde, proprio la divergenza che diceva
+        # di impedire. Ora si confrontano le due liste, come promesso.
+        testo_ci = WORKFLOW.read_text(encoding="utf-8", errors="replace")
+        piattaforme_ci = set(re.findall(r"--platform\s+(\w+)", testo_ci))
+        # `mypy .` gira su ubuntu-latest: li' la piattaforma e' linux,
+        # anche se la parola non compare nella riga.
+        if re.search(r"run:\s*python\s+-m\s+mypy\s+\.", testo_ci):
+            piattaforme_ci.add("linux")
         piattaforme: set[str] = set()
         for controllo in controlli._passi():
             argomenti = controllo.argomenti
             for i, arg in enumerate(argomenti):
                 if arg == "--platform" and i + 1 < len(argomenti):
                     piattaforme.add(argomenti[i + 1])
-        self.assertEqual(piattaforme, {"win32", "linux", "darwin"})
+        self.assertEqual(piattaforme_ci, {"win32", "linux", "darwin"})
+        self.assertEqual(piattaforme, piattaforme_ci)
 
 
 class TestTimeoutFigli(unittest.TestCase):

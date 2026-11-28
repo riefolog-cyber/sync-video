@@ -259,6 +259,28 @@ def extract_slide_anchors(
                 ", ".join(f"slide {s} a {t:.1f}s" for s, t in sorted(recovered.items())),
             )
             anchors = {**anchors, **recovered}
+        # I CONTEGGI ("le 2 slide del documento") non sono transizioni: restano
+        # un ripiego, aggiunto DOPO aver scelto le ancore reali. Prima venivano
+        # infilati nella catena LIS, dove un numero basso dopo una transizione
+        # vera vinceva per pareggio e le rubava l'ancora (slide 3 a 101s
+        # sostituita dal conteggio "2" a 301s).
+        for s, items in mention_kinds.items():
+            if s in anchors or not any(is_count for _, is_count in items):
+                continue
+            conteggi = [t for t, is_count in items if is_count]
+            if not conteggi or any(not is_count for _, is_count in items):
+                continue
+            t_conteggio = max(conteggi)
+            # Il ripiego deve restare MONOTONO: una slide con numero piu'
+            # grande non puo' entrare prima di una gia' ancorata ("le 13
+            # slide" a 6s con la 2 annunciata a 93s), ne' una piu' piccola
+            # dopo ("le 2 slide" a 301s con la 3 annunciata a 11s).
+            if any(
+                (ss > s and ts <= t_conteggio) or (ss < s and ts >= t_conteggio)
+                for ss, ts in anchors.items()
+            ):
+                continue
+            anchors[s] = t_conteggio
         dropped = sorted(s for s in mentions if s not in anchors)
         if dropped:
             # Il tempo della menzione scartata è la diagnosi del danno che
@@ -432,9 +454,10 @@ def split_ordered_mentions(
     prima della transizione sulla 13): i due casi sono indistinguibili sul solo
     tempo, perché entrambe sono due menzioni dello stesso numero. Li separa la
     qualificazione di ``_collect_slide_mention_kinds``: i conteggi sono marcati
-    e NON entrano nella scelta della transizione. Se una slide ha menzioni solo
-    di conteggio non resta senza ancora (si prende l'ultima, come prima): non si
-    inventa mai un confine.
+    e NON entrano nella scelta della transizione. Se una slide ha solo conteggi
+    l'ancora viene aggiunta DOPO la scelta (in `extract_slide_anchors`), senza
+    poter rubare il confine a una transizione pronunciata: non si inventa mai
+    un confine, ma non si sposta nemmeno uno certo.
 
     Returns:
         ``(ordinate, differite)``: le transizioni (``{slide: tempo}``) e le
@@ -442,7 +465,6 @@ def split_ordered_mentions(
         (``{slide: [tempi in ordine cronologico]}``).
     """
     in_order: dict[int, list[tuple[float, bool]]] = {}
-    solo_conteggi: dict[int, list[tuple[float, bool]]] = {}
     deferred: dict[int, list[float]] = {}
     highest = 0
     for t, s, is_count in sorted(
@@ -451,24 +473,18 @@ def split_ordered_mentions(
         for t, is_count in items
     ):
         if is_count:
-            # Un conteggio NON e' una transizione e non puo' alzare `highest`:
-            # "le 2 slide del documento" a 5s faceva classificare come
-            # "fuori ordine" il vero "passiamo slide 2" a 100s, e l'ancora
-            # restava inchiodata a 5s perche' la slide era gia' presente.
-            solo_conteggi.setdefault(s, []).append((t, True))
+            # Un conteggio NON e' una transizione: non entra NELLA catena in
+            # ordine (prima veniva aggiunto come ripiego qui, e in caso di
+            # pareggio LIS rubava l'ancora a una transizione vera successiva).
+            # `extract_slide_anchors` lo riprende alla fine, solo per le slide
+            # che non hanno nessuna ancora reale.
             continue
         if s >= highest:
             highest = s
             in_order.setdefault(s, []).append((t, False))
         else:
             deferred.setdefault(s, []).append(t)
-    ancore = _first_transition_per_slide(in_order)
-    # Solo le slide che NON hanno una transizione ne' un richiamo recuperabile
-    # prendono l'ultimo conteggio, come ripiego (mai un confine inventato).
-    for s, items in solo_conteggi.items():
-        if s not in ancore and s not in deferred:
-            ancore[s] = items[-1][0]
-    return ancore, deferred
+    return _first_transition_per_slide(in_order), deferred
 
 
 # =====================================================================
@@ -692,14 +708,32 @@ def _collect_transitions(
     trigger_indices = [i for i, w in enumerate(words) if _normalize(w["word"]) in triggers]
 
     transitions: list[float] = []
+    chiusure_usate: set[int] = set()
     for idx in trigger_indices:
         transition_time = _find_block_transition(words, idx, window_seconds)
-        if transition_time is not None:
-            transitions.append(transition_time)
-            log.debug(
-                "   [Deterministico] Trovato 'passiamo al blocco successivo' a %.1fs",
-                transition_time,
-            )
+        if transition_time is None:
+            continue
+        # "passiamo, passiamo al blocco successivo" e' UNA transizione
+        # balbettata, non due: senza questa deduplica i due trigger a 0.2s
+        # di distanza diventavano le slide 2 e 3, con un lampo di 0.2s che
+        # `enforce_min_durations` non poteva correggere (erano ancore).
+        chiusura = next(
+            (
+                j
+                for j in range(idx + 1, min(idx + 15, len(words)))
+                if _normalize(words[j]["word"]) in ("successivo", "prossimo")
+            ),
+            None,
+        )
+        if chiusura is not None:
+            if chiusura in chiusure_usate:
+                continue
+            chiusure_usate.add(chiusura)
+        transitions.append(transition_time)
+        log.debug(
+            "   [Deterministico] Trovato 'passiamo al blocco successivo' a %.1fs",
+            transition_time,
+        )
     return transitions
 
 
@@ -1180,12 +1214,19 @@ def _collect_page_mentions(
 
 
 def _preceded_by_page_word(words: list[Word], idx: int, lookback: int = 8) -> bool:
-    """True se una parola "pagina" precede ``words[idx]`` entro ``lookback``.
+    """True se una parola "pagina" precede ``words[idx]`` nella STESSA frase.
 
     Come per le slide: un numero preceduto da "pagina" appartiene gia' alla
     frase "pagina N" e non deve essere rilevato anche dal pattern inverso.
+    Anche qui la ricerca si ferma alle congiunzioni ("pagina 2 e poi 3 slide").
     """
-    return any(_is_page_word(w["word"]) for w in words[max(0, idx - lookback):idx])
+    for w in reversed(words[max(0, idx - lookback) : idx]):
+        parola = _normalize(w["word"])
+        if parola in _COUNT_BREAKS:
+            return False
+        if _is_page_word(w["word"]):
+            return True
+    return False
 
 
 def _collect_slide_mentions(
@@ -1773,14 +1814,21 @@ def _normalize(word: str) -> str:
 
 
 def _preceded_by_slide_word(words: list[Word], idx: int, lookback: int = 8) -> bool:
-    """True se una parola slide precede ``words[idx]`` entro ``lookback`` parole.
+    """True se una parola slide precede ``words[idx]`` nella STESSA frase.
 
     La finestra (8 parole) coincide con quella del pattern 1 ("slide N"): se un
     numero è preceduto da una parola slide entro questa distanza appartiene
     già a una frase "slide N" e non deve essere rilevato dal pattern 2
-    ("N ... slide"), che guarda solo a numeri PRIMA di una parola slide.
+    ("N ... slide"). La ricerca pero' si ferma a una congiunzione: in
+    "slide 2 e poi 3 slide" la slide della prima frase non governa il 3.
     """
-    return any(_is_slide_word(w["word"]) for w in words[max(0, idx - lookback):idx])
+    for w in reversed(words[max(0, idx - lookback) : idx]):
+        parola = _normalize(w["word"])
+        if parola in _COUNT_BREAKS:
+            return False
+        if _is_slide_word(w["word"]):
+            return True
+    return False
 
 
 def _skeleton(word: str) -> str:
