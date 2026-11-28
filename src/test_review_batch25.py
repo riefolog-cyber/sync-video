@@ -112,8 +112,36 @@ class TestReportEBlocco(unittest.TestCase):
 
 class TestScriptERobustezza(unittest.TestCase):
     def test_worker_embeda_slide_e_blocchi(self) -> None:
-        codice = (SCRIPTS / "_embed_candidate_worker.py").read_text(encoding="utf-8")
-        self.assertIn("list(data.get(\"slides\") or []) + list(data.get(\"blocks\") or [])", codice)
+        # Il vecchio test cercava l'espressione letterale nel sorgente: spostarla
+        # in una helper o cambiarla in silenzio lo lasciava verde. Ora si
+        # esegue il worker e si conta il numero di vettori prodotti.
+        sys.path.insert(0, str(SCRIPTS))
+        import _embed_candidate_worker as worker
+
+        class Modello:
+            model_name = "modello"
+
+            def embed(self, testi: list[str], batch_size: int) -> list[list[float]]:
+                visti.append(list(testi))
+                return [[1.0, 0.0] for _ in testi]
+
+        visti: list[list[str]] = []
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            testi = base / "texts.json"
+            testi.write_text(
+                json.dumps({"slides": ["uno", "due"], "blocks": ["tre", "quattro"]}),
+                encoding="utf-8",
+            )
+            out = base / "emb.npy"
+            with (
+                mock.patch.object(sys, "argv", ["worker", str(testi), "modello", str(base), str(out), "16"]),
+                mock.patch("fastembed.TextEmbedding", return_value=Modello()),
+            ):
+                esito = worker.main()
+            self.assertEqual(esito, 0)
+            self.assertEqual(np.load(out).shape[0], 4)
+        self.assertEqual(visti, [["uno", "due", "tre", "quattro"]])
 
     def test_confronto_rifiuta_vettori_diversi(self) -> None:
         sys.path.insert(0, str(SCRIPTS))

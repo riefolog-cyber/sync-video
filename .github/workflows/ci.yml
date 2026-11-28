@@ -280,15 +280,25 @@ jobs:
           # ripescare la cache vecchia proprio dopo aver cambiato il modello,
           # vanificando l'invalidazione qui sopra. Solo chiave esatta.
 
+      - name: Verifica cache modello embedding
+        # La cache e' per OS, non per versione Python: se il ripristino manca,
+        # TUTTE le versioni devono poter scaricare, non solo la 3.12. Prima
+        # solo lei aveva il flag e le altre tre skippavano l'E2E in silenzio.
+        run: |
+          if [ -d .cache/embedding_model ] && [ -n "$(find .cache/embedding_model -type f | head -1)" ]; then
+            echo "modello embedding presente in cache"
+          else
+            echo "E2E_SCARICA=1" >> "$GITHUB_ENV"
+            echo "cache fredda: download autorizzato per tutte le versioni"
+          fi
+
       - name: Suite completa (lenti inclusi)
         env:
           # Sempre accesi col cron notturno; col lancio manuale comanda
           # l'input del workflow_dispatch (default: true). Le parentesi
           # servono per avere sempre la stringa "1"/"0", non un booleano.
           SYNC_VIDEO_RUN_SLOW: ${{ (github.event_name == 'schedule' || inputs.run-slow) && '1' || '0' }}
-          # Solo la 3.12 puo' SCARICARE il modello embedding (2 GB): una volta
-          # in cache, tutte le versioni lo leggono e il test gira ovunque.
-          SYNC_VIDEO_E2E_SCARICA: ${{ matrix.python-version == '3.12' && '1' || '0' }}
+          SYNC_VIDEO_E2E_SCARICA: ${{ env.E2E_SCARICA || '0' }}
         # I .py sono in src/: senza -s src questo comando troverebbe ZERO
         # test e uscirebbe con "OK", facendo passare la CI senza eseguire
         # nulla. E' il perche' del -s esplicito, non una formalta'.

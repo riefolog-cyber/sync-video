@@ -131,15 +131,13 @@ def riepilogo_markdown(
         # credere che ci fosse: e' successo davvero, e il file e' l'unico
         # posto dove l'utente lo legge.
         manca = ""
-        if not video_presente and not dry_run:
-            # Un abort prima del rendering NON dice che il file manca: il
-            # vecchio video puo' essere li' accanto. Il problema e' che per
-            # QUESTA timeline nessun video e' stato generato.
-            manca = (
-                " — **nessun video generato per questa timeline**"
-                if motivo
-                else " — **assente dalla cartella**"
-            )
+        if motivo and report.get("senza_video", True):
+            # Abort PRIMA del rendering: vale anche se un video VECCHIO e'
+            # ancora li' accanto. Dopo il rendering (`senza_video=False`)
+            # il video esiste con questa timeline, pur non essendo certificato.
+            manca = " — **nessun video generato per questa timeline**"
+        elif not video_presente and not dry_run:
+            manca = " — **assente dalla cartella**"
         righe.append(f"Video: `{nome_video}`{manca}")
     if data:
         righe.append(f"Lezione del {data}")

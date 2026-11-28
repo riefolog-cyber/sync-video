@@ -406,9 +406,12 @@ def _first_transition_per_slide(
     chosen: dict[int, float] = {}
     previous = 0.0
     for slide in sorted(candidates):
+        # I conteggi NON entrano qui: prima venivano usati come ripiego e la
+        # catena "classica" ne risultava piu' lunga di quella con solo
+        # transizioni, vincendo il confronto e rimettendo il conteggio come
+        # ancora primaria. `extract_slide_anchors` li aggiunge alla fine, con
+        # il guard di monotonicita'.
         usable = [t for t, is_count in candidates[slide] if not is_count]
-        if not usable:
-            usable = [t for t, _ in candidates[slide]]
         if not usable:
             continue
         after = [t for t in usable if t > previous]
@@ -884,7 +887,9 @@ def _preceded_by_determiner(words: list[Word], num_idx: int, lookback: int = 3) 
     for k in range(num_idx - 1, max(num_idx - lookback - 1, -1), -1):
         w = _normalize(words[k]["word"])
         if not w:
-            continue
+            # Punteggiatura ("." / ","): `_normalize` la rende vuota, quindi
+            # il controllo su `_COUNT_BREAKS` non la vedeva mai.
+            return False
         if w in _COUNT_BREAKS:
             return False
         if w in _COUNT_DETERMINERS:
@@ -1222,8 +1227,17 @@ def _preceded_by_page_word(words: list[Word], idx: int, lookback: int = 8) -> bo
     """
     for w in reversed(words[max(0, idx - lookback) : idx]):
         parola = _normalize(w["word"])
-        if parola in _COUNT_BREAKS:
+        if not parola:
             return False
+        if parola in _COUNT_BREAKS:
+            # Stessa regola di `_preceded_by_slide_word`: l'ellissi con
+            # "pagina" subito dopo conta, una "pagina" della frase dopo no.
+            if any(
+                _is_page_word(words[j]["word"])
+                for j in range(idx + 1, min(idx + 3, len(words)))
+            ):
+                return False
+            continue
         if _is_page_word(w["word"]):
             return True
     return False
@@ -1824,8 +1838,22 @@ def _preceded_by_slide_word(words: list[Word], idx: int, lookback: int = 8) -> b
     """
     for w in reversed(words[max(0, idx - lookback) : idx]):
         parola = _normalize(w["word"])
-        if parola in _COUNT_BREAKS:
+        if not parola:
+            # La punteggiatura da' fine alla frase: `_COUNT_BREAKS` contiene
+            # "." e "," ma `_normalize` li rende "" prima del confronto.
             return False
+        if parola in _COUNT_BREAKS:
+            # "slide 2 e 3 slide" e' un'ellissi: il 3 e' una transizione
+            # nuova, con la parola "slide" subito dopo. In "slide 2 e 3,
+            # passiamo alla slide 4" invece la "slide" dopo il 3 appartiene
+            # alla frase successiva: li' NON si interrompe la ricerca, e il
+            # 3 resta della slide 2 (nessun'ancora fantasma sulla 4).
+            if any(
+                _is_slide_word(words[j]["word"])
+                for j in range(idx + 1, min(idx + 3, len(words)))
+            ):
+                return False
+            continue
         if _is_slide_word(w["word"]):
             return True
     return False

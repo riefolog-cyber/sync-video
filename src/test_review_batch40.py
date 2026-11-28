@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -338,18 +339,31 @@ class TestScriptEDocumentazione(unittest.TestCase):
         righe = (ROOT / ".github" / "workflows" / "ci.yml").read_text(
             encoding="utf-8"
         ).splitlines()
-        for job in (
-            "lint-typecheck-test", "nightly-embed-warmup",
-            "nightly-full", "windows-rapido", "pacchetto",
-        ):
+        inizio_jobs = righe.index("jobs:")
+        nomi = [
+            r.strip().rstrip(":")
+            for r in righe[inizio_jobs + 1 :]
+            if re.fullmatch(r"  [A-Za-z][\w-]*:", r)
+        ]
+        self.assertTrue(nomi)
+        for job in nomi:
             with self.subTest(job=job):
-                inizio = next(i for i, r in enumerate(righe) if r == f"  {job}:")
+                inizio = righe.index(f"  {job}:", inizio_jobs)
                 fine = next(
-                    (i for i in range(inizio + 1, len(righe)) if righe[i].startswith("  ") and righe[i][2:3] != " "),
+                    (
+                        i
+                        for i in range(inizio + 1, len(righe))
+                        if re.fullmatch(r"  [A-Za-z][\w-]*:", righe[i])
+                    ),
                     len(righe),
                 )
-                blocco = "\n".join(righe[inizio:fine])
-                self.assertIn("timeout-minutes:", blocco)
+                blocco = righe[inizio:fine]
+                riga_timeout = next(
+                    (r.strip() for r in blocco if r.strip().startswith("timeout-minutes:")), None
+                )
+                assert riga_timeout is not None, f"job {job} senza timeout"
+                valore = int(riga_timeout.split(":", 1)[1].strip())
+                self.assertTrue(1 <= valore <= 120, f"timeout di {job} fuori intervallo: {valore}")
 
 
 if __name__ == "__main__":

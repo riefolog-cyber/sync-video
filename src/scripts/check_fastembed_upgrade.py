@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -50,6 +51,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
@@ -603,8 +605,26 @@ def main(argv: list | None = None) -> int:
     )
     parser.add_argument("--report", default=str(CACHE_DIR / "fastembed_ab.json"))
     parser.add_argument("--keep-venv", action="store_true", help="Non cancellare la venv temporanea")
-    parser.add_argument("--sim-mean", type=float, default=DEFAULT_SIM_MEAN_THRESHOLD)
-    parser.add_argument("--decision-match", type=float, default=DEFAULT_DECISION_MATCH_THRESHOLD)
+    def soglia(nome: str) -> Callable[[str], float]:
+        def converti(valore: str) -> float:
+            try:
+                numero = float(valore)
+            except ValueError:
+                raise argparse.ArgumentTypeError(
+                    f"{nome} vuole un numero, ricevuto {valore!r}"
+                ) from None
+            if not math.isfinite(numero) or not 0.0 <= numero <= 1.0:
+                raise argparse.ArgumentTypeError(
+                    f"{nome} vuole un valore fra 0 e 1, ricevuto {valore!r}"
+                )
+            return numero
+
+        return converti
+
+    parser.add_argument("--sim-mean", type=soglia("--sim-mean"), default=DEFAULT_SIM_MEAN_THRESHOLD)
+    parser.add_argument(
+        "--decision-match", type=soglia("--decision-match"), default=DEFAULT_DECISION_MATCH_THRESHOLD
+    )
     args = parser.parse_args(argv)
 
     if not WORKER.exists():

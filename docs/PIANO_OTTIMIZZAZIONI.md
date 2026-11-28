@@ -5,8 +5,8 @@ proposte sono state fatte o hanno una risposta esplicita. Questo file resta
 come registro delle **decisioni**, non delle operazioni — i dettagli di ogni
 cambiamento sono nei messaggi di commit e nei commenti del codice.
 
-Ultimo aggiornamento: batch 40 (revisione delle revisioni e aree latenti:
-video/lock, timeline/trascrizione, script/CI), dopo il batch 39.
+Ultimo aggiornamento: batch 41 (revisione delle revisioni, OCR/cache/config
+e strumenti/CI), dopo il batch 40.
 Il piano resta un registro delle decisioni: i dettagli sono nei messaggi di
 commit e nei test.
 
@@ -1483,6 +1483,45 @@ parti: ora le confronta davvero.
 Verifiche: `ruff` e `mypy` puliti (win32/linux/darwin), 1872 test verdi,
 `controlli.py` 6/6.
 
+## Batch 41 — revisione delle revisioni (2026-11)
+
+Ventinovesima revisione: di nuovo le correzioni del batch precedente, poi le
+aree che non venivano lette da tempo (OCR/cache/config) e gli strumenti.
+22 difetti corretti; due test "di regressione" vacui sono diventati funzionali
+e 21 nuovi test stanno in `test_review_batch41.py`.
+
+**Regressioni del batch 40.** `analysis_sync` diceva "--dry-run" a un gate
+interrotto (il motivo arrivava dopo il controllo su `senza_video`). Il backfill
+di "pagina N" avveniva DOPO aver cotto le didascalie delle anteprime: la PNG
+continuava a dire "slide N". Fermare la ricerca del "slide" precedente a
+"e" faceva nascere un'ancora fantasma nelle liste coordinate ("slide 2 e 3,
+passiamo alla slide 4"), e la punteggiatura non interrompeva mai la scansione
+perche' `_normalize(".")` e' vuoto. Il ripiego con conteggi era ancora nella
+catena classica e vinceva il confronto sul numero di ancore.
+
+**OCR e config.** Le PNG in cache non ricordavano il DPI: una run a 72 dpi
+seguiva quella a 300 riutilizzando le immagini vecchie mentre il report diceva
+300. Il PDF degradato dal fallback restava in uso anche dopo l'arrivo di un
+converter, perche' il guard guardava il flag utente invece della disponibilita'
+del converter. Un logo 10x10 disattivava il testo digitale e sporcava l'OCR.
+Un device sbagliato nel .env (`OPENVINO_DEVICE=auto`) faceva morire anche
+`--version` e `--help`. Su ARM veniva annunciato e controllato un modello
+Whisper che non puo' essere installato ne' usato.
+
+**Report, update e strumenti.** Un abort con un video vecchio sul disco non
+avvisava piu'. Un `ts: Infinity` rendeva il verdetto A/B valido per sempre.
+`pip check` veniva letto solo nelle ultime 12 righe, quindi un conflitto del
+pacchetto aggiornato poteva passare inosservato. Un solo file illeggibile
+metteva in KO il referto "Materiali". Un `VIDEO_ENCODER` errato diceva che la
+GPU non aveva encoder utilizzabili, mentre la run ne usava uno. `riga_baseline`
+non sapeva leggere le ore e scriveva la tabella senza temporaneo atomico. Le
+soglie A/B accettavano valori fuori da [0,1]. Infine il nightly poteva essere
+verde con l'E2E saltato su tre versioni su quattro, e `controlli.py` ereditava
+`SYNC_VIDEO_RUN_SLOW` da chi lo lanciava.
+
+Verifiche: `ruff` e `mypy` puliti (win32/linux/darwin), 1893 test verdi,
+`controlli.py` 6/6.
+
 ## Stato delle voci
 
 | # | Voce | Stato |
@@ -1578,5 +1617,5 @@ e fa fallire la CI su tutte e tre le versioni di Python, perché mypy
 valuta la condizione e sul ramo non-Windows il nome risulta non definito.
 È successo, e i test in CI non erano nemmeno arrivati a girare.
 
-Stato all'ultimo lancio (batch 40): ruff pulito, mypy pulito su tre
-piattaforme, 1872 test verdi, `_debug_hardware.py` e controlli 6/6.
+Stato all'ultimo lancio (batch 41): ruff pulito, mypy pulito su tre
+piattaforme, 1893 test verdi, `_debug_hardware.py` e controlli 6/6.

@@ -146,11 +146,16 @@ class TestPipelineCompleta(unittest.TestCase):
         if not Path(_cartella_embedding_reale()).exists() and os.environ.get(
             "SYNC_VIDEO_E2E_SCARICA"
         ) != "1":
-            self.skipTest(
+            messaggio = (
                 "modello embedding non in cache ("
                 + _cartella_embedding_reale()
                 + "): con SYNC_VIDEO_E2E_SCARICA=1 il test lo scarica (~2 GB)"
             )
+            if os.environ.get("SYNC_VIDEO_RUN_SLOW") == "1":
+                # In nightly SKIP = verde senza aver verificato niente: tre
+                # versioni su quattro potevano passare con l'E2E mai girato.
+                self.fail(messaggio + " (job notturno: cache fredda non gestita)")
+            self.skipTest(messaggio)
 
     def _esegui(self, base: Path, cache: Path, *extra: str) -> tuple[subprocess.CompletedProcess[str], str, Path]:
         video = base / "video_finale.mp4"

@@ -264,8 +264,10 @@ def prova_ffmpeg(r: Relazione) -> None:
                 "verra' ignorato e risolto automaticamente.",
                 file=sys.stderr,
             )
-            utilizzabile = False
-            scelto = "auto"
+            # La run ignorera' il refuso e usera' l'encoder risolto dalla GPU:
+            # il referto deve dire QUELLO, non "auto" con "nessun encoder
+            # accelerato USABILE" (falso allarme su una macchina NVIDIA).
+            utilizzabile = scelto != "libx264"
         elif override and override.lower() != "auto":
             scelto = override.lower()
             utilizzabile = scelto != "libx264"
@@ -655,14 +657,35 @@ def prova_materiali(r: Relazione, radice: Path) -> None:
     from config import AUDIO_SEARCH_SUFFIXES, PRESENTATION_ACCEPTED_SUFFIXES
 
     nomi_presentazione = ("presentazione.pdf", "presentazione.pptx", "presentazione.ppt")
-    file = [p for p in radice.iterdir() if p.is_file()]
+
+    def _mtime_sicuro(p: Path) -> float:
+        try:
+            return p.stat().st_mtime
+        except OSError:
+            return float("-inf")
+
+    file: list[Path] = []
+    try:
+        voci = list(radice.iterdir())
+    except OSError:
+        voci = []
+    for p in voci:
+        try:
+            if p.is_file():
+                file.append(p)
+        except OSError:
+            # Un placeholder OneDrive/antivirus non deve trasformare il
+            # referto in KO quando il materiale buono e' li' accanto.
+            continue
     presentazione = next((p for n in nomi_presentazione for p in file if p.name.lower() == n), None)
     if presentazione is None:
         candidati = [p for p in file if p.suffix.lower() in PRESENTATION_ACCEPTED_SUFFIXES]
         if candidati:
-            presentazione = max(candidati, key=lambda p: p.stat().st_mtime)
+            candidati = [p for p in candidati if _mtime_sicuro(p) != float("-inf")] or candidati
+            presentazione = max(candidati, key=_mtime_sicuro)
     audio_candidati = [p for p in file if p.suffix.lower() in AUDIO_SEARCH_SUFFIXES]
-    audio = max(audio_candidati, key=lambda p: p.stat().st_mtime) if audio_candidati else None
+    audio_candidati = [p for p in audio_candidati if _mtime_sicuro(p) != float("-inf")] or audio_candidati
+    audio = max(audio_candidati, key=_mtime_sicuro) if audio_candidati else None
     if presentazione and audio:
         r.aggiungi(Esito("Materiali", OK, f"{presentazione.name} + {audio.name}"))
     else:

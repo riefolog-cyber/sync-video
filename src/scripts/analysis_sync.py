@@ -115,18 +115,21 @@ if not FINAL_TIMELINE.exists():
     # un guasto del programma ma una run da verificare, come il caso exit 2.
     report = load_sync_report(cache_dir=CACHE) or {}
     motivo = str(report.get("motivo_interruzione") or "")
-    if report.get("senza_video") or report.get("anteprima"):
+    if motivo:
+        # `_abort` marca SEMPRE `senza_video=True`: guardare quel flag per
+        # primo faceva dire "dry-run" a un gate interrotto (trascrizione
+        # mancante, sync fallita...), nascondendo la causa vera.
+        spiegazione = (
+            "L'ultima run e' stata interrotta prima del video: rilancia main.py "
+            "con il materiale definitivo."
+        )
+    elif report.get("anteprima") or report.get("senza_video"):
         # --dry-run/--preview spostano apposta la timeline (nessun video la
         # corrisponde). Dire "verifica permessi e spazio" accusava una run
         # riuscita di un guasto che non c'era.
         spiegazione = (
             "L'ultima run e' un --dry-run/--preview: nessun video e' stato "
             "generato con quella timeline. Rilancia main.py senza quei flag."
-        )
-    elif motivo:
-        spiegazione = (
-            "L'ultima run e' stata interrotta prima del video: rilancia main.py "
-            "con il materiale definitivo."
         )
     else:
         spiegazione = (

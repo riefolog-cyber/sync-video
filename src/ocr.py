@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import suppress
 from multiprocessing import Pool
 from pathlib import Path
 from typing import Any
@@ -407,7 +408,14 @@ def convert_presentation_to_pdf(ppt_path: Path, out_dir: Path, *, fallback_senza
         motivo = "sorgente cambiato"
         try:
             marca = marker_path.read_text(encoding="ascii").strip()
-            if "|fallback" in marca and not fallback_senza_grafica:
+            if "|fallback" in marca and not has_converter:
+                # Il flag puo' restare acceso: il PDF degradato viene riusato,
+                # ma almeno non si fa credere che abbia la grafica originale.
+                log.warning(
+                    "   PDF ricostruito SENZA grafica riusato dalla cache: non c'e' "
+                    "alcun converter nativo per ricostruirlo con il layout."
+                )
+            if "|fallback" in marca and has_converter:
                 # Il PDF era stato ricostruito dal solo testo quando non c'era
                 # alcun converter. Installare LibreOffice dopo non bastava:
                 # il marker MD5 invariato faceva riusare per sempre il PDF
@@ -663,7 +671,8 @@ def _render_page(args: tuple[str, int, str, int]) -> tuple[str, int]:
     il chiamante lo dice (l'opzione --dpi che sembra fare una cosa e ne fa
     un'altra e' peggio di un'omissione).
     """
-    pdf_path, page_num, output_path, dpi = args
+    pdf_path, page_num, output_path, dpi_richiesto = args
+    dpi = dpi_richiesto
     doc = fitz.open(str(pdf_path))
     try:
         page = doc.load_page(page_num)
@@ -682,6 +691,11 @@ def _render_page(args: tuple[str, int, str, int]) -> tuple[str, int]:
             dpi = max(1, int(dpi * scale))
         pix = page.get_pixmap(dpi=dpi)
         pix.save(str(output_path))
+        # Il DPI RICHIESTO va salvato accanto al PNG: senza, una run a 72 dpi
+        # lasciava le immagini a 72 e la run seguente a 300 le riusava uguali
+        # (la cache guardava solo l'integrita' del file), mentendo nel report.
+        with suppress(OSError):
+            Path(output_path + ".dpi").write_text(str(dpi_richiesto), encoding="ascii")
     finally:
         doc.close()
     return output_path, dpi
@@ -849,8 +863,22 @@ def extract_slides_text_ocr(
         pagine_con_immagini: set[int] = set()
         for i in range(total_pages):
             try:
-                if doc.load_page(i).get_images(full=True):
-                    pagine_con_immagini.add(i)
+                pagina = doc.load_page(i)
+                immagini = pagina.get_images(full=True)
+                if not immagini:
+                    continue
+                # Un logo 10x10 o una pedina di bulleted list NON giustificano
+                # l'OCR di una pagina con testo digitale completo: prima ogni
+                # immagine, per quanto piccola, disattivava la scorciatoia e
+                # poi l'OCR della pagina veniva concatenato al testo certo.
+                area_pagina = max(1.0, abs(pagina.rect.width * pagina.rect.height))
+                for img in immagini:
+                    retts = pagina.get_image_rects(img[0]) or []
+                    if not retts or any(
+                        abs(r.width * r.height) >= 0.04 * area_pagina for r in retts
+                    ):
+                        pagine_con_immagini.add(i)
+                        break
             except Exception:  # un PDF strano non deve bloccare l'estrazione
                 continue
 
@@ -880,11 +908,21 @@ def extract_slides_text_ocr(
         output_path = output_dir / f"slide_{page_num:03d}.png"
         valid_cache = False
         if output_path.exists():
-            if slide_png_valida(output_path):
+            dpi_cache = ""
+            with suppress(OSError):
+                dpi_cache = Path(str(output_path) + ".dpi").read_text(encoding="ascii").strip()
+            if slide_png_valida(output_path) and dpi_cache == str(dpi):
                 valid_cache = True
             else:
-                log.debug("   Cache corrotta per %s, ri-renderizzo.", output_path.name)
+                log.debug(
+                    "   Cache non riutilizzabile per %s (immagine corrotta o dpi %s invece di %s): ri-renderizzo.",
+                    output_path.name,
+                    dpi_cache or "sconosciuto",
+                    dpi,
+                )
                 output_path.unlink(missing_ok=True)
+                with suppress(OSError):
+                    Path(str(output_path) + ".dpi").unlink(missing_ok=True)
         if not valid_cache:
             pages_to_render.append((str(pdf_path), page_num, str(output_path), dpi))
         slide_files.append(str(output_path))

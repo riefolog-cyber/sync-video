@@ -1150,7 +1150,11 @@ def _modelli_mancanti_dettagliati(
             _CACHE_EMBEDDING_DEFAULT if e_default else "",
             _BYTES_CACHE_EMBEDDING if e_default else None,
         ))
-    cache_whisper = _cache_whisper_faster(whisper_model)
+    # Su ARM non esiste un motore di trascrizione installabile: il modello
+    # Whisper non verra' MAI scaricato ne' usato. Annunciarlo faceva bloccare
+    # la run per un download inesistente (e il controllo spazio sommava ~490 MB
+    # che nessuno avrebbe mai speso).
+    cache_whisper = None if IS_ARM else _cache_whisper_faster(whisper_model)
     if cache_whisper is not None and not _gia_scaricato(cache_whisper):
         # Taglia standard senza misura: caso peggiore, non un controllo saltato.
         # Dire "non so" qui vorrebbe dire scoprire il disco pieno a download
@@ -2380,7 +2384,31 @@ DEFAULT_OCR_WORKERS = auto_thread_budget("ocr")
 DEFAULT_TRANSITION_DURATION = 0.0  # secondi (0 = nessuna transizione)
 DEFAULT_TRANSCRIBER = os.environ.get("TRANSCRIBER", "auto")  # 'auto'/'openvino'/'whisper'
 DEFAULT_WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")  # tiny/base/small/medium/large
-DEFAULT_WHISPER_DEVICE = os.environ.get("WHISPER_DEVICE", "cpu")  # 'cpu' o 'cuda'
+
+def _env_device(
+    nome: str, validi: tuple[str, ...], default: str, normalizza: Callable[[str], str]
+) -> str:
+    """Device dal .env con validazione: un refuso non deve uccidere --version.
+
+    La CLI conserva `type=` e rifiuta il valore con exit 2; il .env, che non
+    passa da argparse, deve invece avvisare e ripiegare come ogni altro
+    parametro (VIDEO_ENCODER, VIDEO_RES, ...).
+    """
+    valore = os.environ.get(nome, default).strip()
+    normalizzato = normalizza(valore)
+    if normalizzato in validi:
+        return normalizzato
+    log.warning(
+        "   %s='%s' non valido (ammessi %s): uso %s.",
+        nome,
+        valore,
+        ", ".join(validi),
+        default,
+    )
+    return default
+
+
+DEFAULT_WHISPER_DEVICE = _env_device("WHISPER_DEVICE", ("cpu", "cuda"), "cpu", str.lower)
 DEFAULT_WHISPER_COMPUTE_TYPE = os.environ.get("WHISPER_COMPUTE_TYPE", "int8")  # int8 (cpu) / float16 (cuda)
 # Thread per faster-whisper. Default adattivo (auto_thread_budget): i core
 # fisici sono lo sweet spot (misure: 8 su Snapdragon X Elite ~27% meglio di 4,
@@ -2466,7 +2494,7 @@ AUTO_BEAM_CONFUSABILITY_MAX = _env_float("AUTO_BEAM_CONFUSABILITY_MAX", 0.5)
 # Motore OpenVINO GenAI (più veloce su iGPU Intel). Modello IR pre-convertito,
 # scaricabile da HuggingFace: OpenVINO/whisper-small-fp16-ov
 DEFAULT_OPENVINO_MODEL_DIR = os.environ.get("OPENVINO_MODEL_DIR", str(CACHE_DIR / "whisper_openvino_small"))
-DEFAULT_OPENVINO_DEVICE = os.environ.get("OPENVINO_DEVICE", "GPU")  # 'GPU' (iGPU) o 'CPU'
+DEFAULT_OPENVINO_DEVICE = _env_device("OPENVINO_DEVICE", ("GPU", "CPU"), "GPU", str.upper)
 DEFAULT_OPENVINO_MODEL_ID = os.environ.get("OPENVINO_MODEL_ID", "OpenVINO/whisper-small-fp16-ov")
 
 # =====================================================================

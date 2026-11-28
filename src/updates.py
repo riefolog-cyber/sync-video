@@ -765,7 +765,12 @@ def _ab_report_valido(
     ts = cached.get("ts")
     if not isinstance(ts, (int, float)) or isinstance(ts, bool):
         return False
-    return time.time() - ts < _AB_REPORT_TTL_DAYS * 86400
+    # `json.loads` accetta Infinity e 1e999: un ts non finito (o nel futuro)
+    # rendeva il verdetto A/B valido per sempre, saltando il test che decide
+    # se sbloccare il pin di fastembed.
+    if not math.isfinite(float(ts)) or float(ts) > time.time():
+        return False
+    return time.time() - float(ts) < _AB_REPORT_TTL_DAYS * 86400
 
 
 def _run_pinned_ab_test(pkg: dict) -> str | None:
@@ -960,7 +965,11 @@ def _health_check(packages: list[str]) -> bool:
         log.debug("   ⚠️ pip check non disponibile (conflitti non verificati): %s", e)
         return True
     if res.returncode != 0:
-        righe = _tail_lines((res.stdout or "") + "\n" + (res.stderr or ""))
+        testo = (res.stdout or "") + "\n" + (res.stderr or "")
+        # La ricerca dei colpevoli va su TUTTO l'output: `_tail_lines` troncava
+        # a 12 righe e un conflitto del pacchetto appena aggiornato piu' in su
+        # veniva perso, trasformando un ambiente rotto in "✅ Installati".
+        righe = [r.strip() for r in testo.splitlines() if r.strip()]
         nomi = {re.split(r"[<>=!~]", req, maxsplit=1)[0].strip().lower() for req in packages}
         # Ricerca in tutta la riga, non solo all'inizio: pip check nomina chi
         # RICHIEDE e chi e' in conflitto, e un aggiornato puo' stare da una
@@ -980,7 +989,7 @@ def _health_check(packages: list[str]) -> bool:
             return False
         log.debug(
             "   ⚠️ pip check segnala conflitti preesistenti, non dei pacchetti aggiornati: %s",
-            " | ".join(righe),
+            " | ".join(_tail_lines(testo)),
         )
     log.debug(
         "   ✅ Health check superato (%d moduli importati in interprete pulito).",

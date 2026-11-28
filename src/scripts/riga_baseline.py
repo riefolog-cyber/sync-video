@@ -21,9 +21,12 @@ ancora stata fatta) o se il file indicato non contiene la tabella.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import os
 import re
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, cast
@@ -66,11 +69,15 @@ def _sorgente(report: dict[str, Any]) -> str:
 
 
 def _secondi(testo: str) -> float | None:
-    """'29s' / '1m30s' / '?' -> secondi (None se non si capisce)."""
-    m = re.fullmatch(r"(?:(\d+)m)?(\d+)s", testo.strip())
+    """'29s' / '1m30s' / '1h05m00s' / '?' -> secondi (None se non si capisce).
+
+    `format_time` emette le ore oltre la prima: senza l'ora nel regex il
+    confronto stampava "1h05m00s -> 1h10m00s" SENZA il delta di 300s.
+    """
+    m = re.fullmatch(r"(?:(\d+)h)?(?:(\d+)m)?(\d+)s", testo.strip())
     if not m:
         return None
-    return int(m.group(1) or 0) * 60 + int(m.group(2))
+    return int(m.group(1) or 0) * 3600 + int(m.group(2) or 0) * 60 + int(m.group(3))
 
 
 def _celle(riga_md: str) -> list[str]:
@@ -207,9 +214,19 @@ def main(argv: list[str] | None = None) -> int:
         except OSError as e:
             print(f"Non riesco a leggere {path}: {e}")
             return 1
+        # Scrittura atomica come tutte le cache: un taglio a meta' lasciava
+        # docs/verifica.md troncato, e due run concorrenti si sovrascrivevano.
+        tmp: Path | None = None
         try:
-            path.write_text(aggiorna(testo, nuova, args.data), encoding="utf-8", newline="")
+            fd, nome = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+            tmp = Path(nome)
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+                fh.write(aggiorna(testo, nuova, args.data))
+            os.replace(tmp, path)
         except (OSError, ValueError) as e:
+            if tmp is not None:
+                with contextlib.suppress(OSError):
+                    tmp.unlink(missing_ok=True)
             print(f"Tabella non aggiornata: {e}")
             return 1
         print(f"Riga scritta in {path}: {nuova}")

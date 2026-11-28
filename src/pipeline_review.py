@@ -377,6 +377,26 @@ def _review_boundary_doubts(video_path: Path, *, cache_dir: Path) -> int:
         # precedente non devono restare a indicare dubbi mai verificati.
         _write_boundary_previews(video_path, [], cache_dir / "review")
         return 3
+    # I dubbi salvati da una run non hanno sempre `parola` (report vecchi o
+    # scritti prima che venisse aggiunta): senza questo backfill --review
+    # citava "slide N" anche quando il relatore aveva detto "pagina N".
+    # Va PRIMA delle anteprime: le didascalie sono cotte nelle PNG.
+    if items and any(not item.get("parola") for item in items):
+        preferita_backfill = cast(
+            "str | None",
+            report.get("transcript_cache_key") or anchors.get("transcript_cache_key"),
+        )
+        parole_cache = cast(
+            "list[Word]",
+            latest_transcript_words(
+                cache_dir=cache_dir, preferred_key=preferita_backfill
+            ),
+        )
+        for item in items:
+            if not item.get("parola"):
+                item["parola"] = _parola_annuncio(
+                    parole_cache, _numero_sicuro(item.get("mention"))
+                )
     if not items:
         log.info(
             "   Nessuna contraddizione fra gli annunci 'slide N' e i confini "
@@ -401,25 +421,6 @@ def _review_boundary_doubts(video_path: Path, *, cache_dir: Path) -> int:
         log.info(
             "   (il report non li aveva salvati: ricalcolati dalle parole in cache)"
         )
-    # I dubbi salvati da una run non hanno sempre `parola` (report vecchi o
-    # scritti prima che venisse aggiunta): senza questo backfill --review
-    # citava "slide N" anche quando il relatore aveva detto "pagina N".
-    if items and any(not item.get("parola") for item in items):
-        preferita_backfill = cast(
-            "str | None",
-            report.get("transcript_cache_key") or anchors.get("transcript_cache_key"),
-        )
-        parole_cache = cast(
-            "list[Word]",
-            latest_transcript_words(
-                cache_dir=cache_dir, preferred_key=preferita_backfill
-            ),
-        )
-        for item in items:
-            if not item.get("parola"):
-                item["parola"] = _parola_annuncio(
-                    parole_cache, _numero_sicuro(item.get("mention"))
-                )
     if items:
         log.info("   Da controllare a mano:")
         for item in items:

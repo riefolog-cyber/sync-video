@@ -195,6 +195,11 @@ def _esegui(controllo: Controllo) -> Esito:
     # viene letto e ristampato. Fissa l'UTF-8 una volta, invece di sperare
     # nell'encoding di questa console.
     ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    # `controlli.bat` promette la SUITE VELOCE (come CI push/PR). Se chi lancia
+    # ha esportato SYNC_VIDEO_RUN_SLOW per un nightly, i figli ereditavano la
+    # variabile e i test da 2 GB partivano senza preavviso.
+    if any(arg == "unittest" for arg in controllo.argomenti):
+        ambiente["SYNC_VIDEO_RUN_SLOW"] = "0"
     avvio = time.monotonic()
     with subprocess.Popen(
         controllo.argomenti,

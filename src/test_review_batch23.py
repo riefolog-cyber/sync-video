@@ -13,6 +13,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from typing import cast
 from unittest import mock
 
@@ -218,12 +219,49 @@ class TestRegressioniBatch22(unittest.TestCase):
 
 class TestScriptEDiagnostica(unittest.TestCase):
     def test_ab_report_ha_i_campi_che_updates_valida(self) -> None:
-        testo = (ROOT / "src" / "scripts" / "check_fastembed_upgrade.py").read_text(
-            encoding="utf-8"
+        # Prima il test cercava quattro stringhe nel sorgente: il consumer
+        # (`updates._ab_report_valido`) ne richiede nove e-i valori contano.
+        # Ora si scrive il report con la funzione vera e lo si fa validare.
+        import sys
+
+        import config
+        import updates
+
+        sys.path.insert(0, str(ROOT / "src" / "scripts"))
+        import check_fastembed_upgrade as ab
+
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "ab.json"
+            args = SimpleNamespace(
+                candidate="fastembed==2",
+                model="modello",
+                sim_mean=0.9,
+                decision_match=0.9,
+            )
+            result: dict[str, object] = {"verdict": "EQUIVALENTE"}
+            with (
+                mock.patch("config._installed_version", return_value="1.0.0"),
+                mock.patch.object(updates, "_hash_texts", return_value="hash-testo"),
+            ):
+                ab._scrivi_report_ab(
+                    result, report, ["a", "b"], args, config.DEFAULT_EMBED_BATCH, Path(tmp) / "cache"
+                )
+            dati = json.loads(report.read_text(encoding="utf-8"))
+        for campo in (
+            "candidate", "model", "verdict", "installed", "texts_hash", "batch_size",
+            "threshold_sim_mean", "threshold_decision_match", "ts",
+        ):
+            self.assertIn(campo, dati)
+        self.assertTrue(
+            updates._ab_report_valido(
+                dati,
+                "fastembed==2",
+                {"installed": "1.0.0"},
+                "hash-testo",
+                "modello",
+                (dati["threshold_sim_mean"], dati["threshold_decision_match"]),
+            )
         )
-        for campo in ('"installed"', '"texts_hash"', '"ts"', '"threshold_sim_mean"'):
-            self.assertIn(campo, testo)
-        self.assertIn("tempfile.mkstemp", testo)
 
     def test_debug_hardware_pulisce_le_temporanee(self) -> None:
         testo = (ROOT / "src" / "_debug_hardware.py").read_text(encoding="utf-8")
