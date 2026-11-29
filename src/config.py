@@ -527,10 +527,12 @@ def versione_programma() -> str:
     quest'ordine, dagli screenshot non si capisce mai quale copia gira.
     """
     try:
-        testo = (BASE_DIR / VERSIONE_FILE).read_text(encoding="utf-8").strip()
+        testo = (BASE_DIR / VERSIONE_FILE).read_text(encoding="utf-8-sig").strip()
         if testo:
             return testo
-    except OSError:
+    except (OSError, UnicodeError):
+        # `--version` deve funzionare anche su un pacchetto con VERSIONE.txt
+        # scritto male: UnicodeDecodeError e' ValueError, non OSError.
         pass
     if (BASE_DIR / ".git").exists():
         try:
@@ -2386,7 +2388,14 @@ DEFAULT_OCR_LANG = os.environ.get("OCR_LANG", "ita")
 DEFAULT_OCR_WORKERS = auto_thread_budget("ocr")
 DEFAULT_TRANSITION_DURATION = 0.0  # secondi (0 = nessuna transizione)
 DEFAULT_TRANSCRIBER = os.environ.get("TRANSCRIBER", "auto")  # 'auto'/'openvino'/'whisper'
-DEFAULT_WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")  # tiny/base/small/medium/large
+DEFAULT_WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small").strip()
+# Anche il valore dal .env deve essere canonico: argparse NON applica `type`
+# ai default, e `faster_whisper` conosce solo le taglie minuscole.
+if DEFAULT_WHISPER_MODEL.lower() in (
+    "tiny", "base", "small", "medium", "large", "large-v1", "large-v2",
+    "large-v3", "large-v3-turbo", "turbo",
+):
+    DEFAULT_WHISPER_MODEL = DEFAULT_WHISPER_MODEL.lower()
 
 def _env_device(
     nome: str, validi: tuple[str, ...], default: str, normalizza: Callable[[str], str]
@@ -2838,8 +2847,16 @@ Esempi:
     )
 
     # Transcriber (faster-whisper, unico motore)
+    def normalizza_modello(valore: str) -> str:
+        # `choices` accetta `"SMALL"` perche' il confronto e' case-insensitive,
+        # ma il valore arrivava inalterato a faster-whisper (che ha solo chiavi
+        # minuscole): la taglia standard diventava un percorso locale inesistente.
+        v = valore.strip()
+        return v.lower() if v.lower() in _WhisperModelChoices.TAGLIE else v
+
     parser.add_argument(
         "--whisper-model",
+        type=normalizza_modello,
         default=DEFAULT_WHISPER_MODEL,
         choices=_WhisperModelChoices(),
         help="Dimensione modello faster-whisper (tiny/base/small/medium/large, "

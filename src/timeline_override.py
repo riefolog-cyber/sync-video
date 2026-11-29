@@ -110,8 +110,11 @@ def leggi_override(path: Path) -> dict[int, float]:
     ``timeline_finale.json`` (dove gli stessi numeri si chiamano ``start``).
     """
     try:
-        testo = path.read_text(encoding="utf-8")
-    except OSError as e:
+        testo = path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeError) as e:
+        # UnicodeDecodeError non e' OSError: un file scritto male usciva con
+        # un traceback invece del messaggio azionabile che questo modulo
+        # promette ("si rifiuta, non si aggiusta").
         raise ValueError(f"non riesco a leggere {path.name}: {e}") from e
     try:
         dati = json.loads(testo)

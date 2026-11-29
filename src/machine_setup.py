@@ -193,9 +193,11 @@ def _gpus_linux() -> list[str]:
             _probe_riuscita()
         return sysfs
     # Enumeration completata senza errori: "nessuna GPU" e' un RISULTATO,
-    # non un probe fallito. Senza questo, una macchina headless senza pciutils
-    # veniva segnalata come "rilevamento non riuscito" a ogni run.
-    _probe_riuscita()
+    # non un probe fallito. MA `glob` restituisce [] anche quando
+    # /sys/class/drm non esiste affatto (container, WSL, chroot): li' la
+    # fonte non e' stata consultata, e il probe resta fallito.
+    if sysfs or Path("/sys/class/drm").is_dir():
+        _probe_riuscita()
     return sysfs
 
 

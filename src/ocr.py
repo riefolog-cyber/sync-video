@@ -5,6 +5,7 @@ Il rendering PDF usa multiprocessing (PyMuPDF non è thread-safe).
 """
 
 import contextlib
+import difflib
 import hashlib
 import io
 import os
@@ -221,6 +222,7 @@ def _pptx_fallback_to_pdf(ppt_path: Path, pdf_path: Path) -> bool:
                     except Exception:
                         pass
             # Se ci sono immagini, prova a disegnarne la prima a tutta pagina
+            immagine_ok = False
             if images_to_draw:
                 try:
                     img_bytes, ext = images_to_draw[0]
@@ -248,6 +250,7 @@ def _pptx_fallback_to_pdf(ppt_path: Path, pdf_path: Path) -> bool:
                         page.insert_image(page.rect, filename=tmp_img, keep_proportion=True, overlay=False)
                     finally:
                         Path(tmp_img).unlink(missing_ok=True)
+                    immagine_ok = True
                     # Se c'era testo oltre l'immagine, aggiungilo in basso
                     if texts:
                         text = " | ".join(texts)[:300]
@@ -260,8 +263,10 @@ def _pptx_fallback_to_pdf(ppt_path: Path, pdf_path: Path) -> bool:
                         )
                 except Exception as e:
                     log.debug("   Fallback immagine slide %d fallita: %s", idx + 1, e)
-            # Nessuna immagine: renderizza il testo centrato
-            if not images_to_draw:
+            # Nessuna immagine (o immagine non inseribile): renderizza il testo
+            # centrato. Senza questo, un'immagine corrota faceva sparire TUTTO
+            # il testo della slide e l'OCR non aveva piu' nessun segnale.
+            if not images_to_draw or not immagine_ok:
                 full_text = "\n".join(texts).strip() or f"[Slide {idx+1} - contenuto visivo]"
                 # Titolo slide
                 rect = fitz.Rect(40, 40, 1240, 680)
@@ -1014,7 +1019,10 @@ def extract_slides_text_ocr(
     lang_ocr: str | None = lang
     lingua_mancante = False
     lingue = _lingue_disponibili() if indici_da_ocr else set()
-    if lingue and lang not in lingue:
+    # Tesseract accetta piu' lingue con `ita+eng`: il preflight deve controllare
+    # ogni componente, non la stringa composta che non e' mai nei codici.
+    richieste = {p for p in (lang or "").split("+") if p}
+    if lingue and richieste and not richieste <= set(lingue):
         lingua_mancante = True
         lang_ocr = None
         log.warning(
@@ -1033,6 +1041,10 @@ def extract_slides_text_ocr(
     # resta l'unica fonte possibile senza Tesseract. Senza questo fallback la
     # slide veniva lasciata vuota e la guardia "caso misto" abortiva la run
     # chiedendo di installare Tesseract a chi ha un PDF tutto digitale.
+    # Testo digitale su pagine che vanno all'OCR (immagine grande): puo'
+    # essere una didascalia breve o un testo lungo certificato. Quando e'
+    # LUNGO e l'OCR restituisce quasi la stessa frase, il testo nativo vince:
+    # concatenarli duplicava la frase con due spelling diversi.
     nativi_brevi = {
         i: t for i, t in enumerate(testi_nativi) if t.strip() and i not in nativi
     }
@@ -1055,9 +1067,18 @@ def extract_slides_text_ocr(
                         if breve:
                             riconosciuto = breve
                     elif breve and breve not in riconosciuto:
-                        # Testo digitale breve + OCR dell'immagine: si tiene
-                        # tutto, non solo la didascalia sotto lo screenshot.
-                        riconosciuto = breve + "\n" + riconosciuto
+                        # Se il testo digitale e' LUNGO e l'OCR ha letto quasi
+                        # la stessa frase (con un typo), la fonte certa e'
+                        # quella digitale: concatenarle duplicava il contenuto.
+                        simile = len(breve) >= MIN_CARATTERI_TESTO_NATIVO and (
+                            difflib.SequenceMatcher(
+                                None, breve.lower().strip(), riconosciuto.lower().strip()
+                            ).ratio()
+                            >= 0.85
+                        )
+                        # Con una didascalia breve si tiene tutto, non solo la
+                        # legenda sotto lo screenshot.
+                        riconosciuto = breve if simile else breve + "\n" + riconosciuto
                     slide_texts[idx] = riconosciuto
                 except OSError as e:
                     # TesseractNotFoundError eredita da OSError ed e' l'unica

@@ -1506,7 +1506,11 @@ def _collect_words(
         # Il decoder puo' assegnare alla prima parola della coda un istante
         # POCO dopo il taglio (0.01, 0.1s: VAD/padding). Il vecchio guard
         # `inizio > limite` scartava proprio quei casi, lasciando il doppione.
-        if inizio < limite or inizio > fine_sovrapposizione:
+        # Solo la PAROLA AL TAGLIO (entro 0.2s): la finestra ampia di 3s e'
+        # quella RIASCOLTATA, dove il relatore puo' ripetere una parola
+        # legittimamente. Applicare il riuso a tutta la finestra cancellava
+        # ripetizioni vere ("ciao"@12s dopo "ciao"@10.5s).
+        if inizio < limite or inizio > limite + 0.2:
             return False
         return any(
             limite <= inizio_salvato <= fine_sovrapposizione

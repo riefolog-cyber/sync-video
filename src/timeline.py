@@ -998,6 +998,14 @@ def _collect_slide_mention_kinds(
             ):
                 for j in range(i + 1, min(i + 7, len(words))):
                     if _is_slide_word(words[j]["word"]):
+                        # Il numero PIU' VICINO alla parola "slide" e' quello
+                        # vero: "5 minuti e 3 slide" non e' la slide 5. Lasciare
+                        # rivendicare il 5 faceva sparire anche il 3.
+                        if any(
+                            _number_from_word(_normalize(words[k]["word"])) is not None
+                            for k in range(i + 1, j)
+                        ):
+                            break
                         if j in slide_rivendicate:
                             break
                         slide_rivendicate.add(j)
@@ -1206,7 +1214,10 @@ def _collect_page_mentions(
             break
         else:
             # Pattern P2: "N ... pagina" (il numero prima della parola).
-            for j in range(max(0, i - 6), i):
+            # Il numero PIU' VICINO vince: "5 minuti e 3 pagina" e' la pagina
+            # 3, non la 5. La scansione in avanti prendeva il primo numero
+            # della finestra e lo attribuiva a "pagina".
+            for j in range(i - 1, max(-1, i - 7), -1):
                 num = _number_from_word(_normalize(words[j]["word"]))
                 if num is None:
                     continue

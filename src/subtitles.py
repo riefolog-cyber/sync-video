@@ -521,8 +521,12 @@ def _titolo_da_frammento(frammento: str, numero: int) -> str:
     # Un anno (1984, 1948) e' >999 e non e' mai un numero di pagina: le slide
     # numerate stampano 1..N, anche quando l'indice della sequenza e' diverso
     # (--skip-slides). Quindi si confronta con una soglia, non con l'indice.
-    if prefix and int(prefix.group(1)) < 1000:
-        raw = raw[prefix.end():]
+    if prefix:
+        n_prefix = int(prefix.group(1))
+        # Numero di pagina (anche >999 se e' la slide stessa), ma non un anno:
+        # "1984 George Orwell" resta intero.
+        if n_prefix == numero or n_prefix < 1000:
+            raw = raw[prefix.end():]
     if " = " in raw[:40]:
         raw = raw.split(" = ", 1)[1]  # "muss. e ion. = Il titolo"
     parole_maiuscole = raw.split()
@@ -595,7 +599,9 @@ def _titolo_da_frammento(frammento: str, numero: int) -> str:
         # il numero di pagina uguale a `numero` e' stato tolto sopra.
         if (
             not any(c.isalpha() for c in pulita)
-            and not (pulita.isdigit() and int(pulita) >= 1000)
+            # `isdigit()` e' true anche per '²', che `int()` non accetta:
+            # `isdecimal()` e' il test affidabile prima della conversione.
+            and not (pulita.isdecimal() and 1000 <= int(pulita) <= 2100)
         ) or pulita in _RUMORE_IN_TESTA:
             parole.pop(0)
             continue

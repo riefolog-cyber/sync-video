@@ -33,6 +33,16 @@ chcp 65001 > NUL
 title Sync Video: Pulizia
 cd /d "%~dp0"
 
+rem --- Scelta Python: helper condiviso (preferisce .venv, vedi _python.bat) ---
+rem Serve anche per risolvere la cache dal .env: usare il `python` del PATH
+rem faceva fallire la sonda su chi ha SOLO .venv, e la pulizia finiva
+rem sulla .cache sbagliata mentre diceva "Pulizia finita".
+call "%~dp0_python.bat"
+if errorlevel 1 (
+    if "%PAUSE_IT%"=="1" pause
+    exit /b 1
+)
+
 rem Le opzioni si leggono tutte insieme: nessun goto di parsing, cosi' il
 rem file resta lineare anche se un domani se ne aggiunge una.
 set "FORZA=0"
@@ -67,8 +77,13 @@ echo.
 echo --- cache ---
 rem La cache puo' essere spostata da SYNC_VIDEO_CACHE_DIR nel .env: cancellare
 rem sempre ".cache" faceva dire "Pulizia finita" mentre quella vera restava.
-set "CACHE_REALE=.cache"
-for /f "usebackq delims=" %%P in (`python -c "import sys; sys.path.insert(0,'src'); from config import CACHE_DIR; print(CACHE_DIR)" 2^>NUL`) do set "CACHE_REALE=%%P"
+set "CACHE_REALE="
+for /f "usebackq delims=" %%P in (`!PY_CMD! -c "import sys; sys.path.insert(0,'src'); from config import CACHE_DIR; print(CACHE_DIR)" 2^>NUL`) do set "CACHE_REALE=%%P"
+if not defined CACHE_REALE (
+    echo   ERRORE: impossibile risolvere la cache dal .env: interrompo.
+    set "ERRORI=1"
+    goto fine
+)
 rem rd /s /q non chiede conferma: la domanda e' gia' stata fatta sopra.
 rem Controllare ERRORLEVEL: un file bloccato lasciava la cartella li'
 rem mentre il messaggio diceva "rimossa", e l'uscita era 0.
@@ -133,6 +148,7 @@ if exist "diagnostica-*.zip" (
     )
 )
 
+:fine
 echo.
 if "!ERRORI!"=="1" (
     echo Pulizia INCOMPLETA: alcuni elementi non sono stati cancellati.

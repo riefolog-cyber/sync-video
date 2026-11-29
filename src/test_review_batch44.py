@@ -45,6 +45,7 @@ class TestHardwareECache(unittest.TestCase):
         with (
             mock.patch.object(machine_setup, "_run", return_value=""),
             mock.patch("glob.glob", return_value=[]),
+            mock.patch.object(Path, "is_dir", return_value=True),
             mock.patch.object(machine_setup, "_write_hardware") as salva,
             mock.patch.object(machine_setup, "_provision", side_effect=lambda rec, d: rec),
             mock.patch.object(machine_setup, "_validate", side_effect=lambda rec, d: rec),

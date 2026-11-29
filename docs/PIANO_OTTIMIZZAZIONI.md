@@ -5,8 +5,8 @@ proposte sono state fatte o hanno una risposta esplicita. Questo file resta
 come registro delle **decisioni**, non delle operazioni — i dettagli di ogni
 cambiamento sono nei messaggi di commit e nei commenti del codice.
 
-Ultimo aggiornamento: batch 44 (revisione delle revisioni, decoder e
-orchestrazione), dopo il batch 43.
+Ultimo aggiornamento: batch 45 (revisione delle revisioni, OCR/titoli e
+grammar delle ancore), dopo il batch 44.
 Il piano resta un registro delle decisioni: i dettagli sono nei messaggi di
 commit e nei test.
 
@@ -1629,6 +1629,38 @@ con zero modelli validati e con la cache spostata dal `.env` intatta.
 Verifiche: `ruff` e `mypy` puliti (win32/linux/darwin), 1949 test verdi,
 `controlli.py` 6/6.
 
+## Batch 45 — revisione delle revisioni (2026-11)
+
+Trentatreesima revisione: le correzioni del batch 44 e le aree OCR/titoli,
+grammar delle ancore e script. 19 difetti corretti; 14 test nuovi in
+`test_review_batch45.py` (alcuni difetti sono coperti da test comportamentali,
+altri da guard sul sorgente — dove il comportamento richiedeva processi esterni).
+
+**Config e grammar.** `WHISPER_MODEL=SMALL` passava le `choices` (confronto
+case-insensitive) ma arrivava a faster-whisper come taglia inesistente. Nei
+pattern "N … pagina" e "N … slide" il numero PIU' LONTANO rubava la parola a
+quello vicino ("5 minuti e 3 slide" ancorava la 5). Un override con byte non
+UTF-8 e un `VERSIONE.txt` danneggiato uscivano con traceback invece di un
+messaggio azionabile.
+
+**OCR e video.** `total_duration = sum(durations)` restava NaN anche dopo il
+clamp delle singole durate: ffmpeg rigettava `-t nan` e tutti gli encoder
+fallivano. Nel fallback PPTX, un'immagine non inseribile faceva sparire anche
+il testo della slide. Un testo digitale lungo su pagina con immagine veniva
+concatenato all'OCR quasi identico, duplicando la frase. Un carattere `²` in un
+titolo faceva perdere SRT e capitoli. `--lang ita+eng` veniva rifiutato dal
+preflight perche' la stringa composta non era un codice singolo.
+
+**Trascrizione e script.** La finestra allargata del doppione al giunto
+cancellava anche ripetizioni legittime a 2s dal taglio. Un sysfs inesistente
+(container/WSL) veniva registrato come "nessuna GPU" definitiva. Il numero di
+pagina sopra 999 non veniva piu' tolto dal titolo. `pulisci.bat` usava il
+`python` del PATH invece di `.venv`, e `confronta-embedding.ps1` segnalava
+fallimento anche con modelli validi ma con anomalie (esito normale dell'A/B).
+
+Verifiche: `ruff` e `mypy` puliti (win32/linux/darwin), 1963 test verdi,
+`controlli.py` 6/6.
+
 ## Stato delle voci
 
 | # | Voce | Stato |
@@ -1724,5 +1756,5 @@ e fa fallire la CI su tutte e tre le versioni di Python, perché mypy
 valuta la condizione e sul ramo non-Windows il nome risulta non definito.
 È successo, e i test in CI non erano nemmeno arrivati a girare.
 
-Stato all'ultimo lancio (batch 44): ruff pulito, mypy pulito su tre
-piattaforme, 1949 test verdi, `_debug_hardware.py` e controlli 6/6.
+Stato all'ultimo lancio (batch 45): ruff pulito, mypy pulito su tre
+piattaforme, 1963 test verdi, `_debug_hardware.py` e controlli 6/6.

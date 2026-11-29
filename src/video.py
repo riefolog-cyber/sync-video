@@ -553,7 +553,15 @@ def _build_video_ffmpeg(
     _pulisci_temporanei_vecchi(output_path)
     if encoder_out is not None:
         encoder_out.clear()
-    total_duration = sum(durations)
+    # `_write_concat_file` clampa le durate non valide a un frame, ma qui la
+    # somma grezza andava a `-t nan`: ffmpeg lo rifiuta e TUTTI i tentativi di
+    # encoder falliscono, il contrario dello scopo del clamp.
+    minimo_frame = 1.0 / fps if fps > 0 else 0.001
+    durate_sane = [
+        d if isinstance(d, (int, float)) and math.isfinite(float(d)) and float(d) > 0 else minimo_frame
+        for d in durations
+    ]
+    total_duration = sum(durate_sane)
     accelerato = encoder != "libx264"
     log.info(
         "   Motore: ffmpeg concat demuxer (%d slide, %.1fs totali, fps=%d, %s).",
@@ -566,7 +574,7 @@ def _build_video_ffmpeg(
     with tempfile.TemporaryDirectory(prefix="s2v_render_") as tmp:
         workdir = Path(tmp)
         pngs = _prepare_slides_for_concat(slide_files, workdir)
-        entries = list(zip(pngs, durations, strict=True))
+        entries = list(zip(pngs, durate_sane, strict=True))
         concat_path = workdir / "concat.txt"
         _write_concat_file(entries, concat_path, fps=fps)
         # Il temporaneo va creato DOPO la preparazione delle slide: se una PNG
