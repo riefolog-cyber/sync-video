@@ -108,7 +108,7 @@ call "%~dp0_python.bat"
 if errorlevel 1 (
     echo.
     if "%PAUSE_IT%"=="1" pause
-    exit /b 9009
+    exit /b 1
 )
 echo Python scelto: !PY_CMD!
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
 from config import CACHE_DIR, atomic_write_text, log
@@ -79,7 +80,11 @@ def clean_orphan_cache(active_keys: set[str], cache_dir: Path | None = None) -> 
 
 
 def save_final_timeline(
-    timeline: dict[int, float], total_duration: float, cache_dir: Path | None = None
+    timeline: dict[int, float],
+    total_duration: float,
+    cache_dir: Path | None = None,
+    *,
+    sequence: Sequence[tuple[int, float]] | None = None,
 ) -> None:
     """Persiste la timeline finale come timeline_finale.json (per analysis_sync.py).
 
@@ -92,10 +97,20 @@ def save_final_timeline(
     cd = cache_dir if cache_dir is not None else CACHE_DIR
     cd.mkdir(parents=True, exist_ok=True)
     entries: list[dict[str, float]] = []
-    ordered = sorted(timeline)
-    for i, s in enumerate(ordered):
-        end = timeline[ordered[i + 1]] if i + 1 < len(ordered) else total_duration
-        entries.append({"slide": s, "start": round(float(timeline[s]), 3), "end": round(float(end), 3)})
+    if sequence is not None:
+        # Sequenza MOSTRATA: puo' contenere lo stesso numero di slide piu'
+        # volte (--skip-slides), che un dict per numero non rappresenta.
+        starts = [float(t) for _, t in sequence]
+        for i, (s, t) in enumerate(sequence):
+            end = starts[i + 1] if i + 1 < len(starts) else total_duration
+            entries.append(
+                {"slide": int(s), "start": round(float(t), 3), "end": round(float(end), 3)}
+            )
+    else:
+        ordered = sorted(timeline)
+        for i, s in enumerate(ordered):
+            end = timeline[ordered[i + 1]] if i + 1 < len(ordered) else total_duration
+            entries.append({"slide": s, "start": round(float(timeline[s]), 3), "end": round(float(end), 3)})
     path = cd / "timeline_finale.json"
     try:
         atomic_write_text(path, json.dumps(entries, ensure_ascii=False))

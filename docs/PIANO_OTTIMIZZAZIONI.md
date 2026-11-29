@@ -5,8 +5,8 @@ proposte sono state fatte o hanno una risposta esplicita. Questo file resta
 come registro delle **decisioni**, non delle operazioni — i dettagli di ogni
 cambiamento sono nei messaggi di commit e nei commenti del codice.
 
-Ultimo aggiornamento: batch 45 (revisione delle revisioni, OCR/titoli e
-grammar delle ancore), dopo il batch 44.
+Ultimo aggiornamento: batch 46 (revisione delle revisioni, guid repair e
+artifact finali), dopo il batch 45.
 Il piano resta un registro delle decisioni: i dettagli sono nei messaggi di
 commit e nei test.
 
@@ -1633,8 +1633,9 @@ Verifiche: `ruff` e `mypy` puliti (win32/linux/darwin), 1949 test verdi,
 
 Trentatreesima revisione: le correzioni del batch 44 e le aree OCR/titoli,
 grammar delle ancore e script. 19 difetti corretti; 14 test nuovi in
-`test_review_batch45.py` (alcuni difetti sono coperti da test comportamentali,
-altri da guard sul sorgente — dove il comportamento richiedeva processi esterni).
+`test_review_batch45.py`. Alcuni difetti sono coperti da test comportamentali;
+per i due script Windows/Mac restano guard sul sorgente. I difetti in-process
+che avevano guard testuali sono stati resi comportamentali nel batch 46.
 
 **Config e grammar.** `WHISPER_MODEL=SMALL` passava le `choices` (confronto
 case-insensitive) ma arrivava a faster-whisper come taglia inesistente. Nei
@@ -1659,6 +1660,37 @@ pagina sopra 999 non veniva piu' tolto dal titolo. `pulisci.bat` usava il
 fallimento anche con modelli validi ma con anomalie (esito normale dell'A/B).
 
 Verifiche: `ruff` e `mypy` puliti (win32/linux/darwin), 1963 test verdi,
+`controlli.py` 6/6.
+
+## Batch 46 — revisione delle revisioni (2026-11)
+
+Trentaquattresima revisione: le correzioni del batch 45 e le aree semantica,
+artifact finali e strumenti. 16 difetti corretti con 14 test nuovi in
+`test_review_batch46.py`. Cinque guard testuali del batch 45 su funzioni
+in-process sono diventati test comportamentali.
+
+**Config e grammar.** La normalizzazione del modello Whisper copriva solo le
+dieci taglie, non le chiavi `.en`/`distil-*` accettate da `choices`: il modello
+diventava un percorso locale inesistente. "passiamo alla 3 e le 13 pagine"
+ancorava la slide 13 (conteggio) invece della 3. Il confronto delle frasi lunghe
+usava `autojunk=True`, che distruggeva il ratio oltre 200 caratteri e duplicava
+il paragrafo.
+
+**Semantica e trascrizione.** La riparazione guidata dai frame annullava il
+limite inferiore fornito dal frame, quindi poteva dichiarare "./riparata" una
+timeline ancora sbagliata al frame. La chiave A/B non includeva il beam
+accurato. Le zone cieche la cui ritrascrizione era fallita venivano salvate come
+"gia' tentate" e non venivano mai riprovate dopo aver ripristinato ffmpeg.
+
+**Artifact e strumenti.** Il riepilogo scritto prima del rendering prendeva la
+data del VIDEO VECCHIO su ogni rilancio. `timeline_finale.json` restava quella
+del deck iniziale con `--skip-slides` e dopo riparazioni con numeri ripetuti.
+`--clean-cache --include-models` non trovava i modelli spostati da `.env`.
+`--frozen-report` moriva con `ModuleNotFoundError: packaging` sul PC rotto che
+doveva diagnosticare. Due launcher uscivano 9009 (non documentato) e la CI non
+eseguiva il controllo hardware che `controlli.py` dice 6/6.
+
+Verifiche: `ruff` e `mypy` puliti (win32/linux/darwin), 1977 test verdi,
 `controlli.py` 6/6.
 
 ## Stato delle voci
@@ -1756,5 +1788,5 @@ e fa fallire la CI su tutte e tre le versioni di Python, perché mypy
 valuta la condizione e sul ramo non-Windows il nome risulta non definito.
 È successo, e i test in CI non erano nemmeno arrivati a girare.
 
-Stato all'ultimo lancio (batch 45): ruff pulito, mypy pulito su tre
-piattaforme, 1963 test verdi, `_debug_hardware.py` e controlli 6/6.
+Stato all'ultimo lancio (batch 46): ruff pulito, mypy pulito su tre
+piattaforme, 1977 test verdi, `_debug_hardware.py` e controlli 6/6.

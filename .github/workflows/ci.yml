@@ -149,6 +149,13 @@ jobs:
           python src/aggiornamenti.py --no-update-check --no-update
           python -c "import sys; sys.path.insert(0, 'src/scripts'); import check_embedding_models, huggingface_hub; print('check_embedding_models import ok')"
 
+      # Lo stesso controllo hardware che controlli.py esegue come passo 6:
+      # senza questo step una regressione negli encoder cross-platform poteva
+      # essere rilasciata con CI verde (la release dipende solo dai due job).
+      - name: Diagnostica hardware (encoder e ripieghi)
+        timeout-minutes: 20
+        run: python src/_debug_hardware.py
+
   nightly-embed-warmup:
     # La cache del modello e' CONDIVISA dalla matrice notturna: senza questo
     # job, alla prima notte (o dopo uno sgombero cache) solo la 3.12 scaricava

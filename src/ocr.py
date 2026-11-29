@@ -1072,7 +1072,10 @@ def extract_slides_text_ocr(
                         # quella digitale: concatenarle duplicava il contenuto.
                         simile = len(breve) >= MIN_CARATTERI_TESTO_NATIVO and (
                             difflib.SequenceMatcher(
-                                None, breve.lower().strip(), riconosciuto.lower().strip()
+                                None,
+                                breve.lower().strip(),
+                                riconosciuto.lower().strip(),
+                                autojunk=False,  # paragrafi >200 caratteri: i "junk" distruggevano il ratio
                             ).ratio()
                             >= 0.85
                         )

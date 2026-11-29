@@ -78,7 +78,12 @@ echo --- cache ---
 rem La cache puo' essere spostata da SYNC_VIDEO_CACHE_DIR nel .env: cancellare
 rem sempre ".cache" faceva dire "Pulizia finita" mentre quella vera restava.
 set "CACHE_REALE="
-for /f "usebackq delims=" %%P in (`!PY_CMD! -c "import sys; sys.path.insert(0,'src'); from config import CACHE_DIR; print(CACHE_DIR)" 2^>NUL`) do set "CACHE_REALE=%%P"
+rem Niente `call` dinamico (i salti del file devono restare statici): la sonda
+rem scrive il percorso su un file temporaneo e lo si rilegge con set /p.
+set "CACHE_SONDA=%TEMP%\sync_video_cache_path.txt"
+!PY_CMD! -c "import sys; sys.path.insert(0,'src'); from config import CACHE_DIR; print(CACHE_DIR)" > "!CACHE_SONDA!" 2>NUL
+if exist "!CACHE_SONDA!" set /p "CACHE_REALE=" < "!CACHE_SONDA!"
+if exist "!CACHE_SONDA!" del /q /f "!CACHE_SONDA!" >NUL 2>&1
 if not defined CACHE_REALE (
     echo   ERRORE: impossibile risolvere la cache dal .env: interrompo.
     set "ERRORI=1"

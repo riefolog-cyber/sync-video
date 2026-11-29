@@ -1418,7 +1418,18 @@ def run_frozen_report(ttl_hours: float = 0.0) -> None:
     paura di cambiare l'ambiente.
     """
     log.info("🔎 Diagnostica pacchetti fermi (chi li vincola, fin dove si arriverebbe)...")
-    print_frozen_diagnosis(diagnose_frozen_packages(ttl_hours=ttl_hours))
+    try:
+        diagnosi = diagnose_frozen_packages(ttl_hours=ttl_hours)
+    except ImportError as e:
+        # Questo referto serve PROPRIO su un PC senza dipendenze: `packaging`
+        # puo' mancare. Degradare a un messaggio chiaro, non a un traceback.
+        log.warning(
+            "   ⚠️ Diagnosi non disponibile: manca una dipendenza di lettura (%s). "
+            "Non e' stato installato niente.",
+            e,
+        )
+        return
+    print_frozen_diagnosis(diagnosi)
 
 
 def _read_cache() -> dict:

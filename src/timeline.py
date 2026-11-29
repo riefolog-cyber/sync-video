@@ -1221,6 +1221,10 @@ def _collect_page_mentions(
                 num = _number_from_word(_normalize(words[j]["word"]))
                 if num is None:
                     continue
+                # "passiamo alla 3 e le 13 pagine": il 13 e' un CONTEGGIO,
+                # non la pagina annunciata. Continua a cercare il 3.
+                if _preceded_by_determiner(words, j):
+                    continue
                 if (
                     min_slide <= num <= total_slides
                     and _has_transition_verb(words, j)

@@ -37,6 +37,7 @@ esegue lo strumento, non questo file.
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import re
 import unittest
@@ -170,6 +171,29 @@ class TestDefaultDocumentati(unittest.TestCase):
             "DEFAULT_TAIL_RECOVERY_RATIO": 1.5,
             "DEFAULT_RECOVERY_MAX_ZONE_SHARE": 0.5,
         }
+        # I valori qui sopra non possono essere una copia che diverge: ogni
+        # assegnamento letterale in config.py deve coincidere. Senza questo,
+        # patchare il modulo con il valore atteso nasconderebbe un default
+        # cambiato nel codice (es. ita -> eng) e il test resterebbe verde.
+        albero = ast.parse(
+            (Path(__file__).resolve().parent.parent / "src" / "config.py").read_text(
+                encoding="utf-8"
+            )
+        )
+        letterali: dict[str, object] = {}
+        for nodo in ast.walk(albero):
+            if not isinstance(nodo, ast.Assign):
+                continue
+            for target in nodo.targets:
+                if not isinstance(target, ast.Name) or target.id not in default_da_env:
+                    continue
+                with contextlib.suppress(ValueError, TypeError):
+                    letterali[target.id] = ast.literal_eval(nodo.value)
+        for nome, valore in default_da_env.items():
+            if nome in letterali and letterali[nome] != valore:
+                raise AssertionError(
+                    f"{nome}: config.py dichiara {letterali[nome]!r}, il test usa {valore!r}"
+                )
         with contextlib.ExitStack() as stack:
             for nome, valore in default_da_env.items():
                 stack.enter_context(mock.patch.object(config, nome, valore))

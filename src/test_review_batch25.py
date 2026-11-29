@@ -72,7 +72,12 @@ class TestCapitoliRegressioni(unittest.TestCase):
 class TestReportEBlocco(unittest.TestCase):
     def test_report_riscritto_anche_senza_dubbi(self) -> None:
         testo = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
-        self.assertIn("        _save_sync_report(sync_report)\n\n        # Pulizia cache orfana", testo)
+        # La timeline finale viene riscritta in mezzo: importa che il report
+        # sia salvat PRIMA della pulizia cache, non che siano righe contigue.
+        self.assertLess(
+            testo.index("        _save_sync_report(sync_report)"),
+            testo.index("        # Pulizia cache orfana"),
+        )
 
     def test_abort_prima_render_marca_report(self) -> None:
         # Il controllo sul testo sorgente non provava nulla: si esercita la

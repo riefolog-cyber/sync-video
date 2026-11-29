@@ -2753,7 +2753,11 @@ def refine_segment_boundaries(
             # limiti dei segmenti adiacenti né dall'inclusione del confine
             # attuale (serve come termine di confronto).
             wlo, whi = window
-            lo = max(float(out[i - 1]["start"]) + min_segment_seconds, min(float(wlo), t_current))
+            # `wlo` e' il limite INFERIORE evidenziato dal frame: prenderne il
+            # minimo con `t_current` lo annullava quando il frame era dopo il
+            # confine, e la "riparazione" lasciava il video sbagliato al frame.
+            # `t_current` resta comunque candidato (vedi sotto).
+            lo = max(float(out[i - 1]["start"]) + min_segment_seconds, float(wlo))
             # `whi` e' il limite superiore EVIDENZIATO dai frame: estenderlo
             # fino a `t_current` faceva scegliere un confine AFTER il frame
             # che lo contraddice, e la riparazione non risolveva niente.

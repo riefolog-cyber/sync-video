@@ -30,8 +30,10 @@ from config import (
     AUTO_BEAM_PINNED_RATIO,
     BASE_DIR,
     CACHE_DIR,
+    DEFAULT_EMBEDDING_CACHE_DIR,
     DEFAULT_EMBEDDING_MODEL_ALTERNATE,
     DEFAULT_FALLBACK_FLOW,
+    DEFAULT_OPENVINO_MODEL_DIR,
     DEFAULT_OPENVINO_MODEL_ID,
     DEFAULT_PDF,
     DEFAULT_RECOVERY_MAX_ZONE_SHARE,
@@ -267,9 +269,14 @@ def _clean_orphan_cache(active_keys: set[str]) -> int:
     return _clean_orphan_cache_impl(active_keys, cache_dir=CACHE_DIR)
 
 
-def _save_final_timeline(timeline: dict[int, float], total_duration: float) -> None:
+def _save_final_timeline(
+    timeline: dict[int, float],
+    total_duration: float,
+    *,
+    sequence: Sequence[tuple[int, float]] | None = None,
+) -> None:
     """Wrapper shim: vedi pipeline_cache.save_final_timeline (inietta CACHE_DIR)."""
-    _save_final_timeline_impl(timeline, total_duration, cache_dir=CACHE_DIR)
+    _save_final_timeline_impl(timeline, total_duration, cache_dir=CACHE_DIR, sequence=sequence)
 
 
 def _save_sync_report(report: dict[str, object]) -> None:
@@ -2493,6 +2500,10 @@ def _beam_ab_cache_key(slides_key: str, audio_hash: str, args: Any) -> str:
             f"dv{campo('whisper_device')}",
             f"ct{campo('whisper_compute_type')}",
             f"bm{campo('whisper_beam')}",
+            # La trascrizione "accurata" usa QUESTO beam: cambiarlo produce
+            # parole diverse ma la chiave A/B restava identica e riusava una
+            # misura fatta su un'altra decodifica.
+            f"abm{DEFAULT_WHISPER_BEAM_ACCURATE}",
             f"ba{campo('whisper_batch')}",
             f"lg{campo('lang')}",
             f"ov{campo('openvino_model_dir')}",
@@ -3021,10 +3032,14 @@ def _recover_anchor_zones(
     tentate = set(zones_tentate)
     da_fare: list[tuple[float, float]] = []
     impronte: list[str] = []
+    impronte_per_zona: dict[tuple[float, float], str] = {}
     for lo, hi in fuse:
         impronta = _zone_hash(words, lo, hi)
-        impronte.append(impronta)
+        impronte_per_zona[(lo, hi)] = impronta
+        # Solo le zone gia' riuscite restano "tentate": un futuro retry
+        # deve poter riprovare quelle fallite (ffmpeg/model manager).
         if impronta in tentate:
+            impronte.append(impronta)
             log.info(
                 "   [Gap] Zona %.1f-%.1fs gia' ritrascritta con lo stesso "
                 "contenuto: la salto (risparmio ~25s, risultato identico).",
@@ -3086,7 +3101,8 @@ def _recover_anchor_zones(
         )
         seconds += time.time() - t0
         if not nuove:
-            continue
+            continue  # fallimento transiente: NON segnare la zona come tentata
+        impronte.append(impronte_per_zona[(lo, hi)])
         nuove = correct_transcript_names(nuove, vocabolario_nomi, correzioni_nomi)
         words = sorted(
             [w for w in words if not (lo <= float(w["start"]) <= hi)] + nuove,
@@ -3899,7 +3915,15 @@ def _main_impl(argv: list | None = None) -> None:
                 "podcast, quindi non posso riconoscere le cache di questi materiali. "
                 "Cancello tutte le cache di contenuto (modelli esclusi)."
             )
-        esito = clean_cache(CACHE_DIR, include_models=args.include_models, active_keys=attive)
+        esito = clean_cache(
+            CACHE_DIR,
+            include_models=args.include_models,
+            active_keys=attive,
+            extra_model_dirs=[
+                Path(DEFAULT_EMBEDDING_CACHE_DIR),
+                Path(DEFAULT_OPENVINO_MODEL_DIR),
+            ],
+        )
         log.info("%s", descrizione_pulizia_cache(esito))
         if attive:
             log.info("   Cache dei materiali in questa cartella conservata (%d chiavi).", len(attive))
@@ -5789,7 +5813,15 @@ def _main_impl(argv: list | None = None) -> None:
         # Riepilogo leggibile accanto al video: il referto JSON resta tecnico.
         from riepilogo import scrivi_riepilogo
 
-        scrivi_riepilogo(sync_report, Path(args.output_video), dry_run=args.dry_run)
+        # La data NON puo' venire dall'mtime del video: su un rilancio il file
+        # vecchio e' ancora li' quando si scrive il riepilogo, e la pagina
+        # resterebbe con la data del giorno prima.
+        scrivi_riepilogo(
+            sync_report,
+            Path(args.output_video),
+            data=time.strftime("%d/%m/%Y"),
+            dry_run=args.dry_run,
+        )
 
         # --- Dry-run: fermati qui ---
         if args.dry_run:
@@ -6054,7 +6086,14 @@ def _main_impl(argv: list | None = None) -> None:
                     slide_texts,
                     total_duration,
                 )
-                scrivi_riepilogo(sync_report, Path(args.output_video), dry_run=args.dry_run)
+                # La data NON puo' venire dall'mtime del video: su un rilancio il
+                # vecchio e' ancora li' quando si scrive il riepilogo.
+                scrivi_riepilogo(
+                    sync_report,
+                    Path(args.output_video),
+                    data=time.strftime("%d/%m/%Y"),
+                    dry_run=args.dry_run,
+                )
             if args.strict_sync and frame_check.get("incomplete"):
                 _abort(
                     "Verifica frame incompleta: alcune slide non erano leggibili "
@@ -6133,7 +6172,14 @@ def _main_impl(argv: list | None = None) -> None:
             # obbligatorio, altrimenti --review e la pagina leggibile non
             # vedrebbero le anteprime appena create.
             _save_sync_report(sync_report)
-            scrivi_riepilogo(sync_report, Path(args.output_video), dry_run=args.dry_run)
+            # La data NON puo' venire dall'mtime del video: su un rilancio il
+            # vecchio e' ancora li' quando si scrive il riepilogo.
+            scrivi_riepilogo(
+                sync_report,
+                Path(args.output_video),
+                data=time.strftime("%d/%m/%Y"),
+                dry_run=args.dry_run,
+            )
         else:
             # Nessun dubbio: le anteprime della run precedente non hanno piu'
             # senso e il report non le cita. Senza questa chiamata restavano
@@ -6147,6 +6193,22 @@ def _main_impl(argv: list | None = None) -> None:
         # quello del deck intero scritto a inizio pipeline: SRT, capitoli e
         # riepilogo parlavano della sequenza mostrata, il JSON no.
         _save_sync_report(sync_report)
+        # La timeline su disco deve descrivere la sequenza MOSTRATA, non il
+        # deck iniziale: --skip-slides e le riparazioni frame cambiano sia i
+        # tempi sia il numero di slide visualizzato.
+        _starts_finali: list[float] = []
+        _cursore = 0.0
+        for _dur in durations:
+            _starts_finali.append(_cursore)
+            _cursore += float(_dur)
+        try:
+            _save_final_timeline(
+                {},
+                total_duration,
+                sequence=list(zip(slide_ids, _starts_finali, strict=True)),
+            )
+        except OSError as e:
+            log.warning("   Timeline finale non aggiornata (%s).", e)
 
         # Pulizia cache orfana
         cleaned = _clean_orphan_cache(active_cache_keys)

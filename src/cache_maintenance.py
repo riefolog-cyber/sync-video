@@ -18,7 +18,7 @@ from __future__ import annotations
 import contextlib
 import shutil
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 # Cartelle con i pesi ML: cancellarle costa GB di re-download. Si scoprono
@@ -145,6 +145,7 @@ def clean_cache(
     include_models: bool = False,
     clean_verify_frames: bool = True,
     active_keys: set[str] | None = None,
+    extra_model_dirs: Sequence[Path] = (),
 ) -> dict[str, int]:
     """Pulizia sicura. Ritorna conteggi {'orphan_json': n, 'embed_npz': n,
     'verify_frames': n, 'parziali': n, 'model_bytes': b}.
@@ -232,8 +233,11 @@ def clean_cache(
                         esito["parziali"] += 1
     # 5. modelli pesanti SOLO su richiesta esplicita.
     if include_models:
-        for nome in _model_dirs(cache_dir):
-            cartella = cache_dir / nome
+        cartelle_modelli = [cache_dir / nome for nome in _model_dirs(cache_dir)]
+        # I modelli possono stare FUORI dalla cache della run (.env):
+        # EMBEDDING_CACHE_DIR e OPENVINO_MODEL_DIR sono override supportati.
+        cartelle_modelli.extend(d for d in extra_model_dirs if d.exists())
+        for cartella in dict.fromkeys(cartelle_modelli):
             if cartella.exists():
                 try:
                     peso = sum(f.stat().st_size for f in cartella.rglob("*") if f.is_file())

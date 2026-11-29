@@ -2388,14 +2388,33 @@ DEFAULT_OCR_LANG = os.environ.get("OCR_LANG", "ita")
 DEFAULT_OCR_WORKERS = auto_thread_budget("ocr")
 DEFAULT_TRANSITION_DURATION = 0.0  # secondi (0 = nessuna transizione)
 DEFAULT_TRANSCRIBER = os.environ.get("TRANSCRIBER", "auto")  # 'auto'/'openvino'/'whisper'
-DEFAULT_WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small").strip()
-# Anche il valore dal .env deve essere canonico: argparse NON applica `type`
-# ai default, e `faster_whisper` conosce solo le taglie minuscole.
-if DEFAULT_WHISPER_MODEL.lower() in (
-    "tiny", "base", "small", "medium", "large", "large-v1", "large-v2",
-    "large-v3", "large-v3-turbo", "turbo",
-):
-    DEFAULT_WHISPER_MODEL = DEFAULT_WHISPER_MODEL.lower()
+def _normalizza_whisper_model(valore: str) -> str:
+    """Canonicalizza le taglie note, lascia intatti repo e percorsi espliciti.
+
+    `choices` accetta anche le chiavi di `faster_whisper.utils._MODELS`
+    (`small.en`, `distil-large-v3`, ...) e i repo/path con maiuscole: solo le
+    prime vanno in minuscolo, altrimenti il modello cercato non esiste.
+    """
+    v = valore.strip()
+    if "/" in v or "\\" in v:
+        return v
+    base = v.lower()
+    if base in (
+        "tiny", "base", "small", "medium", "large", "large-v1", "large-v2",
+        "large-v3", "large-v3-turbo", "turbo",
+    ):
+        return base
+    try:
+        from faster_whisper.utils import _MODELS
+
+        if base in _MODELS:
+            return base
+    except Exception:
+        pass
+    return v
+
+
+DEFAULT_WHISPER_MODEL = _normalizza_whisper_model(os.environ.get("WHISPER_MODEL", "small"))
 
 def _env_device(
     nome: str, validi: tuple[str, ...], default: str, normalizza: Callable[[str], str]
@@ -2851,8 +2870,7 @@ Esempi:
         # `choices` accetta `"SMALL"` perche' il confronto e' case-insensitive,
         # ma il valore arrivava inalterato a faster-whisper (che ha solo chiavi
         # minuscole): la taglia standard diventava un percorso locale inesistente.
-        v = valore.strip()
-        return v.lower() if v.lower() in _WhisperModelChoices.TAGLIE else v
+        return _normalizza_whisper_model(valore)
 
     parser.add_argument(
         "--whisper-model",

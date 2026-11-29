@@ -29,7 +29,7 @@ if errorlevel 1 (
     rem Anche sul fallimento --no-pause deve rispettarsi: e' il caso in cui
     rem l'automazione ha piu' bisogno di procedere senza fermarsi.
     if "!PAUSE_IT!"=="1" pause
-    exit /b 9009
+    exit /b 1
 )
 echo Python scelto: !PY_CMD!
 !PY_CMD! src\main.py --dry-run --debug !MAIN_ARGS!

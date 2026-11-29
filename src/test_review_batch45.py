@@ -22,7 +22,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+import pymupdf as fitz
+
 import config
+import machine_setup
+import ocr
 import subtitles
 import timeline
 import timeline_override
@@ -115,12 +119,51 @@ class TestOcrEVideo(unittest.TestCase):
         self.assertTrue(float(comandi[0][indice + 1]) > 0)
 
     def test_lingue_multiple_non_rifiutate(self) -> None:
-        sorgente = (ROOT / "src" / "ocr.py").read_text(encoding="utf-8")
-        self.assertIn('split("+")', sorgente)
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            pdf = base / "a.pdf"
+            doc = fitz.open()
+            doc.new_page().insert_text((20, 30), "testo")
+            doc.save(pdf)
+            doc.close()
+            viste: list[str] = []
+
+            def falso_ocr(path: Path, lang: str) -> str:
+                viste.append(str(lang))
+                return "TESTO OCR"
+
+            with (
+                mock.patch.object(ocr, "_lingue_disponibili", return_value=["ita", "eng"]),
+                mock.patch.object(ocr, "_ocr_single_slide", side_effect=falso_ocr),
+            ):
+                ocr.extract_slides_text_ocr(pdf, base / "out", lang="ita+eng", dpi=72, workers=1)
+        self.assertIn("ita+eng", viste)
 
     def test_testo_digitale_lungo_non_duplicato(self) -> None:
-        sorgente = (ROOT / "src" / "ocr.py").read_text(encoding="utf-8")
-        self.assertIn("SequenceMatcher", sorgente)
+        nativo = (
+            "Il confronto tra le immagini e gliancoraggi testuali permette di "
+            "verificare la corrispondenza fra quello che viene detto e la slide "
+            "mostrata, riducendo gli errori di sincronizzazione che si verificano "
+            "quando il relatore richiama una pagina gia' trattata in precedenza."
+        )
+        ocr_testo = nativo.replace("immagini", "imagini").replace("ancoraggi", "ancoragi")
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            pdf = base / "a.pdf"
+            doc = fitz.open()
+            pagina = doc.new_page()
+            pagina.insert_textbox(fitz.Rect(10, 10, 580, 800), nativo, fontsize=6)
+            pix = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 40, 40), False)
+            pix.clear_with(255)
+            pagina.insert_image(pagina.rect, stream=pix.tobytes("png"))
+            doc.save(pdf)
+            doc.close()
+            with (
+                mock.patch.object(ocr, "_ocr_single_slide", return_value=ocr_testo),
+                mock.patch.object(ocr, "_lingue_disponibili", return_value=["ita"]),
+            ):
+                _, testi = ocr.extract_slides_text_ocr(pdf, base / "out", dpi=72, workers=1)
+        self.assertEqual(testi[0].count("Il confronto"), 1)
 
 
 class TestTitoliETrascrizione(unittest.TestCase):
@@ -154,8 +197,24 @@ class TestTitoliETrascrizione(unittest.TestCase):
         self.assertEqual([p["word"] for p in parole].count("ciao"), 2)
 
     def test_sysfs_assente_non_e_gpu_assente(self) -> None:
-        sorgente = (ROOT / "src" / "machine_setup.py").read_text(encoding="utf-8")
-        self.assertIn('Path("/sys/class/drm").is_dir()', sorgente)
+        # /sys/class/drm inesistente + fonti precedenti fallite => il probe
+        # resta fallito; se la cartella esiste ma e' vuota => "nessuna GPU".
+        with (
+            mock.patch.object(machine_setup, "_run", return_value=""),
+            mock.patch("glob.glob", return_value=[]),
+            mock.patch.object(Path, "is_dir", return_value=False),
+        ):
+            machine_setup._ULTIMO_PROBE_FALLITO = True
+            self.assertEqual(machine_setup._gpus_linux(), [])
+            self.assertTrue(machine_setup._ULTIMO_PROBE_FALLITO)
+        with (
+            mock.patch.object(machine_setup, "_run", return_value=""),
+            mock.patch("glob.glob", return_value=[]),
+            mock.patch.object(Path, "is_dir", return_value=True),
+        ):
+            machine_setup._ULTIMO_PROBE_FALLITO = True
+            self.assertEqual(machine_setup._gpus_linux(), [])
+            self.assertFalse(machine_setup._ULTIMO_PROBE_FALLITO)
 
 
 class TestScript(unittest.TestCase):
