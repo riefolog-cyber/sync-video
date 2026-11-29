@@ -242,6 +242,18 @@ def clean_cache(
         for esterna in extra_model_dirs:
             if not esterna.is_dir() or esterna.resolve() == cache_dir.resolve():
                 continue
+            # main.py passa DIRETTAMENTE i percorsi configurati, che di default
+            # SONO gia' le cartelle modello (`.../.cache/embedding_model`,
+            # `.../whisper_openvino_small`): guardare solo le sotto-cartelle
+            # lasciava i GB sul disco. La cartella generica resta protetta.
+            if (
+                not esterna.is_symlink()
+                and (
+                    esterna.name == EMBEDDING_MODEL_DIR
+                    or esterna.name.startswith(OPENVINO_MODEL_PREFIX)
+                )
+            ):
+                cartelle_modelli.append(esterna)
             cartelle_modelli.extend(
                 p
                 for p in esterna.iterdir()

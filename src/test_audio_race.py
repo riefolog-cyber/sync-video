@@ -355,7 +355,10 @@ class TestMotivoInterruzione(unittest.TestCase):
                 {"slide": 1, "start": 0.0, "end": 60.0, "duration": 60.0},
                 {"slide": 2, "start": 60.0, "end": 120.0, "duration": 60.0},
             ],
-            "anchors": {"transitions": 1, "anchored": 1},
+            # Non tutte le transizioni sono annunciate: la coda resta un
+            # dubbio reale. Con `anchored == transitions` la coda e' solo
+            # musica e il riepilogo non deve piu' allarmare.
+            "anchors": {"transitions": 1, "anchored": 0},
             "coda_senza_parole": 338.3,
         }
         testo = riepilogo.riepilogo_markdown(report, "lezione.mp4", "26/11/2026")

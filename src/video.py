@@ -845,9 +845,19 @@ def _build_video_moviepy(
     viene chiuso) oppure un percorso audio (aperto e chiuso qui).
     """
     _pulisci_temporanei_vecchi(output_path)
+    # `method="chain"` di MoviePy dichiara come size della clip finale la
+    # dimensione della PRIMA slide ma restituisce i frame delle altre con la
+    # loro dimensione: con un deck misto (16:9 + 4:3, pagine verticali) ffmpeg
+    # riceve frame di size diversa e l'MP4 e' corrotto. Si portano TUTTE le
+    # slide sullo stesso canvas letterboxato, identico a quello usato dal
+    # percorso ffmpeg e dalla verifica frame-vs-slide.
+    arrays = [_resize_for_video(p, *DEFAULT_VIDEO_RES) for p in slide_files]
+    canvas_w, canvas_h = _canvas_size([(a.shape[1], a.shape[0]) for a in arrays])
     clips = [
-        ImageClip(_resize_for_video(slide_path, *DEFAULT_VIDEO_RES)).with_duration(durations[i])
-        for i, slide_path in enumerate(slide_files)
+        ImageClip(np.asarray(_letterbox(Image.fromarray(arr), canvas_w, canvas_h))).with_duration(
+            durations[i]
+        )
+        for i, arr in enumerate(arrays)
     ]
 
     if isinstance(audio_source, AudioFileClip):
@@ -921,6 +931,21 @@ def _gray_vector(path: Path) -> np.ndarray:
     flat: np.ndarray = arr.ravel()
     centered: np.ndarray = flat - flat.mean()
     return centered
+
+
+def _colore_centro(path: Path) -> np.ndarray:
+    """Colore medio del centro di un'immagine (RGB 0..255).
+
+    Serve alle slide a tinta unita: il vettore di `_gray_vector` e' nullo per
+    QUALUNQUE colore uniforme, quindi bianco e nero erano indistinguibili e un
+    divider nero mostrato al posto di uno bianco passava come "coerente".
+    Il centro esclude le barre del letterbox.
+    """
+    with Image.open(path) as img:
+        w, h = img.size
+        box = (w // 4, h // 4, max(w // 4 + 1, 3 * w // 4), max(h // 4 + 1, 3 * h // 4))
+        arr = np.asarray(img.convert("RGB").crop(box).resize((8, 8)), dtype=np.float32)
+    return arr.reshape(-1, 3).mean(axis=0)
 
 
 def image_similarity(a: Path, b: Path) -> float:
@@ -1273,11 +1298,28 @@ def frame_consistency_check(
                 skipped.append(i)
                 continue
             if slide in nulle:
-                # Slide a tinta unita: il confronto pixel non ha segnale, ma
-                # il frame e' stato estratto e il video e' stato controllato.
+                # Slide a tinta unita: il vettore grigio e' nullo per ogni
+                # colore, quindi il confronto va fatto SUL COLORE del frame.
+                # Senza questo, un divider nero mostrato al posto di uno
+                # bianco passava come coerente.
                 uniformi.append(i)
                 checked += 1
-                coherent += 1
+                colore_slide = _colore_centro(Path(slide_paths[slide - 1]))
+                colore_frame = _colore_centro(frame)
+                if float(np.max(np.abs(colore_slide - colore_frame))) <= 30.0:
+                    coherent += 1
+                else:
+                    mismatches.append(
+                        {
+                            "slide": int(slide),
+                            "shown": int(slide),
+                            "similarity": 0.0,
+                            "time": round(t, 1),
+                            "motivo": "colore diverso (slide a tinta unita)",
+                        }
+                    )
+                    with suppress(OSError):
+                        shutil.copy2(frame, frames_dir / frame.name)
                 continue
             checked += 1
             sims = _similarities(frame, ref_matrix)

@@ -1791,3 +1791,39 @@ valuta la condizione e sul ramo non-Windows il nome risulta non definito.
 
 Stato all'ultimo lancio (batch 47): ruff pulito, mypy pulito su tre
 piattaforme, 1991 test verdi, `_debug_hardware.py` e controlli 6/6.
+
+## Batch 48 — review delle review
+
+Trentacinquesima revisione: quattro revisori in parallelo su orchestrazione,
+timeline/semantica, OCR/video/cache/config e test/docs/CI/script. 30 difetti
+corretti, 24 test nuovi in `test_review_batch48.py`.
+
+Il difetto piu' grave era una REGRESSIONE del batch 47: `_abort` aveva come
+default `report_corrente=False`, quindi gli abort DOPO il rendering svuotavano
+il `sync_report.json` appena scritto (segmenti, `frame_check`, riparazioni).
+Ora e' lo stato della run a decidere: se ha gia' scritto il report esso e'
+corrente e va conservato; prima della costruzione del report quello su disco e'
+della run precedente e va ripulito. La timeline riparata viene salvata con la
+SEQUENZA mostrata prima degli abort `--strict-sync`, anche con numeri di slide
+ripetuti da `--skip-slides`.
+
+Altre correzioni: `--review` tollera campi sporchi, la coda senza parlato non e'
+piu' un dubbio quando tutte le transizioni sono annunciate, il marcatore
+`da_run_precedente` e' finalmente letto dal riepilogo, le ancore non attraversano
+il confine di frase ne' riutilizzano i conteggi, i richiami citati non diventano
+l'ultima transizione, le ancore incompatibili con la durata minima vengono
+segnalate, MoviePy usa un canvas comune, le slide a tinta unita sono confrontate
+per colore, i titoli brevi non vengono duplicati dall'OCR, `OCR_LANG` e il
+compute type sono validati, `VIDEO_BUFFER_SEC` non puo' essere negativo, i
+percorsi `~` si espandono, `--clean-cache --include-models` rimuove anche la
+cartella modello passata direttamente, i launcher non escono piu' 9009 e
+`pulisci.bat` inizializza `PAUSE_IT` prima della sonda Python.
+
+Infine i guard testuali superstiti sono diventati comportamentali: gli abort
+vengono esercitati su un report reale, la data del riepilogo e' catturata
+dall'argomento passato a `scrivi_riepilogo`, le zone cieche fallite vengono
+verificate sul valore `tried`, lo step hardware della CI viene letto dal YAML e
+i default documentati vengono estratti davvero dall'AST di `config.py`.
+
+Stato all'ultimo lancio (batch 48): ruff pulito, mypy pulito su tre
+piattaforme, 2015 test verdi, `_debug_hardware.py` e controlli 6/6.

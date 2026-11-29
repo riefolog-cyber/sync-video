@@ -180,6 +180,46 @@ class TestDefaultDocumentati(unittest.TestCase):
                 encoding="utf-8"
             )
         )
+        def nome_chiamata(nodo: ast.Call) -> str:
+            funzione = nodo.func
+            if isinstance(funzione, ast.Name):
+                return funzione.id
+            if isinstance(funzione, ast.Attribute):
+                return funzione.attr
+            return ""
+
+        def fallback_env(nodo: ast.AST) -> object:
+            """Estrae il default letterale DALL'INTERNO delle chiamate.
+
+            In config.py i default non sono assegnamenti letterali ma
+            `_env_float("X", 8.0)`, `os.environ.get("X", "1") == "1"` o
+            wrapper come `max(0.0, _env_float(...))`: con `literal_eval` sul
+            valore intero SOLLEVAVANO ValueError, veniva soppressa, e il test
+            finiva per confrontare la documentazione con la PROPRIA copia
+            hardcoded (auto-certificazione).
+            """
+            if isinstance(nodo, ast.Call):
+                nome = nome_chiamata(nodo)
+                if (nome.startswith("_env_") or nome == "get") and len(nodo.args) >= 2:
+                    # `_env_device(nome, validi, default, normalizza)`: qui il
+                    # default e' il TERZO argomento, non il secondo.
+                    indice = 2 if nome == "_env_device" and len(nodo.args) >= 3 else 1
+                    with contextlib.suppress(ValueError, TypeError):
+                        return ast.literal_eval(nodo.args[indice])
+                # Nei wrapper (`max`, `_normalizza_*`) si cerca la chiamata
+                # interna, NON i costanti come il 0.0 di `max(0.0, ...)`.
+                for arg in nodo.args:
+                    if isinstance(arg, (ast.Call, ast.Compare)):
+                        trovato = fallback_env(arg)
+                        if trovato is not None:
+                            return trovato
+            if isinstance(nodo, ast.Compare) and len(nodo.ops) == 1:
+                trovato = fallback_env(nodo.left)
+                if trovato is not None and isinstance(nodo.ops[0], ast.Eq):
+                    with contextlib.suppress(ValueError, TypeError):
+                        return trovato == ast.literal_eval(nodo.comparators[0])
+            return None
+
         letterali: dict[str, object] = {}
         for nodo in ast.walk(albero):
             if not isinstance(nodo, ast.Assign):
@@ -189,8 +229,12 @@ class TestDefaultDocumentati(unittest.TestCase):
                     continue
                 with contextlib.suppress(ValueError, TypeError):
                     letterali[target.id] = ast.literal_eval(nodo.value)
+                    continue
+                letterali[target.id] = fallback_env(nodo.value)
         for nome, valore in default_da_env.items():
-            if nome in letterali and letterali[nome] != valore:
+            if nome not in letterali:
+                raise AssertionError(f"{nome}: nessun default estratto da config.py")
+            if letterali[nome] != valore:
                 raise AssertionError(
                     f"{nome}: config.py dichiara {letterali[nome]!r}, il test usa {valore!r}"
                 )

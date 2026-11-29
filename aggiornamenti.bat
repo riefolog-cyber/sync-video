@@ -67,7 +67,7 @@ rem un secondo avvio di Python solo per --version: era un processo in piu' a
 rem ogni lancio per un controllo che il chiamante ha appena fatto.
 call "%~dp0_python.bat"
 if errorlevel 1 (
-    set "EXIT=9009"
+    set "EXIT=1"
     goto fine
 )
 echo Python scelto: !PY_CMD!

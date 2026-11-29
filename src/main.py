@@ -280,7 +280,14 @@ def _save_final_timeline(
 
 
 def _save_sync_report(report: dict[str, object]) -> None:
-    """Wrapper shim: vedi pipeline_cache.save_sync_report (inietta CACHE_DIR)."""
+    """Wrapper shim: vedi pipeline_cache.save_sync_report (inietta CACHE_DIR).
+
+    Segna anche che QUESTA run ha prodotto un report: `_abort` lo usa per
+    decidere se il JSON su disco e' corrente (da conservare) o quello della run
+    precedente (da svuotare). Senza questo marcatore gli abort prima della
+    costruzione del report e quelli dopo il rendering erano indistinguibili.
+    """
+    _STATO_RUN.report_generato = True
     _save_sync_report_impl(report, cache_dir=CACHE_DIR)
 
 
@@ -375,16 +382,18 @@ def _invalida_artefatti_run(
         dati = json.loads(rapporto.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         dati = None
+    if dati is None:
+        # Nessun report leggibile: non scrivere niente lasciava il vecchio
+        # riepilogo a dichiarare "lezione buona" e --review senza motivo.
+        dati = {}
     if isinstance(dati, dict):
         if not report_corrente:
             # Il report su disco e' della run PRECEDENTE: pubblicarne i segmenti
             # con la causa dell'abort di oggi faceva dire a --review e al
             # riepilogo che la lezione interrotta aveva la struttura vecchia.
-            dati = {
-                k: v
-                for k, v in dati.items()
-                if k in ("versione", "sorgenti", "dpi_effettivo")
-            }
+            # Anche `sorgenti`/`dpi_effettivo` vanno tolti: attribuire all'abort
+            # di oggi i file della lezione passata era altrettanto fuorviante.
+            dati = {k: v for k, v in dati.items() if k == "versione"}
             dati["da_run_precedente"] = True
         dati["senza_video"] = senza_video
         # Il motivo della run CORRENTE sostituisce sempre quello vecchio: tenere
@@ -427,9 +436,18 @@ def _abort(
     senza_video: bool = True,
     video_presente: bool | None = None,
     invalida_artefatti: bool = True,
-    report_corrente: bool = False,
+    report_corrente: bool | None = None,
 ) -> NoReturn:
-    """Logga l'errore in un blocco uniforme ed esce con codice 1."""
+    """Logga l'errore in un blocco uniforme ed esce con codice 1.
+
+    ``report_corrente=None`` (default) lo decide lo stato della run: se ha già
+    scritto un sync_report.json, quel report descrive il video appena prodotto e va
+    conservato; prima della costruzione del report, quello su disco e' della run
+    precedente e va svuotato. Il vecchio default `False` cancellava i segmenti
+    del run corrente dopo il rendering (regressione del batch 47).
+    """
+    if report_corrente is None:
+        report_corrente = bool(getattr(_STATO_RUN, "report_generato", False))
     if invalida_artefatti:
         _invalida_artefatti_run(
             message,
@@ -3704,6 +3722,9 @@ def _main_impl(argv: list | None = None) -> None:
     # video: tenere il percorso nello stato di RUN evita di passarlo a una
     # dozzina di chiamate di `_abort`, e rispetta le run in thread diversi.
     _STATO_RUN.output_path = Path(args.output_video)
+    # Thread-local: una seconda main() nello stesso interpreter non deve
+    # ereditare il "report corrente" della precedente.
+    _STATO_RUN.report_generato = False
     # Uno stato di processo (ripresa da un parziale) non deve riversarsi in
     # una SECONDA main() nella stessa interpreter: il report direbbe
     # "trascrizione ripresa" anche se questa run e' partita da capo.
@@ -6068,15 +6089,23 @@ def _main_impl(argv: list | None = None) -> None:
                     # di scrivere): qui non serve un secondo punto di pulizia.
                     # L'artefatto di verifica (letto da analysis_sync.py) deve
                     # descrivere il video NUOVO, non la timeline pre-riparazione.
-                    # Con slide ripetute la mappa slide->start
-                    # non è rappresentabile: lì resta la timeline originale.
-                    if len(set(slide_ids)) == len(slide_ids):
-                        repaired_timeline: dict[int, float] = {}
-                        t_cursor = 0.0
-                        for slide, d in zip(slide_ids, durations, strict=True):
-                            repaired_timeline[int(slide)] = t_cursor
-                            t_cursor += float(d)
-                        _save_final_timeline(repaired_timeline, total_duration)
+                    # Salvarlo PRIMA della seconda verifica e degli abort
+                    # --strict-sync: con --skip-slides i numeri si ripetono e la
+                    # mappa slide->start non basta, quindi si salva la SEQUENZA
+                    # mostrata (eventuali duplicati inclusi).
+                    _starts_riparati: list[float] = []
+                    _cursore_riparato = 0.0
+                    for _dur in durations:
+                        _starts_riparati.append(_cursore_riparato)
+                        _cursore_riparato += float(_dur)
+                    try:
+                        _save_final_timeline(
+                            {},
+                            total_duration,
+                            sequence=list(zip(slide_ids, _starts_riparati, strict=True)),
+                        )
+                    except OSError as e:
+                        log.warning("   Timeline riparata non salvata (%s).", e)
                     # Anche la SECONDA verifica (sul video rigenerato) va nel
                     # bucket: prima non era cronometrata e il tempo spariva.
                     inizio_seconda_verifica = time.time()

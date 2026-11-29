@@ -14,6 +14,7 @@ Esegui con: python -m unittest discover -s src -p 'test_review_batch47.py' -v
 
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 import unittest
@@ -22,9 +23,12 @@ from unittest import mock
 
 import _debug_hardware
 import config
+import main
 import ocr
+import riepilogo
 import timeline
 import timeline_override
+import video
 import video_riuso
 from chunks import Word
 
@@ -42,8 +46,21 @@ class TestCI(unittest.TestCase):
             self.assertNotIn("Traceback", esito)
 
     def test_ci_esegue_hardware_su_linux_e_windows(self) -> None:
-        testo = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-        self.assertGreaterEqual(testo.count("python src/_debug_hardware.py"), 2)
+        # Parsare il YAML: contare la stringa non direbbe se lo step e' in due
+        # job diversi, attivi e su piattaforme diverse.
+        import yaml
+
+        workflow = yaml.safe_load(
+            (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        )
+        piattaforme: list[str] = []
+        for job in workflow["jobs"].values():
+            for step in job.get("steps", []):
+                if step.get("run") == "python src/_debug_hardware.py":
+                    self.assertNotIn("if", step)
+                    piattaforme.append(str(job.get("runs-on", "")))
+        self.assertTrue(any("ubuntu" in p for p in piattaforme))
+        self.assertTrue(any("windows" in p for p in piattaforme))
 
 
 class TestOcrETimeline(unittest.TestCase):
@@ -125,23 +142,80 @@ class TestConfigECache(unittest.TestCase):
 
 
 class TestOrchestrazione(unittest.TestCase):
-    def test_slide_uniforme_richiede_il_frame(self) -> None:
-        sorgente = (ROOT / "src" / "video.py").read_text(encoding="utf-8")
-        blocco = sorgente.split("for i, slide, t, frame in candidati:", 1)[1]
-        self.assertIn("if slide in nulle:", blocco)
+    def test_slide_uniforme_confronta_il_colore_del_frame(self) -> None:
+        # Una slide bianca e un frame nero: il vettore grigio e' nullo per
+        # entrambi, ma il colore no. Il segmento deve essere un mismatch.
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            slide = base / "bianca.png"
+            frame = base / "nero.png"
+            Image.new("RGB", (80, 60), (255, 255, 255)).save(slide)
+            Image.new("RGB", (80, 60), (0, 0, 0)).save(frame)
+
+            def estrai(v: object, tempi: list[float], file: list[Path]) -> bool:
+                for f in file:
+                    Image.open(frame).save(f)
+                return True
+
+            with mock.patch.object(video, "_extract_frames_batch", side_effect=estrai):
+                esito = video.frame_consistency_check(
+                    "video.mp4", [(1, 0.0, 10.0)], [str(slide)], base / "verify"
+                )
+        self.assertTrue(esito["mismatches"])
+        self.assertEqual(esito["coherent"], 0)
 
     def test_riparazione_riceve_le_ancore(self) -> None:
-        sorgente = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
-        self.assertIn("anchors=flow_anchors", sorgente)
-        self.assertIn("anchors=anchors", (ROOT / "src" / "semantic_sync.py").read_text(encoding="utf-8"))
+        # Verifica il kwargs effettivo, non la presenza della stringa nel
+        # sorgente (che potrebbe stare in una chiamata morta).
+        parole: list[Word] = [{"word": "ciao", "start": 0.0}]
+        with mock.patch.object(
+            main, "repair_segments_from_frames_from_words", return_value=([], [])
+        ) as ripara:
+            main._repair_durations_from_frames(
+                [10.0, 10.0], [1, 2], [], parole, ["a", "b"], 20.0,
+                main.SemanticOptions(), anchors={2: 10.0},
+            )
+        self.assertEqual(ripara.call_args.kwargs["anchors"], {2: 10.0})
 
     def test_abort_non_pubblica_segmenti_vecchi(self) -> None:
-        sorgente = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
-        self.assertIn("da_run_precedente", sorgente)
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            vecchio = {
+                "versione": 1,
+                "sorgenti": {"pdf": "vecchio.pdf"},
+                "segments": [{"slide": 1, "start": 0.0, "end": 10.0}],
+                "frame_check": {"checked": 1},
+            }
+            rapporto = cache / "sync_report.json"
+            rapporto.write_text(json.dumps(vecchio), encoding="utf-8")
+            with mock.patch.object(main, "CACHE_DIR", cache):
+                main._invalida_artefatti_run("interrotto", report_corrente=False)
+            dati = json.loads(rapporto.read_text(encoding="utf-8"))
+            self.assertNotIn("segments", dati)
+            self.assertNotIn("sorgenti", dati)
+            self.assertTrue(dati["da_run_precedente"])
+
+            rapporto.write_text(json.dumps(vecchio), encoding="utf-8")
+            with mock.patch.object(main, "CACHE_DIR", cache):
+                main._invalida_artefatti_run("interrotto", report_corrente=True)
+            dati = json.loads(rapporto.read_text(encoding="utf-8"))
+            self.assertIn("segments", dati)
+            self.assertNotIn("da_run_precedente", dati)
 
     def test_preview_usa_data_corrente(self) -> None:
-        sorgente = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
-        self.assertGreaterEqual(sorgente.count('data=time.strftime("%d/%m/%Y")'), 4)
+        # Non contare le occorrenze della stringa nel sorgente: verificare la
+        # data passata a `scrivi_riepilogo` durante una vera invalidazione.
+        with (
+            mock.patch.object(riepilogo, "scrivi_riepilogo") as scrivi,
+            mock.patch.object(main.time, "strftime", return_value="01/01/2030"),
+            mock.patch.object(
+                main._STATO_RUN, "output_path", Path("out.mp4"), create=True
+            ),
+        ):
+            main._invalida_artefatti_run("motivo", report_corrente=False)
+        self.assertEqual(scrivi.call_args.kwargs["data"], "01/01/2030")
 
 
 if __name__ == "__main__":

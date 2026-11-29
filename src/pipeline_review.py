@@ -205,7 +205,11 @@ def _review_boundary_doubts(video_path: Path, *, cache_dir: Path) -> int:
         )
         return 3
     grezzo = report.get("segments")
-    segments = [s for s in cast("list[object]", grezzo or []) if isinstance(s, dict)]
+    # `or []` non basta: un JSON valido puo' avere `segments: 5` (truthy ma non
+    # iterabile) e sollevare TypeError invece del messaggio controllato.
+    segments = [
+        s for s in (grezzo if isinstance(grezzo, (list, tuple)) else []) if isinstance(s, dict)
+    ]
     if not segments:
         log.error("   [Revisione] Il report non contiene segmenti leggibili.")
         return 1
@@ -252,7 +256,7 @@ def _review_boundary_doubts(video_path: Path, *, cache_dir: Path) -> int:
     grezzo_items = anchors.get("mentions_off")
     items = [
         dict(item)
-        for item in cast("list[object]", grezzo_items or [])
+        for item in (grezzo_items if isinstance(grezzo_items, (list, tuple)) else [])
         if isinstance(item, dict)
     ]
     ricalcolati = False

@@ -33,6 +33,16 @@ chcp 65001 > NUL
 title Sync Video: Pulizia
 cd /d "%~dp0"
 
+rem Le opzioni si leggono PRIMA di call _python.bat: il ramo di errore del
+rem helper usa PAUSE_IT, e inizializzarlo dopo lasciava la finestra chiudersi
+rem subito con doppio clic da Explorer.
+set "FORZA=0"
+set "PAUSE_IT=1"
+if not "%~1"=="" for %%A in (%*) do (
+    if /i "%%A"=="--forza" set "FORZA=1"
+    if /i "%%A"=="--no-pause" set "PAUSE_IT=0"
+)
+
 rem --- Scelta Python: helper condiviso (preferisce .venv, vedi _python.bat) ---
 rem Serve anche per risolvere la cache dal .env: usare il `python` del PATH
 rem faceva fallire la sonda su chi ha SOLO .venv, e la pulizia finiva
@@ -41,15 +51,6 @@ call "%~dp0_python.bat"
 if errorlevel 1 (
     if "%PAUSE_IT%"=="1" pause
     exit /b 1
-)
-
-rem Le opzioni si leggono tutte insieme: nessun goto di parsing, cosi' il
-rem file resta lineare anche se un domani se ne aggiunge una.
-set "FORZA=0"
-set "PAUSE_IT=1"
-if not "%~1"=="" for %%A in (%*) do (
-    if /i "%%A"=="--forza" set "FORZA=1"
-    if /i "%%A"=="--no-pause" set "PAUSE_IT=0"
 )
 
 echo ========================================

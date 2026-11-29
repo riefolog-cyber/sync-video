@@ -1086,11 +1086,13 @@ def extract_slides_text_ocr(
                     if riconosciuto.strip() == _TESTO_NESSUN_TESTO:
                         if breve:
                             riconosciuto = breve
-                    elif breve and breve not in riconosciuto:
-                        # Se il testo digitale e' LUNGO e l'OCR ha letto quasi
-                        # la stessa frase (con un typo), la fonte certa e'
-                        # quella digitale: concatenarle duplicava il contenuto.
-                        simile = len(breve) >= MIN_CARATTERI_TESTO_NATIVO and (
+                    elif breve and breve.lower().strip() not in riconosciuto.lower().strip():
+                        # Confronto case-insensitive anche per i TITOLI BREVI:
+                        # "Domande?" digitale e "DOMANDE?" letto dall'OCR sono
+                        # la stessa frase, e vecchiamente venivano concatenati.
+                        # La soglia di lunghezza (MIN_CARATTERI_TESTO_NATIVO)
+                        # escludeva proprio i titoli, che sono il caso tipico.
+                        simile = (
                             difflib.SequenceMatcher(
                                 None,
                                 breve.lower().strip(),

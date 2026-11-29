@@ -208,6 +208,13 @@ def extract_slide_anchors(
         transitions = _collect_transitions(words, window_seconds)
         return {i + 2: t for i, t in enumerate(transitions[: max(0, total_slides - 1)])}
     mention_kinds = _collect_slide_mention_kinds(words, total_slides)
+    # Un conteggio in apertura ("copre le 13 slide") non e' un annuncio: se non
+    # c'e' NESSUNA menzione reale, restituire il conteggio come ancora faceva
+    # partire la slide 13 dall'inizio del discorso (deck da 20, una sola frase).
+    if mention_kinds and not any(
+        not conteggio for items in mention_kinds.values() for _, conteggio in items
+    ):
+        return {}
     # Le menzioni col numero implicito ("la prossima slide") entrano insieme
     # alle altre, risolte come "l'ultima slide menzionata + 1".
     mention_kinds = _risolvi_mentioni_implicite(
@@ -919,9 +926,15 @@ def _collect_slide_mention_kinds(
     # ricevevano lo stesso timestamp e il clamp di monotonicita' ne spostava
     # una a mano, violando la precisione dell'ancora pronunciata.
     slide_rivendicate: set[int] = set()
+    # Indici di "slide" già usati come CONTEGGIO dal pattern 2 ("le 13 slide"):
+    # il pattern 1 non deve riusarli per agganciare un numero estraneo che viene
+    # dopo ("le 13 slide del documento il capitolo 4").
+    slide_conteggio: set[int] = set()
     for i, w in enumerate(words):
         w_norm = _normalize(w["word"])
         if _is_slide_word(w["word"]):
+            if i in slide_conteggio:
+                continue
             # Pattern 1: "slide N" con N nelle 8 parole successive
             # (finestra ampia: gestisce "slide, come potete vedere, la numero tre").
             # `_embedded_slide_number` estrae il numero anche dalle forme FUSE
@@ -956,10 +969,15 @@ def _collect_slide_mention_kinds(
                 )
                 continue
             for j in range(i + 1, min(i + 8, len(words))):
+                # Un "."/?/"!" chiude la frase: il numero dopo appartiene a
+                # un'altra frase e non puo' diventare un'ancora ("slide . e
+                # adesso parliamo del numero 4"). Le virgole non chiudono.
+                if _fine_frase(words[j]["word"]):
+                    break
                 slide_num = _number_from_word(_normalize(words[j]["word"]))
                 if slide_num is not None:
                     if min_slide <= slide_num <= total_slides:
-                        if _is_closing_recap(words, i):
+                        if _is_closing_recap(words, i) or _is_closing_recap(words, j):
                             log.info(
                                 "   [Ancore] 'slide %d' a %.1fs: citazione di chiusura, scartata.",
                                 slide_num,
@@ -997,6 +1015,10 @@ def _collect_slide_mention_kinds(
                 and not _preceded_by_page_word(words, i)
             ):
                 for j in range(i + 1, min(i + 7, len(words))):
+                    # "."/?/"!" chiudono la frase: "il documento ha 5 .
+                    # passiamo alla slide 2" non deve ancorare la slide 5.
+                    if _fine_frase(words[j]["word"]):
+                        break
                     if _is_slide_word(words[j]["word"]):
                         # Il numero PIU' VICINO alla parola "slide" e' quello
                         # vero: "5 minuti e 3 slide" non e' la slide 5. Lasciare
@@ -1022,6 +1044,8 @@ def _collect_slide_mention_kinds(
                             # marcato: il chiamante non lo scambierà per l'inizio
                             # della pagina.
                             is_count = _preceded_by_determiner(words, i)
+                            if is_count:
+                                slide_conteggio.add(j)
                             refs.setdefault(num, []).append(
                                 (_reference_boundary(words, j), is_count)
                             )
@@ -1203,7 +1227,13 @@ def _collect_page_mentions(
             num = _number_from_word(_normalize(words[j]["word"]))
             if num is None:
                 continue
-            if min_slide <= num <= total_slides and _has_transition_verb(words, j):
+            # Il verbo puo' essere LONTANO dal numero ("passiamo alla pagina
+            # come potete vedere qui la numero tre"): il lookback fisso di 6
+            # scartava l'annuncio vero. Si allarga alla distanza effettiva.
+            lookback = max(6, j - i + 2)
+            if min_slide <= num <= total_slides and _has_transition_verb(
+                words, j, lookback=lookback
+            ):
                 refs.setdefault(num, []).append((_reference_boundary(words, j), False))
                 log.debug(
                     "   [Deterministico] Trovato '%s' con numero %d a %.1fs",
@@ -1446,12 +1476,21 @@ def out_of_range_tail_anchor(
             # Non serve un verbo di transizione qui ("slide 15" da solo e'
             # il caso coperto dai test): basta escludere i richiami espliciti
             # ("come dicevo nella slide 15"), che non sono una transizione.
-            indizi_richiamo = {"dicevo", "dicevamo", "detto", "ricordo", "richiamo"}
-            finestra = [
+            indizi_richiamo = {
+                "dicevo", "dicevamo", "detto", "ricordo", "richiamo",
+                # Citazioni generiche: "come dice il libro nella slide 15",
+                # "guarda la slide 15 del manuale" non annunciano la pagina.
+                "dice", "guarda", "vedi", "libro", "manuale", "citazione", "citato",
+            }
+            prima = [
                 _normalize(str(words[k]["word"]))
                 for k in range(max(0, indice_slide - 4), indice_slide)
             ]
-            if any(parola in indizi_richiamo for parola in finestra):
+            dopo = [
+                _normalize(str(words[k]["word"]))
+                for k in range(indice_slide + 1, min(len(words), indice_slide + 4))
+            ]
+            if any(parola in indizi_richiamo for parola in (*prima, *dopo)):
                 continue
             after.append(t)
         if after:
@@ -1851,6 +1890,18 @@ def _normalize(word: str) -> str:
     return w
 
 
+def _fine_frase(word: str) -> bool:
+    """True se il token E' un separatore di frase ('.', '?', '!' o ripetuti).
+
+    Va applicato al testo GREZZO: `_normalize` butta via la punteggiatura, quindi
+    non puo' piu' dire dove finisce la frase. Un punto ATTACCATO al numero
+    ("tre.") non chiude: e' la fine della parola, non una frase nuova. Le
+    virgole non chiudono ("slide, come potete vedere, la numero tre").
+    """
+    w = word.strip()
+    return bool(w) and w[0] in ".?!" and all(c in ".?!" for c in w)
+
+
 def _preceded_by_slide_word(words: list[Word], idx: int, lookback: int = 8) -> bool:
     """True se una parola slide precede ``words[idx]`` nella STESSA frase.
 
@@ -2205,7 +2256,14 @@ def detect_flow_from_words(
                     return "slide-audio"
 
         # slide-audio: numero prima di "slide" (es. "nove ... la slide")
-        if _number_from_word(w_norm) is not None and not _preceded_by_determiner(words, i):
+        # `pagina 3 del libro ... la slide` e' una citazione, non un annuncio:
+        # senza questo controllo il flusso restava slide-audio e le vere
+        # transizioni "passiamo al blocco successivo" non venivano cercate.
+        if (
+            _number_from_word(w_norm) is not None
+            and not _preceded_by_determiner(words, i)
+            and not _preceded_by_page_word(words, i)
+        ):
             for j in range(i + 1, min(i + 7, len(words))):
                 if _is_slide_word(words[j]["word"]) and not _is_closing_recap(words, j):
                     return "slide-audio"

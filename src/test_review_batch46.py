@@ -90,9 +90,29 @@ class TestSemanticaEAb(unittest.TestCase):
             self.assertNotEqual(main._beam_ab_cache_key("slide", "a" * 32, a), con_chiave)
 
     def test_zone_fallite_non_segnate_come_tentate(self) -> None:
-        sorgente = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
-        self.assertIn("fallimento transiente: NON segnare la zona come tentata", sorgente)
-        self.assertIn("impronte.append(impronte_per_zona[(lo, hi)])", sorgente)
+        # Una zona ritrascritta che FALLISCE (0 parole) deve poter essere
+        # riprovata: se venisse segnata in `tried`, un retry non la toccherebbe.
+        args = SimpleNamespace(whisper_model="small", lang="ita")
+        parole: list[Word] = [{"word": "ciao", "start": 1.0}]
+        with (
+            mock.patch.object(main, "retranscribe_zone", return_value=[]),
+            mock.patch.object(main, "_write_raw_transcript"),
+        ):
+            fallita = main._recover_anchor_zones(
+                list(parole), {2: 5.0, 4: 20.0}, 5, 100.0, Path("audio.mp3"), args, "slide-audio"
+            )
+        self.assertEqual(fallita.tried, [])
+
+        nuove: list[Word] = [{"word": "ciao", "start": 6.0}]
+        with (
+            mock.patch.object(main, "retranscribe_zone", return_value=nuove),
+            mock.patch.object(main, "_write_raw_transcript"),
+        ):
+            riuscita = main._recover_anchor_zones(
+                list(parole), {2: 5.0, 4: 20.0}, 5, 100.0, Path("audio.mp3"), args, "slide-audio"
+            )
+        self.assertEqual(len(riuscita.tried), 1)
+        self.assertIn(main._zone_hash(list(parole), 5.0, 42.5), riuscita.tried)
 
 
 class TestArtifactEReport(unittest.TestCase):

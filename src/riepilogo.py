@@ -67,6 +67,23 @@ def _lista_sicura(valore: object) -> list[Any]:
     return list(valore) if isinstance(valore, (list, tuple)) else []
 
 
+def _tutte_ancorate(anchors: object) -> bool:
+    """Stessa regola di `main._all_transitions_anchored`, senza importare main.
+
+    Se ogni cambio di slide e' stato pronunciato, la coda senza parlato e' solo
+    musica/intro: i confini sono verificabili dalle ancore e non e' un dubbio.
+    """
+    if not isinstance(anchors, dict):
+        return False
+    try:
+        anchored = int(anchors.get("anchored") or 0)
+        transitions = int(anchors.get("transitions") or 0)
+    except (TypeError, ValueError):
+        return False
+    senza = [s for s in _lista_sicura(anchors.get("unanchored_slides")) if _intero_sicuro(s) > 0]
+    return transitions > 0 and anchored >= transitions and not senza
+
+
 def _dubbi(anchors: dict[str, Any]) -> list[str]:
     """I confini in cui l'annuncio e il video non coincidono."""
     righe: list[str] = []
@@ -148,6 +165,10 @@ def riepilogo_markdown(
         righe.append(f"Video: `{nome_video}`{manca}")
     if data:
         righe.append(f"Lezione del {data}")
+    if report.get("da_run_precedente"):
+        # Il marcatore e' scritto dagli abort prima del rendering: senza
+        # questa riga restava nel JSON senza nessun lettore.
+        righe.append("**Dati della run precedente** (quella corrente e' stata interrotta)")
     sorgenti = report.get("sorgenti")
     if isinstance(sorgenti, dict) and (sorgenti.get("pdf") or sorgenti.get("audio")):
         etichette = {"pdf": "slide da", "audio": "voce da"}
@@ -197,7 +218,7 @@ def riepilogo_markdown(
     dubbi = _dubbi(anchors)
     coda = notes.get("coda_senza_parole")
     coda_secondi = _float_sicuro(coda)
-    if coda_secondi > 60:
+    if coda_secondi > 60 and not _tutte_ancorate(anchors):
         dubbi = [f"Il testo si ferma {format_time(coda_secondi)} prima della fine dell'audio: "
                  "gli ultimi confini non sono verificabili col parlato.", *dubbi]
     if pagine <= 1:

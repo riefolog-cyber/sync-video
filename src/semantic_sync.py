@@ -1296,6 +1296,23 @@ def build_candidates(
     if cands:
         cands[0] = [0]
     if len(anchor_block) >= 2:
+        # Due ancore troppo vicine per le slide intermedie non sono
+        # rispettabili: spostarle ai blocchi fattibili piu' vicini faceva
+        # fallire la DP con un generico "nessuna segmentazione valida".
+        # Segnalare l'incompatibilita' e' piu' utile di un errore opaco.
+        coppie = sorted(anchor_block.items())
+        for (s1, k1), (s2, k2) in pairwise(coppie):
+            if (s2 - s1) * min_gap > (k2 - k1):
+                log.warning(
+                    "   [Semantico] Ancore slide %d/%d incompatibili con la durata "
+                    "minima (%d blocchi per %d slide): il vincolo fra ancore non "
+                    "verra' applicato.",
+                    s1,
+                    s2,
+                    k2 - k1,
+                    s2 - s1,
+                )
+    if len(anchor_block) >= 2:
         narrowed = _close_anchor_gaps(cands, anchor_block)
         if narrowed:
             log.debug(

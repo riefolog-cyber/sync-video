@@ -2340,7 +2340,19 @@ DEFAULT_RECOVERY_MAX_ZONE_SHARE = _env_float("RECOVERY_MAX_ZONE_SHARE", 0.5)
 DEFAULT_TRANSCRIPT_WINDOW = 3.0  # secondi per raggruppamento parole
 DEFAULT_MIN_WORD_LENGTH = 2  # ignora parole più corte
 DEFAULT_VIDEO_FPS = _env_int_positivo("VIDEO_FPS", 5)  # fps > 1 evita che l'ultimo frame tagli l'audio finale
-DEFAULT_VIDEO_BUFFER_SEC = _env_float("VIDEO_BUFFER_SEC", 3.0)  # secondi extra sul video per proteggere l'audio finale
+def _env_float_non_negativo(nome: str, default: float) -> float:
+    """Float dall'ambiente con clamp a 0 (i negativi tagliavano l'audio)."""
+    valore = _env_float(nome, default)
+    if valore < 0.0:
+        log.warning("   %s non puo' essere negativo (%s): uso 0.", nome, valore)
+        return 0.0
+    return valore
+
+
+# Un buffer NEGATivo veniva sommato all'ultima slide e passato come `-t` a
+# ffmpeg: il video finiva PRIMA dell'audio e tagliava le ultime parole.
+# secondi extra sul video per proteggere l'audio finale
+DEFAULT_VIDEO_BUFFER_SEC = _env_float_non_negativo("VIDEO_BUFFER_SEC", 3.0)
 # Risoluzione massima video (larghezza, altezza) — sovrascrivibile con VIDEO_RES="WxH"
 def _video_res_da_env(valore: str) -> tuple[int, int]:
     """Analizza VIDEO_RES='LARGHEZZAxALTEZZA' con due numeri interi positivi.
@@ -2384,7 +2396,26 @@ else:
         log.warning("   VIDEO_ENGINE non valido ('%s'), uso 'ffmpeg'.", _VIDEO_ENGINE_ENV)
     DEFAULT_VIDEO_ENGINE = "ffmpeg"
 DEFAULT_OCR_DPI = _env_int_positivo("OCR_DPI", 300)
-DEFAULT_OCR_LANG = os.environ.get("OCR_LANG", "ita")
+
+
+def _normalizza_ocr_lang(valore: str) -> str:
+    """Codici Tesseract minuscoli, senza spazi: 'ITA + eng' -> 'ita+eng'.
+
+    Il preflight di `ocr.py` confronta con i codici minuscoli restituiti da
+    Tesseract: con 'ITA' la lingua veniva dichiarata mancante e l'OCR girava
+    senza lingua, mentre `get_stopwords('ITA')` tornava vuoto.
+    """
+    v = "".join(str(valore).strip().lower().split())
+    if not v:
+        return "ita"
+    codici = [p for p in v.split("+") if p]
+    if any(not re.fullmatch(r"[a-z_]{2,10}", p) for p in codici):
+        log.warning("   OCR_LANG non valido ('%s'), uso 'ita'.", valore)
+        return "ita"
+    return "+".join(codici)
+
+
+DEFAULT_OCR_LANG = _normalizza_ocr_lang(os.environ.get("OCR_LANG", "ita"))
 DEFAULT_OCR_WORKERS = auto_thread_budget("ocr")
 DEFAULT_TRANSITION_DURATION = 0.0  # secondi (0 = nessuna transizione)
 DEFAULT_TRANSCRIBER = os.environ.get("TRANSCRIBER", "auto")  # 'auto'/'openvino'/'whisper'
@@ -2458,7 +2489,38 @@ def _env_device(
 
 
 DEFAULT_WHISPER_DEVICE = _env_device("WHISPER_DEVICE", ("cpu", "cuda"), "cpu", str.lower)
-DEFAULT_WHISPER_COMPUTE_TYPE = os.environ.get("WHISPER_COMPUTE_TYPE", "int8")  # int8 (cpu) / float16 (cuda)
+_COMPUTE_TYPES = frozenset(
+    {
+        "auto", "default", "int8", "int8_float16", "int8_float32", "int8_bfloat16",
+        "float16", "float32", "bfloat16",
+    }
+)
+
+
+def _normalizza_compute_type(valore: str) -> str:
+    """Valida il compute type prima del download del modello.
+
+    Senza questo un refuso (`int88`) passava `parse_args` con exit 0 e
+    esplodeva dentro CTranslate2 solo dopo OCR, download e caricamento.
+    """
+    v = str(valore).strip().lower()
+    if v in _COMPUTE_TYPES:
+        return v
+    log.warning("   WHISPER_COMPUTE_TYPE non valido ('%s'), uso 'int8'.", valore)
+    return "int8"
+
+
+def _compute_type_cli(valore: str) -> str:
+    if str(valore).strip().lower() not in _COMPUTE_TYPES:
+        raise argparse.ArgumentTypeError(
+            f"compute type non valido: {valore!r} (ammessi: {', '.join(sorted(_COMPUTE_TYPES))})"
+        )
+    return _normalizza_compute_type(valore)
+
+
+DEFAULT_WHISPER_COMPUTE_TYPE = _normalizza_compute_type(
+    os.environ.get("WHISPER_COMPUTE_TYPE", "int8")
+)  # int8 (cpu) / float16 (cuda)
 # Thread per faster-whisper. Default adattivo (auto_thread_budget): i core
 # fisici sono lo sweet spot (misure: 8 su Snapdragon X Elite ~27% meglio di 4,
 # 14 meglio su i7-12700H desktop). Override con WHISPER_THREADS (precedenza).
@@ -2924,6 +2986,7 @@ Esempi:
     )
     parser.add_argument(
         "--whisper-compute-type",
+        type=_compute_type_cli,
         default=DEFAULT_WHISPER_COMPUTE_TYPE,
         help=f"Compute type faster-whisper (default: {DEFAULT_WHISPER_COMPUTE_TYPE})",
     )
@@ -3056,7 +3119,12 @@ Esempi:
     )
 
     # Opzioni
-    parser.add_argument("--lang", default=DEFAULT_OCR_LANG, help=f"Lingua OCR (default: {DEFAULT_OCR_LANG})")
+    parser.add_argument(
+        "--lang",
+        type=_normalizza_ocr_lang,
+        default=DEFAULT_OCR_LANG,
+        help=f"Lingua OCR (default: {DEFAULT_OCR_LANG})",
+    )
     parser.add_argument(
         "--transitions",
         type=_float_cli("--transitions"),
@@ -3395,13 +3463,17 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
         # precedente: chi legge il vecchio file vedrebbe log di run diverse.
         _rimuovi_handler_log_file()
 
-    # Risolvi percorsi relativi a BASE_DIR
-    args.pdf_path = BASE_DIR / args.pdf
-    args.output_video = BASE_DIR / args.output
-    args.slides_dir = BASE_DIR / args.slides_dir
+    # Risolvi percorsi relativi a BASE_DIR. `~` e' la HOME dell'utente, non una
+    # cartella letterale dentro il progetto: senza expanduser `--pdf ~/pres.pdf`
+    # cercava `C:\...\sync video\~\pres.pdf` e diceva "file non trovato".
+    args.pdf_path = BASE_DIR / Path(args.pdf).expanduser()
+    args.output_video = BASE_DIR / Path(args.output).expanduser()
+    args.slides_dir = BASE_DIR / Path(args.slides_dir).expanduser()
 
     # Sincronizzazione semantica
-    args.semantic_cache_dir = args.semantic_cache_dir or DEFAULT_EMBEDDING_CACHE_DIR
+    args.semantic_cache_dir = str(
+        Path(args.semantic_cache_dir or DEFAULT_EMBEDDING_CACHE_DIR).expanduser()
+    )
     # Una finestra non positiva non ha senso e, senza clamp, faceva girare
     # build_windows all'infinito. build_windows si difende comunque da solo
     # (difesa in profondita'), ma qui l'utente viene avvisato che il valore

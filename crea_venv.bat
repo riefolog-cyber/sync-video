@@ -41,14 +41,14 @@ rem esce con 1 se non e' riuscito. In quel caso ha gia' spiegato cosa fare.
 set "SYNC_VIDEO_NO_VENV=1"
 call "%~dp0_python.bat"
 if errorlevel 1 (
-    set "EXIT=9009"
+    set "EXIT=1"
     goto fine
 )
 !PY_CMD! --version >NUL 2>&1
 if %ERRORLEVEL% NEQ 0 (
     echo [ERRORE] Python non trovato nel PATH.
     echo Installa Python oppure abilita "Add Python to PATH".
-    set "EXIT=9009"
+    set "EXIT=1"
     goto fine
 )
 
