@@ -944,8 +944,15 @@ def _colore_centro(path: Path) -> np.ndarray:
     with Image.open(path) as img:
         w, h = img.size
         box = (w // 4, h // 4, max(w // 4 + 1, 3 * w // 4), max(h // 4 + 1, 3 * h // 4))
-        arr = np.asarray(img.convert("RGB").crop(box).resize((8, 8)), dtype=np.float32)
-    return arr.reshape(-1, 3).mean(axis=0)
+        # Con numpy 2.x `np.asarray` di un oggetto PIL e' tipizzato Any:
+        # senza il cast il `warn_return_any` di mypy fallisce sulla CI, che
+        # installa le dipendenze fresche (la venv dello sviluppatore ha una
+        # versione piu' vecchia e il problema non si vedeva).
+        arr = cast(
+            "np.ndarray",
+            np.asarray(img.convert("RGB").crop(box).resize((8, 8)), dtype=np.float32),
+        )
+    return cast("np.ndarray", arr.reshape(-1, 3).mean(axis=0))
 
 
 def image_similarity(a: Path, b: Path) -> float:
