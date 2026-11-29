@@ -236,7 +236,18 @@ def clean_cache(
         cartelle_modelli = [cache_dir / nome for nome in _model_dirs(cache_dir)]
         # I modelli possono stare FUORI dalla cache della run (.env):
         # EMBEDDING_CACHE_DIR e OPENVINO_MODEL_DIR sono override supportati.
-        cartelle_modelli.extend(d for d in extra_model_dirs if d.exists())
+        # Quelle cartelle PERO' possono contenere anche file dell'utente: si
+        # rimuovono solo le sotto-cartelle riconosciute come modelli, mai
+        # la cartella generica.
+        for esterna in extra_model_dirs:
+            if not esterna.is_dir() or esterna.resolve() == cache_dir.resolve():
+                continue
+            cartelle_modelli.extend(
+                p
+                for p in esterna.iterdir()
+                if p.is_dir() and not p.is_symlink()
+                and (p.name == EMBEDDING_MODEL_DIR or p.name.startswith(OPENVINO_MODEL_PREFIX))
+            )
         for cartella in dict.fromkeys(cartelle_modelli):
             if cartella.exists():
                 try:

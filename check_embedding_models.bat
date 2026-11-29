@@ -16,9 +16,9 @@ rem esce con 1 se non riesce: ha gia' spiegato cosa fare.
 call "%~dp0_python.bat"
 if errorlevel 1 (
     echo.
-    echo Codice di uscita: 9009
-    echo 9009 = nessun Python disponibile
-    exit /b 9009
+    echo Codice di uscita: 1
+    echo 1 = nessun Python disponibile
+    exit /b 1
 )
 echo Python scelto: !PY_CMD!
 !PY_CMD! src\scripts\check_embedding_models.py

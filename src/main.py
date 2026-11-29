@@ -16,7 +16,7 @@ import sys
 import threading
 import time
 import traceback
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from concurrent.futures import thread as _futures_thread
 from contextlib import suppress
 from pathlib import Path
@@ -362,6 +362,7 @@ def _invalida_artefatti_run(
     motivo: str | None = None,
     senza_video: bool = True,
     video_presente: bool | None = None,
+    report_corrente: bool = True,
 ) -> None:
     """Segna come non validi report e timeline della run precedente.
 
@@ -375,6 +376,16 @@ def _invalida_artefatti_run(
     except (OSError, ValueError):
         dati = None
     if isinstance(dati, dict):
+        if not report_corrente:
+            # Il report su disco e' della run PRECEDENTE: pubblicarne i segmenti
+            # con la causa dell'abort di oggi faceva dire a --review e al
+            # riepilogo che la lezione interrotta aveva la struttura vecchia.
+            dati = {
+                k: v
+                for k, v in dati.items()
+                if k in ("versione", "sorgenti", "dpi_effettivo")
+            }
+            dati["da_run_precedente"] = True
         dati["senza_video"] = senza_video
         # Il motivo della run CORRENTE sostituisce sempre quello vecchio: tenere
         # `dati.get("motivo_interruzione") or messaggio` faceva dire a --review
@@ -416,6 +427,7 @@ def _abort(
     senza_video: bool = True,
     video_presente: bool | None = None,
     invalida_artefatti: bool = True,
+    report_corrente: bool = False,
 ) -> NoReturn:
     """Logga l'errore in un blocco uniforme ed esce con codice 1."""
     if invalida_artefatti:
@@ -425,6 +437,7 @@ def _abort(
             motivo=motivo,
             senza_video=senza_video,
             video_presente=video_presente,
+            report_corrente=report_corrente,
         )
     log.error("\n" + "=" * 70)
     log.error(" [ESECUZIONE INTERROTTA] ")
@@ -561,6 +574,7 @@ def _abort_senza_video(
         timeline_valida=video_generato,
         motivo=motivo,
         video_presente=video_generato,
+        report_corrente=True,
     )
 
 
@@ -1625,6 +1639,7 @@ def _repair_durations_from_frames(
     slide_texts: Sequence[str],
     total_duration: float,
     options: SemanticOptions,
+    anchors: Mapping[int, float] | None = None,
 ) -> tuple[list[float], list[dict[str, object]]] | None:
     """Riposiziona i confini segnalati dal controllo del video.
 
@@ -1651,6 +1666,7 @@ def _repair_durations_from_frames(
         list(slide_texts),
         total_duration,
         options,
+        anchors=anchors,
     )
     if not applied or len(repaired) != len(segments):
         return None
@@ -4579,7 +4595,11 @@ def _main_impl(argv: list | None = None) -> None:
                     "decodifica veloce aveva perso: la timeline torna vincolata.",
                     len(rechecked),
                 )
-            flow_anchors = rechecked or flow_anchors
+            # Nessun fallback `or`: se l'accurata NON trova le ancore della
+            # veloce, il confronto A/B deve vederlo (regola "perse ancore ->
+            # torna alla veloce"). Tenere quelle greedy qui faceva dire che
+            # la trascrizione scelta aveva ancore che in realta' non contiene.
+            flow_anchors = rechecked
             beam_note["pinned_slides"] = len(flow_anchors)
             beam_note["total_slides"] = total_slides
             beam_note["chosen"] = "accurate"
@@ -4625,9 +4645,9 @@ def _main_impl(argv: list | None = None) -> None:
                 # somiglianza, in ENTRAMBE le direzioni. Trovate -> resta
                 # l'accurata; PERSE -> si torna alla veloce, che le aveva.
                 beam_note["greedy_anchors"] = len(greedy_anchors)
-                beam_note["accurate_anchors"] = len(flow_anchors)
+                beam_note["accurate_anchors"] = len(rechecked)
                 use_accurate, reason = _use_accurate_transcript(
-                    ab_note, len(flow_anchors), len(greedy_anchors)
+                    ab_note, len(rechecked), len(greedy_anchors)
                 )
                 beam_note["reason"] = reason
                 if not use_accurate:
@@ -5778,7 +5798,12 @@ def _main_impl(argv: list | None = None) -> None:
             # "Video: lezione.mp4" mentre il video NON viene generato, e la
             # data veniva presa dal mtime di un vecchio file. Si dichiara
             # esplicitamente "non creato".
-            scrivi_riepilogo(sync_report, Path(args.output_video), dry_run=True)
+            scrivi_riepilogo(
+                sync_report,
+                Path(args.output_video),
+                data=time.strftime("%d/%m/%Y"),
+                dry_run=True,
+            )
             # Con zero dubbi si puliscono comunque le anteprime della run
             # precedente: il return non deve saltare la pulizia come fa la
             # strada normale.
@@ -5964,6 +5989,9 @@ def _main_impl(argv: list | None = None) -> None:
                         cache_dir=args.semantic_cache_dir,
                         min_slide_duration=args.semantic_min_duration,
                     ),
+                    # Ancore pronunciate: la riparazione non puo' spostare un
+                    # confine misurato a voce dallo speaker.
+                    anchors=flow_anchors,
                 )
                 t_verify += time.time() - inizio_riparazione
                 if repaired is not None:

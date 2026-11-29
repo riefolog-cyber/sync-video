@@ -10,6 +10,8 @@ e che nessun percorso si rompa. Eseguire dalla cartella progetto:
 from __future__ import annotations
 
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -50,6 +52,40 @@ def _encoding_ok(
         and "h264" in probe_stdout
         and encoder_effettivo == [richiesto]
     )
+
+
+def _probe_video(out: Path) -> str:
+    """Info sul video con ffprobe, o con `ffmpeg -i` se ffprobe non c'e'.
+
+    La CI provisiona il binario statico di imageio-ffmpeg, che NON include
+    ffprobe: senza questo ripiego il controllo 4 marcava KO due encoder perfetti
+    e il job CI diventava rosso per un tool mancante, non per il codice.
+    """
+    if shutil.which("ffprobe"):
+        esito = subprocess.run(
+            [
+                "ffprobe", "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "stream=codec_name,width,height", "-of", "csv=p=0", str(out),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return esito.stdout or ""
+    esito = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-i", str(out)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    testo = (esito.stderr or "") + (esito.stdout or "")
+    # Il fourcc ("0x31637661") contiene uno "0x..." che la regex delle
+    # dimensioni potrebbe prendere per "0x31637661": lo si toglie.
+    testo = re.sub(r"0x[0-9a-fA-F]+", "", testo)
+    m = re.search(r"Video:\s*([A-Za-z0-9_]+).*?(\d{2,4})x(\d{2,4})", testo)
+    if m:
+        return f"{m.group(1).lower()},{m.group(2)},{m.group(3)}"
+    return "h264" if "h264" in testo.lower() else ""
 
 
 def _check(label: str, ottenuto: object, atteso: object) -> bool:
@@ -263,11 +299,7 @@ def main() -> int:
                 [str(png)], [2.0], aud, out, 5, 12, encoder=enc,
                 encoder_out=encoder_effettivo,
             )
-            probe = subprocess.run(
-                ["ffprobe", "-v", "error", "-select_streams", "v:0",
-                 "-show_entries", "stream=codec_name,width,height", "-of", "csv=p=0", str(out)],
-                capture_output=True, text=True,
-            )
+            probe_stdout = _probe_video(out)
             # ffprobe vede "h264" anche quando l'encoder richiesto e' fallito
             # e il codice e' ripiegato su libx264: senza chiedere l'encoder
             # EFFETTIVO il controllo 6 diceva OK mentre l'accelerazione non
@@ -275,8 +307,8 @@ def main() -> int:
             # si segnala come AVV (la sezione 5 verifica che funzioni), non
             # come KO, cosi' la diagnostica non boccia una macchina che produce
             # comunque il video.
-            video_ok = out.exists() and out.stat().st_size > 0 and "h264" in probe.stdout
-            senza_ripiego = _encoding_ok(out, probe.stdout, encoder_effettivo, enc)
+            video_ok = out.exists() and out.stat().st_size > 0 and "h264" in probe_stdout
+            senza_ripiego = _encoding_ok(out, probe_stdout, encoder_effettivo, enc)
             if not video_ok:
                 etichetta, good = "KO ", False
             elif senza_ripiego:
@@ -287,7 +319,7 @@ def main() -> int:
                     f"   ⚠️  {enc} non utilizzabile a runtime: ripiegato su "
                     f"{','.join(encoder_effettivo) or 'libx264'}."
                 )
-            print(f"   [{etichetta}] {enc}: {out.stat().st_size} byte, {probe.stdout.strip()}")
+            print(f"   [{etichetta}] {enc}: {out.stat().st_size} byte, {probe_stdout.strip()}")
             risultati.append((f"encoding reale {enc}", good))
     except Exception as e:  # noqa: BLE001
         print(f"   [KO ] encoding reale: {type(e).__name__}: {e}")

@@ -1666,8 +1666,9 @@ Verifiche: `ruff` e `mypy` puliti (win32/linux/darwin), 1963 test verdi,
 
 Trentaquattresima revisione: le correzioni del batch 45 e le aree semantica,
 artifact finali e strumenti. 16 difetti corretti con 14 test nuovi in
-`test_review_batch46.py`. Cinque guard testuali del batch 45 su funzioni
-in-process sono diventati test comportamentali.
+`test_review_batch46.py`; i guard su funzioni in-process sono stati poi resi
+comportamentali nel batch 47 (restano testuali solo le verifiche sulla
+struttura di `.bat`, `ci.yml` e documentazione).
 
 **Config e grammar.** La normalizzazione del modello Whisper copriva solo le
 dieci taglie, non le chiavi `.en`/`distil-*` accettate da `choices`: il modello
@@ -1788,5 +1789,5 @@ e fa fallire la CI su tutte e tre le versioni di Python, perché mypy
 valuta la condizione e sul ramo non-Windows il nome risulta non definito.
 È successo, e i test in CI non erano nemmeno arrivati a girare.
 
-Stato all'ultimo lancio (batch 46): ruff pulito, mypy pulito su tre
-piattaforme, 1977 test verdi, `_debug_hardware.py` e controlli 6/6.
+Stato all'ultimo lancio (batch 47): ruff pulito, mypy pulito su tre
+piattaforme, 1991 test verdi, `_debug_hardware.py` e controlli 6/6.

@@ -688,6 +688,26 @@ def slide_png_valida(path: str | Path) -> bool:
     return True
 
 
+def _merge_testo_simile(nativo: str, ocr: str) -> str:
+    """Unisce testo digitale e OCR quando dic quasi la stessa cosa.
+
+    Il testo nativo e' certificato: le SOSTITUZIONI brevi dell'OCR sono typo
+    e si scartano. Le INSERZIONI lunghe sono contenuto nuovo (didacalie, note)
+    che l'OCR ha letto e che non va perso. Senza questa distinzione, una
+    pagina con testo ripetitivo perdeva l'unica frase realmente nuova.
+    """
+    sim = difflib.SequenceMatcher(None, nativo.lower().strip(), ocr.lower().strip(), autojunk=False)
+    if sim.ratio() < 0.85:
+        return nativo + "\n" + ocr
+    inserzioni = [
+        ocr[j1:j2].strip()
+        for tag, _i1, _i2, j1, j2 in sim.get_opcodes()
+        if tag == "insert" and len(ocr[j1:j2].strip()) >= 20
+    ]
+    extra = " ".join(inserzioni)
+    return nativo + ("\n" + extra if extra and extra.lower() not in nativo.lower() else "")
+
+
 def slide_png_dpi_corrisponde(path: str | Path, dpi: int) -> bool:
     """True se il PNG in cache e' stato renderizzato col DPI richiesto.
 
@@ -1081,7 +1101,11 @@ def extract_slides_text_ocr(
                         )
                         # Con una didascalia breve si tiene tutto, non solo la
                         # legenda sotto lo screenshot.
-                        riconosciuto = breve if simile else breve + "\n" + riconosciuto
+                        riconosciuto = (
+                            _merge_testo_simile(breve, riconosciuto)
+                            if simile
+                            else breve + "\n" + riconosciuto
+                        )
                     slide_texts[idx] = riconosciuto
                 except OSError as e:
                     # TesseractNotFoundError eredita da OSError ed e' l'unica

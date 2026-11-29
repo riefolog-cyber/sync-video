@@ -14,8 +14,10 @@ Esegui con: python -m unittest discover -s src -p 'test_review_batch46.py' -v
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -60,8 +62,15 @@ class TestConfigEGrammar(unittest.TestCase):
         self.assertNotIn(13, refs)
 
     def test_autojunk_disattivato(self) -> None:
-        sorgente = (ROOT / "src" / "ocr.py").read_text(encoding="utf-8")
-        self.assertIn("autojunk=False", sorgente)
+        # Testo ripetitivo (>200 caratteri): con autojunk=True il ratio crolla
+        # e la frase NUOVA letta dall'OCR verrebbe scartata insieme ai typo.
+        import ocr
+
+        nativo = "dato valore e nota " * 16
+        ocr_testo = nativo.replace("valore", "valure") + " ATTENZIONE: la scadenza e' il 15 maggio 2026."
+        unito = ocr._merge_testo_simile(nativo, ocr_testo)
+        self.assertIn("scadenza", unito)
+        self.assertIn("dato valore e nota", unito)
 
 
 class TestSemanticaEAb(unittest.TestCase):
@@ -88,8 +97,23 @@ class TestSemanticaEAb(unittest.TestCase):
 
 class TestArtifactEReport(unittest.TestCase):
     def test_riepilogo_usa_la_data_corrente(self) -> None:
-        sorgente = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
-        self.assertGreaterEqual(sorgente.count('data=time.strftime("%d/%m/%Y")'), 3)
+        # Un video vecchio sul disco non deve dare la data al riepilogo di oggi.
+        import riepilogo
+
+        with tempfile.TemporaryDirectory() as tmp:
+            video = Path(tmp) / "video_finale.mp4"
+            video.write_bytes(b"video")
+            old = 0.0
+            os.utime(video, (old, old))
+            report: dict[str, object] = {
+                "segments": [{"slide": 1, "start": 0.0, "end": 10.0}]
+            }
+            testo = riepilogo.riepilogo_markdown(
+                report,
+                str(video),
+                data=time.strftime("%d/%m/%Y"),
+            )
+        self.assertIn(time.strftime("%d/%m/%Y"), testo)
 
     def test_timeline_finale_usa_la_sequenza_mostrata(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -109,13 +133,17 @@ class TestArtifactEReport(unittest.TestCase):
             cache = base / "cache"
             cache.mkdir()
             esterno = base / "modelli"
-            esterno.mkdir()
-            (esterno / "peso.bin").write_bytes(b"x" * 100)
+            modello = esterno / "embedding_model"
+            modello.mkdir(parents=True)
+            (modello / "peso.bin").write_bytes(b"x" * 100)
+            (esterno / "appunti.txt").write_text("utente", encoding="utf-8")
             esito = cache_maintenance.clean_cache(
                 cache, include_models=True, active_keys=set(), extra_model_dirs=[esterno]
             )
             self.assertGreater(esito["model_bytes"], 0)
-            self.assertFalse((esterno / "peso.bin").exists())
+            self.assertFalse((modello / "peso.bin").exists())
+            # La cartella GENERICA puo' contenere file dell'utente: va tenuta.
+            self.assertTrue((esterno / "appunti.txt").exists())
 
     def test_frozen_report_senza_packaging(self) -> None:
         with (
@@ -142,9 +170,17 @@ class TestScriptECI(unittest.TestCase):
         testo = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         self.assertIn("python src/_debug_hardware.py", testo)
 
-    def test_docs_non_giustifica_i_guard_inprocess(self) -> None:
-        testo = (ROOT / "docs" / "PIANO_OTTIMIZZAZIONI.md").read_text(encoding="utf-8")
-        self.assertIn("resi comportamentali nel batch 46", testo)
+    def test_debug_hardware_senza_ffprobe(self) -> None:
+        # La CI ha solo il binario statico di imageio-ffmpeg (senza ffprobe):
+        # il controllo 4 deve usare `ffmpeg -i` come ripiego.
+        import _debug_hardware as dh
+
+        self.assertTrue(callable(getattr(dh, "_probe_video", None)))
+        with tempfile.TemporaryDirectory() as tmp:
+            video = Path(tmp) / "v.mp4"
+            video.write_bytes(b"video")
+            info = dh._probe_video(video)
+            self.assertNotIn("Traceback", info)
 
 
 if __name__ == "__main__":

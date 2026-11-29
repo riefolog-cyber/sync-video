@@ -2388,6 +2388,16 @@ DEFAULT_OCR_LANG = os.environ.get("OCR_LANG", "ita")
 DEFAULT_OCR_WORKERS = auto_thread_budget("ocr")
 DEFAULT_TRANSITION_DURATION = 0.0  # secondi (0 = nessuna transizione)
 DEFAULT_TRANSCRIBER = os.environ.get("TRANSCRIBER", "auto")  # 'auto'/'openvino'/'whisper'
+# Alias noti di faster-whisper, usati quando il pacchetto non e' ancora
+# installato (primo avvio) e la mappa `_MODELS` non esiste.
+_WHISPER_MODEL_ALIAS = frozenset(
+    {
+        "tiny.en", "base.en", "small.en", "medium.en", "large.en",
+        "distil-large-v2", "distil-large-v3", "distil-medium.en", "distil-small.en",
+    }
+)
+
+
 def _normalizza_whisper_model(valore: str) -> str:
     """Canonicalizza le taglie note, lascia intatti repo e percorsi espliciti.
 
@@ -2410,7 +2420,12 @@ def _normalizza_whisper_model(valore: str) -> str:
         if base in _MODELS:
             return base
     except Exception:
-        pass
+        # PC senza faster-whisper (il caso del bootstrap): la mappa manca, ma
+        # questi alias sono noti e altrimenti `--whisper-model small.en`
+        # verrebbe rifiutato da choices pur essendo un modello valido.
+        if base in _WHISPER_MODEL_ALIAS:
+            return base
+        return v
     return v
 
 
@@ -2731,7 +2746,7 @@ class _WhisperModelChoices:
 
             return nome in _MODELS
         except Exception:  # dipendenza opzionale o mappa non disponibile
-            return False
+            return nome in _WHISPER_MODEL_ALIAS
 
     def __iter__(self) -> Iterator[str]:
         return iter(self.TAGLIE)

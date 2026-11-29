@@ -157,7 +157,12 @@ class TestReportEVideo(unittest.TestCase):
             Image.new("RGB", (80, 60), (255, 255, 255)).save(percorso)
             frame = base / "frame.png"
             Image.new("RGB", (80, 60), (255, 255, 255)).save(frame)
-            with mock.patch.object(video, "_extract_frames_batch", return_value=True), mock.patch.object(
+            def estraci(video_path: object, tempi: list[float], file: list[Path]) -> bool:
+                for f in file:
+                    Image.open(frame).save(f)
+                return True
+
+            with mock.patch.object(video, "_extract_frames_batch", side_effect=estraci), mock.patch.object(
                 video, "_extract_frame", side_effect=lambda v, t, f: Image.open(frame).save(f)
             ):
                 esito = video.frame_consistency_check(

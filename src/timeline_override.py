@@ -83,7 +83,11 @@ def _da_dict(dati: Mapping[str, Any]) -> dict[int, float]:
         except (TypeError, ValueError):
             raise ValueError(f"chiave '{chiave}' non e' un numero di slide") from None
         if slide in override:
-            raise ValueError(f"slide {slide}: compare piu' di una volta nel file")
+            raise ValueError(
+                f"slide {slide}: compare piu' di una volta nel file. "
+                "Se hai copiato timeline_finale.json da una run con --skip-slides, "
+                "tieni UNA sola voce per numero di slide."
+            )
         override[slide] = _numero(valore, f"slide {slide}")
     return override
 
@@ -97,7 +101,11 @@ def _da_lista(dati: list[Any]) -> dict[int, float]:
             raise ValueError(f"voce {i}: manca 'slide' o 'start'")
         slide = _slide_intera(voce["slide"], f"voce {i} 'slide'")
         if slide in override:
-            raise ValueError(f"slide {slide}: compare piu' di una volta nel file")
+            raise ValueError(
+                f"slide {slide}: compare piu' di una volta nel file. "
+                "Se hai copiato timeline_finale.json da una run con --skip-slides, "
+                "tieni UNA sola voce per numero di slide."
+            )
         override[slide] = _numero(voce["start"], f"slide {slide}")
     return override
 
@@ -235,7 +243,14 @@ def aggiorna_file(path: Path, fissaggi: Mapping[int, float]) -> dict[int, float]
     Serve a ``--fix-slide``: le correzioni da riga di comando e quelle scritte
     a mano finiscono nello stesso file, e una non cancella l'altra.
     """
-    esistenti = leggi_override(path) if path.exists() else {}
+    try:
+        esistenti = leggi_override(path) if path.exists() else {}
+    except ValueError as e:
+        # Un file vuoto ("{}" / "[]", lasciato come segnaposto) non deve
+        # bloccare --fix-slide: e' come non avere correzioni precedenti.
+        if "vuoto" not in str(e):
+            raise
+        esistenti = {}
     esistenti.update(fissaggi)
     testo = json.dumps({str(s): t for s, t in sorted(esistenti.items())}, indent=2)
     # Scrittura atomica: il file contiene correzioni scritte a mano, e un crash

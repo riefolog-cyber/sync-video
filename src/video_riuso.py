@@ -121,6 +121,10 @@ def _intero_marca(valore: object, default: int) -> int:
     """
     if isinstance(valore, bool):
         return default
+    # Un float con parte frazionaria (5.9) troncato a 5 poteva far combaciare
+    # una marca corrotta con il file vero: il valore sporco VALE come non valido.
+    if isinstance(valore, float) and not valore.is_integer():
+        return default
     try:
         return int(cast("str | int | float", valore))
     except (TypeError, ValueError, OverflowError):

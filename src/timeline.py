@@ -1218,7 +1218,14 @@ def _collect_page_mentions(
             # 3, non la 5. La scansione in avanti prendeva il primo numero
             # della finestra e lo attribuiva a "pagina".
             for j in range(i - 1, max(-1, i - 7), -1):
-                num = _number_from_word(_normalize(words[j]["word"]))
+                parola = _normalize(words[j]["word"])
+                # Non attraversare il confine di frase: "passiamo alla 3 . ora
+                # le 13 pagine" non puo' ancorare la 3 al tempo di "pagine".
+                # Solo la PUNTEGGIATURA chiude la frase: "3 e le 13 pagine"
+                # deve poter risalire dal conteggio al 3 vero oltre la "e".
+                if not parola:
+                    break
+                num = _number_from_word(parola)
                 if num is None:
                     continue
                 # "passiamo alla 3 e le 13 pagine": il 13 e' un CONTEGGIO,
@@ -2181,7 +2188,7 @@ def detect_flow_from_words(
         w_norm = _normalize(w["word"])
 
         # slide-audio: "slide N" (cifre, parole o forma fusa "slaidotto")
-        if _is_slide_word(w["word"]):
+        if _is_slide_word(w["word"]) and not _is_closing_recap(words, i):
             if _embedded_slide_number(w_norm) is not None:
                 return "slide-audio"
             # Finestra di 8 parole, non 4: `_collect_slide_mentions` guarda
@@ -2192,13 +2199,15 @@ def detect_flow_from_words(
             # non trovava "numero tre": si restava senza ancore, e le ancore
             # deterministiche, che erano li', non venivano mai usate.
             for j in range(i + 1, min(i + 8, len(words))):
+                if _preceded_by_determiner(words, j):
+                    continue  # "le 13 slide del documento" e' un conteggio
                 if _number_from_word(_normalize(words[j]["word"])) is not None:
                     return "slide-audio"
 
         # slide-audio: numero prima di "slide" (es. "nove ... la slide")
-        if _number_from_word(w_norm) is not None:
+        if _number_from_word(w_norm) is not None and not _preceded_by_determiner(words, i):
             for j in range(i + 1, min(i + 7, len(words))):
-                if _is_slide_word(words[j]["word"]):
+                if _is_slide_word(words[j]["word"]) and not _is_closing_recap(words, j):
                     return "slide-audio"
 
         # audio-slide: "passiamo ... blocco successivo"

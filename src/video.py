@@ -1245,17 +1245,6 @@ def frame_consistency_check(
                 skipped.append(i)
                 log.debug("   [Verifica] Segmento %d: slide %d fuori dal deck, non verificato.", i, int(slide))
                 continue
-            if int(slide) in nulle:
-                log.debug(
-                    "   [Verifica] Segmento %d: slide %d a tinta unita, "
-                    "coerente senza confronto pixel.",
-                    i,
-                    int(slide),
-                )
-                uniformi.append(i)
-                checked += 1
-                coherent += 1
-                continue
             if int(slide) in unreadable:
                 log.debug("   [Verifica] Segmento %d: slide %d non leggibile, saltato.", i, int(slide))
                 skipped.append(i)
@@ -1282,6 +1271,13 @@ def frame_consistency_check(
             if not frame.exists() or frame.stat().st_size == 0:
                 log.debug("   [Verifica] Frame non estratto a %.1fs (segmento %d).", t, i)
                 skipped.append(i)
+                continue
+            if slide in nulle:
+                # Slide a tinta unita: il confronto pixel non ha segnale, ma
+                # il frame e' stato estratto e il video e' stato controllato.
+                uniformi.append(i)
+                checked += 1
+                coherent += 1
                 continue
             checked += 1
             sims = _similarities(frame, ref_matrix)

@@ -148,7 +148,11 @@ class TestPrefetchEStorico(unittest.TestCase):
         testo = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
         # Il riepilogo di --preview passa dry_run=True anche se args.dry_run
         # e' False: il controllo statico evita una pipeline pesante nel test.
-        self.assertIn("scrivi_riepilogo(sync_report, Path(args.output_video), dry_run=True)", testo)
+        # La chiamata ora passa anche `data=` esplicita: il controllo deve
+        # cercare il flag, non la forma esatta della riga.
+        indice = testo.find(" dry_run=True,")
+        self.assertGreater(indice, 0)
+        self.assertIn('data=time.strftime("%d/%m/%Y")', testo[max(0, indice - 250) : indice])
 
 
 class TestReviewVeritiero(unittest.TestCase):

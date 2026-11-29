@@ -2632,7 +2632,7 @@ def refine_segment_boundaries(
     margin: float = 0.01,
     stability_sigma: float = REFINE_STABILITY_SIGMA,
     refine_slides: Collection[int] | None = None,
-    anchors: dict[int, float] | None = None,
+    anchors: Mapping[int, float] | None = None,
     max_candidates: int = 48,
     search_window: Mapping[int, tuple[float, float]] | None = None,
     by_index: bool = False,
@@ -3115,6 +3115,7 @@ def repair_segments_from_frame_mismatches(
     min_segment_seconds: float = DEFAULT_MIN_SEGMENT_SECONDS,
     context_seconds: float = 12.0,
     max_shift_seconds: float = 180.0,
+    anchors: Mapping[int, float] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Sposta i confini che la verifica del video ha trovato sbagliati.
 
@@ -3227,6 +3228,9 @@ def repair_segments_from_frame_mismatches(
         refine_slides=set(ranges),
         search_window=ranges,
         by_index=True,
+        # Le ancore pronunciate sono vincoli: la riparazione guidata dai frame
+        # non puo' spostare un confine che lo speaker ha misurato a voce.
+        anchors=anchors,
     )
 
     applied: list[dict[str, Any]] = []
@@ -3275,6 +3279,7 @@ def repair_segments_from_frames_from_words(
     options: SemanticOptions | None = None,
     context_seconds: float = 12.0,
     max_shift_seconds: float = 180.0,
+    anchors: Mapping[int, float] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Come ``repair_segments_from_frame_mismatches`` col modello embedding reale.
 
@@ -3305,4 +3310,5 @@ def repair_segments_from_frames_from_words(
         min_segment_seconds=max(5.0, opts.min_slide_duration),
         context_seconds=context_seconds,
         max_shift_seconds=max_shift_seconds,
+        anchors=anchors,
     )
