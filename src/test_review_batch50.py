@@ -137,9 +137,14 @@ class TestConfigOcrVideo(unittest.TestCase):
             base = Path(tmp)
             slide = base / "slide.png"
             rng = np.random.default_rng(11)
-            rumore = np.full((80, 60, 3), 250, dtype=np.uint8)
-            rumore = np.clip(rumore.astype(np.int16) + rng.integers(-2, 3, rumore.shape), 0, 255)
-            Image.fromarray(rumore.astype(np.uint8)).save(slide)
+            base_rumore = np.full((80, 60, 3), 250, dtype=np.uint8)
+            # Variabili distinte: con numpy 2.2 (quello che pip installa su
+            # Python 3.10) la riassegnazione cambiava il tipo del array e
+            # `mypy .` falliva solo nella matrix 3.10.
+            con_rumore = np.clip(
+                base_rumore.astype(np.int16) + rng.integers(-2, 3, base_rumore.shape), 0, 255
+            )
+            Image.fromarray(con_rumore.astype(np.uint8)).save(slide)
             self.assertLess(float(np.std(video._gray_vector(slide))), 5.0)
 
             import shutil
