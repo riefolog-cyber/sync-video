@@ -1280,7 +1280,11 @@ def frame_consistency_check(
                 dispersione = float(np.std(vettore))
             except (OSError, ValueError):
                 return False
-            return 0.0 < dispersione < 5.0
+            # Escursione: il rumore di quantizzazione ha ampiezza pochi
+            # livelli, un testo grigio chiaro su bianco no (anche se dopo il
+            # resize a 64x64 la deviazione e' piccola).
+            escursione = float(np.ptp(vettore))
+            return 0.0 < dispersione < 5.0 and escursione <= 8.0
 
         quasi_uniformi = {
             i + 1
@@ -1340,7 +1344,7 @@ def frame_consistency_check(
                 checked += 1
                 colore_slide = _colore_centro(Path(slide_paths[slide - 1]))
                 colore_frame = _colore_centro(frame)
-                if float(np.max(np.abs(colore_slide - colore_frame))) <= 30.0:
+                if float(np.max(np.abs(colore_slide - colore_frame))) <= 10.0:
                     coherent += 1
                 else:
                     mismatches.append(
@@ -1376,7 +1380,7 @@ def frame_consistency_check(
                 if slide in quasi_uniformi:
                     colore_slide = _colore_centro(Path(slide_paths[slide - 1]))
                     colore_frame = _colore_centro(frame)
-                    if float(np.max(np.abs(colore_slide - colore_frame))) <= 30.0:
+                    if float(np.max(np.abs(colore_slide - colore_frame))) <= 10.0:
                         uniformi.append(i)
                         coherent += 1
                         continue

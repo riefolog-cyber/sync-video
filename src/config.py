@@ -512,7 +512,7 @@ BASE_DIR = project_root()
 # SYNC_VIDEO_CACHE_DIR: cartella cache alternativa. La usa il test
 # end-to-end per non scrivere nella cache della macchina (referto, timeline
 # finale) e per girare in una cartella temporanea.
-CACHE_DIR = Path(os.environ.get("SYNC_VIDEO_CACHE_DIR") or (BASE_DIR / ".cache"))
+CACHE_DIR = Path(os.environ.get("SYNC_VIDEO_CACHE_DIR") or (BASE_DIR / ".cache")).expanduser()
 
 # Nome del file con la versione quando il programma gira da ZIP (niente .git):
 # lo scrive la CI impacchettando (data + sha del commit).
@@ -647,7 +647,10 @@ _REQUIRED_PACKAGES = {
     # Soglia imposta da pandas (dipendenza di pytesseract) e da moviepy 2.x.
     # Con numpy 1.24.3, misurato il 16/09/2026: "ImportError: Please upgrade
     # numpy to >= 1.26.0" dentro pandas, che sembra un guasto di pytesseract.
-    "numpy": "numpy>=1.26.0",
+    # Tetton <2.3: Python 3.10 puo' installare solo numpy 2.2.x, e gli stub
+    # diversi facevano fallire mypy SOLO in quella matrix. Tenere tutte le
+    # versioni supportate sulla stessa API di tipi evita la divergenza.
+    "numpy": "numpy>=1.26.0,<2.3",
     "tqdm": "tqdm>=4.66.0",
     # Pinned come in requirements.txt: dalla 0.6 il pooling passa da CLS a mean
     # e invalida la baseline degli embedding (vedi check_fastembed_upgrade.py).
@@ -2219,7 +2222,9 @@ DEFAULT_EMBEDDING_MODEL_ALTERNATE = os.environ.get(
     "EMBEDDING_MODEL_ALTERNATE",
     "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
 )
-DEFAULT_EMBEDDING_CACHE_DIR = os.environ.get("EMBEDDING_CACHE_DIR", str(CACHE_DIR / "embedding_model"))
+DEFAULT_EMBEDDING_CACHE_DIR = str(
+    Path(os.environ.get("EMBEDDING_CACHE_DIR", str(CACHE_DIR / "embedding_model"))).expanduser()
+)
 # Thread ONNX per il calcolo degli embedding: il default di fastembed è
 # conservativo e su CPU multi-core spreca core. Default adattivo
 # (auto_thread_budget): fisici fino a 12 contro la saturazione di banda
@@ -2606,7 +2611,9 @@ AUTO_BEAM_AB_MARGIN = _env_float("AUTO_BEAM_AB_MARGIN", 0.0)
 AUTO_BEAM_CONFUSABILITY_MAX = _env_float("AUTO_BEAM_CONFUSABILITY_MAX", 0.5)
 # Motore OpenVINO GenAI (più veloce su iGPU Intel). Modello IR pre-convertito,
 # scaricabile da HuggingFace: OpenVINO/whisper-small-fp16-ov
-DEFAULT_OPENVINO_MODEL_DIR = os.environ.get("OPENVINO_MODEL_DIR", str(CACHE_DIR / "whisper_openvino_small"))
+DEFAULT_OPENVINO_MODEL_DIR = str(
+    Path(os.environ.get("OPENVINO_MODEL_DIR", str(CACHE_DIR / "whisper_openvino_small"))).expanduser()
+)
 DEFAULT_OPENVINO_DEVICE = _env_device("OPENVINO_DEVICE", ("GPU", "CPU"), "GPU", str.upper)
 DEFAULT_OPENVINO_MODEL_ID = os.environ.get("OPENVINO_MODEL_ID", "OpenVINO/whisper-small-fp16-ov")
 
@@ -2649,6 +2656,17 @@ OPENVINO_MODEL_REVISIONI: dict[str, str] = {
 # =====================================================================
 # STOPWORDS ITALIANE
 # =====================================================================
+# `--lang eng` e' documentato nell'help: senza stopwords la trascrizione
+# compatta conservava "the/is/and" e peggiorava il matching semantico.
+STOPWORDS_ENG = frozenset(
+    {
+        "a", "an", "and", "are", "as", "at", "be", "been", "but", "by",
+        "for", "from", "has", "have", "he", "in", "is", "it", "its", "of",
+        "on", "or", "she", "that", "the", "their", "there", "they", "this",
+        "to", "was", "we", "were", "will", "with", "you",
+    }
+)
+
 STOPWORDS_ITA = frozenset(
     [
         "il",
@@ -2770,10 +2788,15 @@ def get_stopwords(lang: str = "ita") -> frozenset:
     si scelgono dalla prima lingua, altrimenti la trascrizione compatta si
     riempiva di "il/che/per" e il matching semantico peggiorava.
     """
-    prima = str(lang).split("+", 1)[0].strip().lower()
-    if prima in ("ita", "it"):
-        return STOPWORDS_ITA - TRANSITION_WORDS_ITA
-    return frozenset()
+    # Unire TUTTE le componenti: con `ita+eng` servono entrambe le liste.
+    parole: set[str] = set()
+    for parte in str(lang).split("+"):
+        codice = parte.strip().lower()
+        if codice in ("ita", "it"):
+            parole.update(STOPWORDS_ITA - TRANSITION_WORDS_ITA)
+        elif codice in ("eng", "en"):
+            parole.update(STOPWORDS_ENG)
+    return frozenset(parole)
 
 
 class _WhisperModelChoices:
@@ -3186,13 +3209,13 @@ Esempi:
         action="store_true",
         help="Non riprendere una trascrizione interrotta: decodifica tutto da capo",
     )
-    parser.add_argument(
+    uscite_esclusive.add_argument(
         "--solo-riepilogo",
         dest="solo_riepilogo",
         action="store_true",
         help="Rigenera solo riepilogo.md dal report dell'ultima run, senza rifare la pipeline",
     )
-    parser.add_argument(
+    uscite_esclusive.add_argument(
         "--review",
         action="store_true",
         help="Rivede i confini dubbi di una run già fatta: legge report, timeline "
@@ -3477,6 +3500,8 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
     args.pdf_path = BASE_DIR / Path(args.pdf).expanduser()
     if args.audio:
         args.audio = str(Path(args.audio).expanduser())
+    if args.timeline_override:
+        args.timeline_override = str(Path(args.timeline_override).expanduser())
     args.output_video = BASE_DIR / Path(args.output).expanduser()
     args.slides_dir = BASE_DIR / Path(args.slides_dir).expanduser()
 

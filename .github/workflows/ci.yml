@@ -20,9 +20,10 @@ on:
 jobs:
   lint-typecheck-test:
     runs-on: ubuntu-latest
-    # Stessi tetti dei passi di controlli.py: un figlio appeso non puo'
-    # consumare le 6 ore di default del runner GitHub.
-    timeout-minutes: 20
+    # SOMMA dei tetti dei passi (10+15=25): se il tetto del job fosse piu'
+    # basso della somma, il job verrebbe ucciso prima che il passo appeso
+    # possa dire il proprio nome. Un figlio non puo' consumare 6 ore.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -156,7 +157,7 @@ jobs:
       # senza questo step una regressione negli encoder cross-platform poteva
       # essere rilasciata con CI verde (la release dipende solo dai due job).
       - name: Diagnostica hardware (encoder e ripieghi)
-        timeout-minutes: 15  # sotto il tetto del job (20)
+        timeout-minutes: 15  # sotto il tetto del job (30)
         run: python src/_debug_hardware.py
 
   nightly-embed-warmup:
@@ -181,6 +182,7 @@ jobs:
           key: embed-${{ runner.os }}-${{ hashFiles('requirements.txt', 'src/config.py') }}
       - name: Scarica il modello se la cache e' fredda
         if: steps.embed-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 45  # sotto il tetto del job (60): dice QUALE download e' appeso
         run: |
           pip install -r requirements-dev.txt
           python - <<'PY'
@@ -295,6 +297,7 @@ jobs:
           # vanificando l'invalidazione qui sopra. Solo chiave esatta.
 
       - name: Verifica cache modello embedding
+        timeout-minutes: 5
         # La cache e' per OS, non per versione Python: se il ripristino manca,
         # TUTTE le versioni devono poter scaricare, non solo la 3.12. Prima
         # solo lei aveva il flag e le altre tre skippavano l'E2E in silenzio.
@@ -325,7 +328,8 @@ jobs:
     # Python per tenere corto il job (le versioni le copre la matrice sopra);
     # gli strumenti di sistema servono al test del PC sano.
     runs-on: windows-latest
-    timeout-minutes: 15
+    # 10 (test) + 12 (hardware) + margine per installazione e Tesseract.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
 
@@ -435,12 +439,12 @@ jobs:
 
       - name: Test veloci su Windows
         run: python -m unittest discover -s src -p "test_*.py"
-        timeout-minutes: 10  # sotto il tetto del job (15)
+        timeout-minutes: 10  # sotto il tetto del job (25)
 
       # Windows e' l'unica piattaforma supportata: il controllo hardware non
       # puo' girare solo su Ubuntu (batch 46 l'aveva messo li' soltanto).
       - name: Diagnostica hardware (Windows)
-        timeout-minutes: 12  # sotto il tetto del job (15)
+        timeout-minutes: 12  # sotto il tetto del job (25)
         run: python src/_debug_hardware.py
 
   pacchetto:

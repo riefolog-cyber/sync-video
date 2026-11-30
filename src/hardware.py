@@ -72,7 +72,7 @@ def project_root() -> Path:
 # SYNC_VIDEO_CACHE_DIR evita che hardware.json finisca nella cache di progetto
 # mentre il resto della run lavora nella cartella temporanea scelta dal test.
 BASE_DIR = project_root()
-CACHE_DIR = Path(os.environ.get("SYNC_VIDEO_CACHE_DIR") or (BASE_DIR / ".cache"))
+CACHE_DIR = Path(os.environ.get("SYNC_VIDEO_CACHE_DIR") or (BASE_DIR / ".cache")).expanduser()
 HARDWARE_CACHE = CACHE_DIR / "hardware.json"
 
 # Finestra di versioni di Python che il progetto garantisce. Sta qui e non in

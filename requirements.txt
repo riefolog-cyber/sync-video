@@ -27,7 +27,7 @@ audioop-lts; python_version >= "3.13"
 moviepy>=2.0.0
 # numpy >= 1.26 richiesto da pandas (dipendenza di pytesseract) e moviepy 2.x:
 # con numpy 1.24.3 l'import di pandas fallisce e il programma non parte piu'
-numpy>=1.26.0
+numpy>=1.26.0,<2.3
 tqdm>=4.66.0
 
 # Fallback semantico (sincronizzazione via embeddings locali)

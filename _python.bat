@@ -55,6 +55,13 @@ rem la sonda se la cartella conteneva un apostrofo (O'Brien, D'Angelo).
 set "SYNC_VIDEO_SRC=%~dp0src"
 set "_SONDA=import os,platform,sys;sys.path.insert(0,os.environ.get('SYNC_VIDEO_SRC',''));from hardware import PYTHON_MAX as _MAX,PYTHON_MIN as _MIN;sys.exit(0 if _MIN <= sys.version_info[:2] <= _MAX and not (os.environ.get('SYNC_VIDEO_ARCH')=='ARM64' and platform.machine()=='ARM64') else 1)"
 
+rem L'architettura e' un contratto pubblico per i chiamanti (crea_venv.bat
+rem la legge dopo `call`): va impostata PRIMA del ramo .venv, che esce con
+rem goto senza passare dal blocco qui sotto.
+set "_ARCH=%PROCESSOR_ARCHITECTURE%"
+if defined PROCESSOR_ARCHITEW6432 set "_ARCH=%PROCESSOR_ARCHITEW6432%"
+set "SYNC_VIDEO_ARCH=%_ARCH%"
+
 if "%SYNC_VIDEO_NO_VENV%"=="1" goto senza_venv
 
 rem Le virgolette fanno parte del valore di PY_CMD: il percorso del progetto
@@ -94,8 +101,6 @@ rem _PY_ORDINE e' anche l'ordine in cui vengono cercate le versioni gia'
 rem installate, cosi' che su x86-64 venga usato il 3.12 e non un 3.11
 rem lasciato sul PC per un motivo qualsiasi.
 rem ---------------------------------------------------------------------
-set "_ARCH=%PROCESSOR_ARCHITECTURE%"
-if defined PROCESSOR_ARCHITEW6432 set "_ARCH=%PROCESSOR_ARCHITEW6432%"
 set "_PY_VERSION=3.12"
 set "_PY_ORDINE=3.12 3.11 3.13"
 if /i "%_ARCH%"=="ARM64" (
@@ -110,7 +115,6 @@ if /i "%_ARCH%"=="ARM64" set "_PY_FULL=3.11.9"
 rem L'architettura va detta anche a Python: ogni candidato sotto si scarta da
 rem solo se e' ARM64 nativo su macchina ARM64 (punto 3 qui sopra). Nome con
 rem prefisso per non pestare variabili dell'utente.
-set "SYNC_VIDEO_ARCH=%_ARCH%"
 rem Su ARM64 anche l'auto-installazione deve chiedere la versione x86-64:
 rem il default di winget sarebbe di nuovo quella ARM64.
 set "_WINGET_ARCH="

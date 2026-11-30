@@ -688,11 +688,24 @@ def _find_block_transition(
     scansione (parole successive entro ``window_seconds``, gestione "il blocco")
     è identica nei due casi.
     """
-    start_time = words[idx]["start"]
+    # Un timestamp NaN/Inf (cache JSON sporca, ASR rotto) diventava una
+    # transizione e disattivava il recupero delle zone cieche: `anchor_gaps`
+    # con NaN non ha un intervallo finito. Si scarta il trigger, non la frase.
+    try:
+        start_time = float(words[idx]["start"])
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(start_time):
+        return None
     found_blocco = False
     found_successivo = False
     for j in range(idx + 1, min(idx + 15, len(words))):
-        word_time = words[j]["start"]
+        try:
+            word_time = float(words[j]["start"])
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not math.isfinite(word_time):
+            continue
         if word_time - start_time > window_seconds:
             break
         w_norm = _normalize(words[j]["word"])
@@ -1305,6 +1318,10 @@ def _preceded_by_page_word(words: list[Word], idx: int, lookback: int = 8) -> bo
         parola = _normalize(w["word"])
         if not parola:
             return False
+        if parola in _TRANSITION_VERBS:
+            # "a pagina 3 del libro ORA nove la slide": la pagina e' della
+            # frase chiusa dal verbo di transizione, non governa il 9.
+            return False
         if parola in _COUNT_BREAKS:
             # Stessa regola di `_preceded_by_slide_word`: l'ellissi con
             # "pagina" subito dopo conta, una "pagina" della frase dopo no.
@@ -1512,7 +1529,11 @@ def out_of_range_tail_anchor(
             # da un articolo/preposizione prima di "slide" ("dice il relatore
             # nella slide 15", "guarda la slide 15"): da soli dopo l'annuncio
             # ("andiamo alla slide 15, vedi il grafico") non lo sono.
-            verbi_citazione = {"dice", "guarda", "vedi"}
+            verbi_citazione = {
+                "dice", "guarda", "vedi",
+                "diceva", "dicevano", "guardava", "guardavano",
+                "vedeva", "vedevano", "vediamo", "riporta", "riportato",
+            }
             preposizioni = {"nella", "nel", "al", "alla", "la", "il", "sul", "del"}
             prima = [
                 _normalize(str(words[k]["word"]))
@@ -1525,7 +1546,13 @@ def out_of_range_tail_anchor(
             if any(parola in indizi_richiamo for parola in (*prima, *dopo)):
                 continue
             finestra_prima = set(prima[-5:])
-            if finestra_prima & verbi_citazione and finestra_prima & preposizioni:
+            if (
+                finestra_prima & verbi_citazione
+                and finestra_prima & preposizioni
+                # "guarda e andiamo alla slide 15" e' una transizione vera:
+                # il verbo iniziale e' un marcatore discorsivo, non un richiamo.
+                and not finestra_prima & _TRANSITION_VERBS
+            ):
                 continue
             after.append(t)
         if after:
@@ -1935,7 +1962,9 @@ def _fine_frase(word: str) -> bool:
     """
     # Token BPE di Whisper possono chiudere con parentesi/virgolette: ".)",
     # "…)", '."', ".,". Si ripuliscono QUEI residui, non le lettere.
-    w = word.strip().rstrip(')"\']').strip().rstrip(",;").strip()
+    # Un solo regex a finalita' mista (virgole, virgolette, parentesi)
+    # evita l'ordine degli `rstrip`: 'slide.",' chiude, 'slide,' no.
+    w = re.sub(r"[\s)\"'\],;]+$", "", word)
     separatori = ".?!…"  # U+2026 e' l'ellissi che Whisper emette in italiano
     return bool(w) and all(c in separatori for c in w)
 
@@ -1949,7 +1978,7 @@ def _termina_frase(word: str) -> bool:
     Un numero con punto ("3.") e' invece un numero valido: per questo il
     controllo si applica alla parola CHIAVE, non a quella del numero.
     """
-    w = word.strip().rstrip(')"\']').strip().rstrip(",;").strip()
+    w = re.sub(r"[\s)\"'\],;]+$", "", word)
     return bool(w) and w[-1] in ".?!…"
 
 
@@ -2308,7 +2337,10 @@ def detect_flow_from_words(
             for j in range(i + 1, min(i + 8, len(words))):
                 if _fine_frase(words[j]["word"]):
                     break
-                if _preceded_by_determiner(words, j):
+                # "la numero tre" e' un annuncio, non un conteggio: il
+                # determinante e' separato dal numero dalla parola "numero".
+                prima_del_numero = _normalize(words[j - 1]["word"]) if j > 0 else ""
+                if _preceded_by_determiner(words, j) and prima_del_numero != "numero":
                     continue  # "le 13 slide del documento" e' un conteggio
                 if _number_from_word(_normalize(words[j]["word"])) is not None:
                     return "slide-audio"

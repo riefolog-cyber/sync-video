@@ -83,6 +83,15 @@ _LANG_MAP = {
     "tha": "th",
     "ukr": "uk",
     "vie": "vi",
+    "srp": "sr",
+    "hye": "hy",
+    "slk": "sk",
+    "hrv": "hr",
+    "fas": "fa",
+    "afr": "af",
+    "uzb": "uz",
+    "chi_sim_vert": "zh",
+    "chi_tra_vert": "zh",
 }
 
 

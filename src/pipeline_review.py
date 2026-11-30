@@ -43,6 +43,33 @@ def _numero_sicuro(valore: object) -> float:
     return numero if math.isfinite(numero) else 0.0
 
 
+def _salva_report_e_riepilogo(
+    report: dict[str, object], video_path: Path, cache_dir: Path
+) -> bool:
+    """Persistono report e pagina leggibile insieme, o nessuno dei due.
+
+    `--review` cancella le anteprime vecchie: se la pagina non veniva
+    riscritta restava con link a PNG inesistenti.
+    """
+    try:
+        save_sync_report(report, cache_dir=cache_dir)
+        scritto = scrivi_riepilogo(report, video_path, video_presente=video_path.exists())
+    except OSError as e:
+        log.error("   [Revisione] Impossibile salvare report/riepilogo (%s).", e)
+        return False
+    if scritto is None:
+        log.error("   [Revisione] Riepilogo non scritto: non dichiaro successo.")
+        return False
+    try:
+        riletto = json.loads((cache_dir / "sync_report.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        riletto = None
+    if riletto != report:
+        log.error("   [Revisione] Il report non e' stato aggiornato su disco.")
+        return False
+    return True
+
+
 def _intero_o_none(valore: object) -> int | None:
     """Intero da un report sporco, o None se il valore non e' un numero."""
     try:
@@ -387,6 +414,10 @@ def _review_boundary_doubts(video_path: Path, *, cache_dir: Path) -> int:
         # Anche quando il controllo non e' girato, le anteprime della run
         # precedente non devono restare a indicare dubbi mai verificati.
         _write_boundary_previews(video_path, [], cache_dir / "review")
+        anchors["mentions_off"] = []
+        report["anchors"] = anchors
+        if not _salva_report_e_riepilogo(report, video_path, cache_dir):
+            return 1
         return 3
     # I dubbi salvati da una run non hanno sempre `parola` (report vecchi o
     # scritti prima che venisse aggiunta): senza questo backfill --review
@@ -444,29 +475,11 @@ def _review_boundary_doubts(video_path: Path, *, cache_dir: Path) -> int:
     # anche le voci ricalcolate: la revisione successiva non deve rifare il
     # confronto sulle parole in cache. Il report e' quello letto all'inizio,
     # con `mentions_off` aggiornato dalle copie che hanno ricevuto `preview`.
-    if items or ricalcolati:
-        anchors["mentions_off"] = items
-        report["anchors"] = anchors
-        try:
-            save_sync_report(report, cache_dir=cache_dir)
-            # `scrivi_riepilogo` ingoia gli errori e restituisce None: senza
-            # controllare il ritorno, un riepilogo NON scritto veniva dato per
-            # successo e restavano i collegamenti della run precedente.
-            scritto = scrivi_riepilogo(report, video_path, video_presente=video_path.exists())
-        except OSError as e:
-            log.error("   [Revisione] Impossibile salvare report/riepilogo (%s).", e)
-            return 1
-        if scritto is None:
-            log.error("   [Revisione] Riepilogo non scritto: non dichiaro successo.")
-            return 1
-        # `save_sync_report` ingoia gli OSError: verificare il file sul disco
-        # e' l'unico modo di non dichiarare successo quando non e' successo.
-        try:
-            riletto = json.loads((cache_dir / "sync_report.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            riletto = None
-        if riletto != report:
-            log.error("   [Revisione] Il report non e' stato aggiornato su disco.")
-            return 1
+    # Sempre: anche con zero dubbi le anteprime vecchie sono state cancellate,
+    # quindi la pagina va riscritta per togliere i link ai PNG rimossi.
+    anchors["mentions_off"] = items
+    report["anchors"] = anchors
+    if not _salva_report_e_riepilogo(report, video_path, cache_dir):
+        return 1
     log.info("=" * 70)
     return 0

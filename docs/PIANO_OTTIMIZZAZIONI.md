@@ -5,7 +5,7 @@ proposte sono state fatte o hanno una risposta esplicita. Questo file resta
 come registro delle **decisioni**, non delle operazioni — i dettagli di ogni
 cambiamento sono nei messaggi di commit e nei commenti del codice.
 
-Ultimo aggiornamento: batch 50 (buchi residui del batch 49), dopo il batch 49.
+Ultimo aggiornamento: batch 51 (buchi residui del batch 50), dopo il batch 50.
 Il piano resta un registro delle decisioni: i dettagli sono nei messaggi di
 commit e nei test.
 
@@ -1888,3 +1888,32 @@ del motore.
 
 Stato all'ultimo lancio (batch 50): ruff pulito, mypy pulito su tre
 piattaforme, 2049 test verdi, `_debug_hardware.py` e controlli 6/6.
+
+## Batch 51 — review delle correzioni del batch 50
+
+Trentottesima revisione: quattro revisori in parallelo, 28 difetti corretti e
+16 test nuovi in `test_review_batch51.py`.
+
+Le correzioni piu' importanti chiudono le regressioni del batch 50.
+`controlli.py --fresh` rimuove la RADICE della venv (non solo `Scripts/`) e
+mette un timeout sull'installazione dei requirements; `numpy` ha un tetto
+`<2.3` in `requirements.txt` e nella tabella del bootstrap, cosi' Python 3.10
+non risolve piu' stub diversi dagli altri. `_python.bat` esporta
+`SYNC_VIDEO_ARCH` anche sul percorso rapido della `.venv`.
+
+Orchestrazione: il marker `report_generato` viene azzerato prima di
+`parse_args`; `_abort_senza_video` non aggiorna la pagina se il report non e'
+stato scritto e non dice "nessun video" quando il video esiste; `--review`
+riscrive report e riepilogo anche quando cancella le anteprime; i comandi di
+uscita anticipata sono mutualmente esclusivi; `--clean-cache` usa i percorsi
+CLI. `~` viene espanso anche in `--timeline-override` e nelle variabili
+d'ambiente dei modelli.
+
+OCR/video/ancore: le lingue OCR mancanti non disattivano piu' quelle presenti,
+le stopwords inglesi non sono piu' vuote, le parole di tre caratteri non si perdono,
+le slide con testo debole non sono piu' scambiate per rumore, la tolleranza
+colore e' scesa a 10; "la numero tre" torna a rilevare il flusso, i NaN non
+diventano ancore e la punteggiatura mista chiude la frase.
+
+Stato all'ultimo lancio (batch 51): ruff pulito, mypy pulito su tre
+piattaforme, 2066 test verdi, `_debug_hardware.py` e controlli 6/6.

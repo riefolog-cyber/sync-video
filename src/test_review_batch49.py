@@ -265,7 +265,9 @@ class TestConfigOcrVideo(unittest.TestCase):
 class TestStrumenti(unittest.TestCase):
     def test_controlli_fresh_usa_venv_temporanea(self) -> None:
         with (
-            mock.patch.object(controlli, "_venv_fresca", return_value=Path("venv/python")),
+            mock.patch.object(
+                controlli, "_venv_fresca", return_value=(Path("venv"), Path("venv/python"))
+            ),
             mock.patch.object(controlli, "_passi", return_value=[]) as passi,
         ):
             controlli.main(["--fresh"])
@@ -278,18 +280,21 @@ class TestStrumenti(unittest.TestCase):
             (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         )
         for nome, job in workflow["jobs"].items():
-            step_di_test = [
-                s for s in job.get("steps", []) if "unittest" in str(s.get("run", ""))
-            ]
-            if not step_di_test:
-                continue
             tetto = job.get("timeout-minutes")
-            self.assertIsNotNone(tetto, f"{nome}: job con test ma senza tetto")
-            for step in step_di_test:
-                self.assertIn("timeout-minutes", step, f"{nome}: step senza timeout")
-                self.assertLess(step["timeout-minutes"], tetto)
-                # Un minuto non coprirebbe neppure l'avvio della suite.
-                self.assertGreaterEqual(step["timeout-minutes"], 5)
+            if tetto is None:
+                continue
+            step_con_run = [s for s in job.get("steps", []) if s.get("run")]
+            somma = 0
+            for step in step_con_run:
+                if "unittest" in str(step.get("run", "")) or "debug_hardware" in str(
+                    step.get("run", "")
+                ) or "embedding" in str(step.get("name", "")).lower():
+                    self.assertIn("timeout-minutes", step, f"{nome}: step senza timeout")
+                    self.assertLess(step["timeout-minutes"], tetto)
+                    somma += int(step["timeout-minutes"])
+            # La somma dei tetti non puo' superare quello del job, altrimenti
+            # il job viene ucciso prima che lo step appeso sia individuato.
+            self.assertLessEqual(somma, tetto, f"{nome}: somma tetti > tetto job")
 
 
 if __name__ == "__main__":

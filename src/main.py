@@ -30,10 +30,8 @@ from config import (
     AUTO_BEAM_PINNED_RATIO,
     BASE_DIR,
     CACHE_DIR,
-    DEFAULT_EMBEDDING_CACHE_DIR,
     DEFAULT_EMBEDDING_MODEL_ALTERNATE,
     DEFAULT_FALLBACK_FLOW,
-    DEFAULT_OPENVINO_MODEL_DIR,
     DEFAULT_OPENVINO_MODEL_ID,
     DEFAULT_PDF,
     DEFAULT_RECOVERY_MAX_ZONE_SHARE,
@@ -279,19 +277,17 @@ def _save_final_timeline(
     _save_final_timeline_impl(timeline, total_duration, cache_dir=CACHE_DIR, sequence=sequence)
 
 
-def _save_sync_report(report: dict[str, object]) -> None:
-    """Wrapper shim: vedi pipeline_cache.save_sync_report (inietta CACHE_DIR).
+def _save_sync_report(report: dict[str, object]) -> bool:
+    """Scrive il report e restituisce True solo se l'operazione e' riuscita.
 
-    Segna anche che QUESTA run ha prodotto un report: `_abort` lo usa per
-    decidere se il JSON su disco e' corrente (da conservare) o quello della run
-    precedente (da svuotare). Senza questo marcatore gli abort prima della
-    costruzione del report e quelli dopo il rendering erano indistinguibili.
+    Il marcatore `_STATO_RUN.report_generato` va impostato SOLO in caso di
+    successo: con un disco pieno il JSON su disco e' ancora della run
+    precedente e i chiamanti non devono pubblicarne i segmenti come nostri.
     """
-    # Il marcatore va impostato SOLO se la scrittura e' davvero riuscita:
-    # `save_sync_report` inghiotte gli OSError, e un disco pieno non puo'
-    # trasformare il report vecchio in "quello di questa run".
-    if _save_sync_report_impl(report, cache_dir=CACHE_DIR):
+    scritto = _save_sync_report_impl(report, cache_dir=CACHE_DIR)
+    if scritto:
         _STATO_RUN.report_generato = True
+    return scritto
 
 
 def _load_sync_report() -> dict[str, object] | None:
@@ -578,9 +574,11 @@ def _abort_senza_video(
     solo `senza_video` e raccontano di un `--preview`/`--dry-run` che non
     e' mai successo.
     """
-    report["senza_video"] = True
+    # Il video puo' esistere gia': in quel caso la timeline e' valida e il
+    # report NON deve dire "nessun video generato per questa timeline".
+    report["senza_video"] = not video_generato
     report["motivo_interruzione"] = motivo or messaggio
-    _save_sync_report(report)
+    scritto_report = _save_sync_report(report)
     # Se il video non e' ancora stato generato, la timeline finale descrive
     # un artefatto che non esiste: analysis_sync la confronterebbe col video
     # VECCHIO. Dopo il rendering invece la timeline e' valida e va conservata.
@@ -590,7 +588,7 @@ def _abort_senza_video(
     # La pagina vecchia accanto al video resterebbe li' a dichiarare valida
     # una timeline che non esiste piu': si aggiorna subito, senza aspettare
     # un --solo-riepilogo che l'utente non sa di dover lanciare.
-    if output_path is not None:
+    if output_path is not None and scritto_report:
         from riepilogo import scrivi_riepilogo
 
         scrivi_riepilogo(
@@ -603,6 +601,7 @@ def _abort_senza_video(
         messaggio,
         timeline_valida=video_generato,
         motivo=motivo,
+        senza_video=not video_generato,
         video_presente=video_generato,
         # NON forzare True: se la scrittura del report e' fallita il JSON su
         # disco e' ancora della run precedente e va invalidato. Lo stato
@@ -3740,14 +3739,15 @@ def _avvisa_verifica_non_eseguita(args: Any, motivo: str) -> None:
 
 
 def _main_impl(argv: list | None = None) -> None:
+    # VA prima di parse_args: se il parser esce con SystemExit(2) per un flag
+    # sbagliato, il marker della run precedente resterebbe True e un abort
+    # successivo ne conserverebbe i segmenti come se fossero della run nuova.
+    _STATO_RUN.report_generato = False
     args = parse_args(argv)
     # Gli abort dei gate devono aggiornare la pagina leggibile accanto al
     # video: tenere il percorso nello stato di RUN evita di passarlo a una
     # dozzina di chiamate di `_abort`, e rispetta le run in thread diversi.
     _STATO_RUN.output_path = Path(args.output_video)
-    # Thread-local: una seconda main() nello stesso interpreter non deve
-    # ereditare il "report corrente" della precedente.
-    _STATO_RUN.report_generato = False
     # Uno stato di processo (ripresa da un parziale) non deve riversarsi in
     # una SECONDA main() nella stessa interpreter: il report direbbe
     # "trascrizione ripresa" anche se questa run e' partita da capo.
@@ -3979,9 +3979,12 @@ def _main_impl(argv: list | None = None) -> None:
             CACHE_DIR,
             include_models=args.include_models,
             active_keys=attive,
+            # Usare le costanti grezze ignorava `--semantic-cache-dir` e
+            # `--openvino-model-dir`: la pulizia dichiarava GB recuperati
+            # senza toccare i modelli configurati dall'utente.
             extra_model_dirs=[
-                Path(DEFAULT_EMBEDDING_CACHE_DIR),
-                Path(DEFAULT_OPENVINO_MODEL_DIR),
+                Path(args.semantic_cache_dir),
+                Path(args.openvino_model_dir),
             ],
         )
         log.info("%s", descrizione_pulizia_cache(esito))

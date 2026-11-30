@@ -28,7 +28,7 @@ class TestReqName(unittest.TestCase):
         self.assertEqual(config._req_name("pymupdf"), "pymupdf")
 
     def test_nome_con_versione_minima(self):
-        self.assertEqual(config._req_name("numpy>=1.26.0"), "numpy")
+        self.assertEqual(config._req_name("numpy>=1.26.0,<2.3"), "numpy")
 
     def test_nome_con_trattino(self):
         self.assertEqual(config._req_name("faster-whisper>=1.2.1"), "faster-whisper")
@@ -36,10 +36,10 @@ class TestReqName(unittest.TestCase):
 
 class TestSpecOk(unittest.TestCase):
     def test_versione_sufficiente(self):
-        self.assertTrue(config._spec_ok("numpy>=1.26.0", "1.26.4"))
+        self.assertTrue(config._spec_ok("numpy>=1.26.0,<2.3", "1.26.4"))
 
     def test_versione_troppo_vecchia(self):
-        self.assertFalse(config._spec_ok("numpy>=1.26.0", "1.24.3"))
+        self.assertFalse(config._spec_ok("numpy>=1.26.0,<2.3", "1.24.3"))
 
     def test_nessuna_versione_richiesta(self):
         self.assertTrue(config._spec_ok("pymupdf", "0.0.1"))
@@ -54,15 +54,15 @@ class TestMissingOrOld(unittest.TestCase):
 
     def test_assente(self):
         with self._con_versione(None):
-            self.assertEqual(config._missing_or_old("numpy>=1.26.0"), "assente")
+            self.assertEqual(config._missing_or_old("numpy>=1.26.0,<2.3"), "assente")
 
     def test_vecchio(self):
         with self._con_versione("1.24.3"):
-            self.assertEqual(config._missing_or_old("numpy>=1.26.0"), "versione 1.24.3")
+            self.assertEqual(config._missing_or_old("numpy>=1.26.0,<2.3"), "versione 1.24.3")
 
     def test_a_posto(self):
         with self._con_versione("1.26.4"):
-            self.assertIsNone(config._missing_or_old("numpy>=1.26.0"))
+            self.assertIsNone(config._missing_or_old("numpy>=1.26.0,<2.3"))
 
 
 class TestFinestraAv(unittest.TestCase):
@@ -140,6 +140,10 @@ class TestEnsurePipPackages(unittest.TestCase):
         def side_effect(pip_name):
             if pip_name == "numpy" and numpy_vecchio:
                 return "1.24.3"
+            if pip_name == "numpy":
+                # Il tetto e' <2.3: il regex `<\s*(\d+)` qui sotto leggeva
+                # solo "2" e restituiva 1.0.0, sotto il pavimento 1.26.
+                return "2.2.0"
             if pip_name == assente:
                 return None
             # Un pin esatto (fastembed==0.5.1) non e' soddisfatto da 99.0.0:
@@ -163,7 +167,7 @@ class TestEnsurePipPackages(unittest.TestCase):
             mock.patch("config.log"),
         ):
             config._ensure_pip_packages()
-        pip.assert_called_once_with("numpy>=1.26.0", upgrade=True)
+        pip.assert_called_once_with("numpy>=1.26.0,<2.3", upgrade=True)
 
     def test_installa_pacchetto_assente(self):
         with (

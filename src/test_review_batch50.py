@@ -114,8 +114,13 @@ class TestConfigOcrVideo(unittest.TestCase):
                 self.assertEqual(transcription._ov_lang_token(codice), f"<|{atteso}|>")
 
     def test_stopwords_con_lang_multipla(self) -> None:
-        self.assertEqual(
-            len(config.get_stopwords("ita+eng")), len(config.get_stopwords("ita"))
+        # Ora le stopwords di TUTTE le componenti vengono unite: ita+eng
+        # contiene quelle italiane PIU' quelle inglesi.
+        self.assertLess(
+            len(config.get_stopwords("ita")), len(config.get_stopwords("ita+eng"))
+        )
+        self.assertTrue(
+            config.get_stopwords("ita") <= config.get_stopwords("ita+eng")
         )
 
     def test_residuo_numerico_ocr_non_conservato(self) -> None:
@@ -151,7 +156,7 @@ class TestConfigOcrVideo(unittest.TestCase):
             import subprocess
 
             if not shutil.which("ffmpeg"):
-                return
+                self.skipTest("ffmpeg non disponibile: verifica frame non eseguibile")
             nero = base / "nero.png"
             rng = np.random.default_rng(12)
             scuro = np.clip(rng.integers(0, 3, (80, 60, 3)), 0, 255).astype(np.uint8)
@@ -220,9 +225,15 @@ class TestStrumenti(unittest.TestCase):
     def test_fresh_rimuove_la_venv_temporanea(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             venv_dir = Path(tmp) / "venv"
-            venv_dir.mkdir()
+            # Percorso realistico: il python sta in Scripts/, non alla radice.
+            (venv_dir / "Scripts").mkdir(parents=True)
+            (venv_dir / "pyvenv.cfg").write_text("home = x\n", encoding="utf-8")
             with (
-                mock.patch.object(controlli, "_venv_fresca", return_value=venv_dir / "python.exe"),
+                mock.patch.object(
+                    controlli,
+                    "_venv_fresca",
+                    return_value=(venv_dir, venv_dir / "Scripts" / "python.exe"),
+                ),
                 mock.patch.object(controlli, "_passi", return_value=[]),
             ):
                 codice = controlli.main(["--fresh", "filtro-inesistente"])

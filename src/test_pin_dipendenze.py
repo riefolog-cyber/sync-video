@@ -160,6 +160,13 @@ class TestSpecificheCondivise(unittest.TestCase):
                     f"{nome}: config.py e requirements.txt dichiarano versioni diverse",
                 )
 
+    def test_numpy_ha_un_tetto_massimo(self) -> None:
+        # Python 3.10 non puo' installare numpy >=2.3: senza tetto la matrix
+        # risolveva stub diversi e mypy falliva solo su quella versione.
+        specifica = config._REQUIRED_PACKAGES["numpy"]
+        self.assertIn("<", specifica)
+        self.assertIn("<2.3", _specifica(_riga_requirements("numpy")))
+
 
 if __name__ == "__main__":
     unittest.main()

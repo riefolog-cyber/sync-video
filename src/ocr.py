@@ -707,7 +707,7 @@ def _merge_testo_simile(nativo: str, ocr: str) -> str:
         # La soglia dei 20 caratteri salvava dai typo ma buttava via anche
         # contenuto nuovo legitimo ("... importante OGGI"). Si scartano solo
         # i residui di punteggiatura/spazi, non le parole brevi.
-        if len(testo) >= 4 and re.search(r"[^\W\d_]", testo)
+        if len(testo) >= 3 and re.search(r"[^\W\d_]", testo)
     ]
     extra = " ".join(inserzioni)
     return nativo + ("\n" + extra if extra and extra.lower() not in nativo.lower() else "")
@@ -899,6 +899,22 @@ def _testo_nativo(doc: Any) -> list[str]:
     return testi
 
 
+def _lingue_ocr_effettive(
+    lang: str | None, disponibili: set[str]
+) -> tuple[str | None, set[str]]:
+    """Lingue Tesseract davvero utilizzabili, nell'ordine richiesto.
+
+    Una lingua mancante in `ita+eng` non deve disattivare l'italiano, che
+    invece e' installato. Restituisce ``(lingue_da_usare, mancanti)``.
+    """
+    richieste = [p for p in (lang or "").split("+") if p]
+    comuni = [p for p in richieste if p in disponibili]
+    mancanti = {p for p in richieste if p not in disponibili}
+    if not comuni:
+        return (lang if not richieste else None), mancanti
+    return "+".join(comuni), mancanti
+
+
 def extract_slides_text_ocr(
     pdf_path: Path,
     output_dir: Path,
@@ -1046,17 +1062,18 @@ def extract_slides_text_ocr(
     lingue = _lingue_disponibili() if indici_da_ocr else set()
     # Tesseract accetta piu' lingue con `ita+eng`: il preflight deve controllare
     # ogni componente, non la stringa composta che non e' mai nei codici.
-    richieste = {p for p in (lang or "").split("+") if p}
-    if lingue and richieste and not richieste <= set(lingue):
-        lingua_mancante = True
-        lang_ocr = None
-        log.warning(
-            "   Tesseract non ha la lingua '%s' (disponibili: %s): l'OCR va senza "
-            "lingua, quindi riconosce male l'italiano. Installa i dati della "
-            "lingua in tessdata/ (ita.traineddata).",
-            lang,
-            ", ".join(sorted(lingue)),
-        )
+    if lingue:
+        lang_ocr, mancanti = _lingue_ocr_effettive(lang, set(lingue))
+        if mancanti:
+            lingua_mancante = True
+            log.warning(
+                "   Tesseract non ha le lingue '%s' (disponibili: %s): usero' solo "
+                "quelle presenti. Installa i traineddata mancanti in tessdata/.",
+                ", ".join(sorted(mancanti)),
+                ", ".join(sorted(lingue)),
+            )
+        if lang_ocr is None:
+            log.warning("   Nessuna lingua OCR disponibile: l'OCR va senza lingua.")
 
     slide_texts: list[str] = [""] * total_pages
     for idx, testo in nativi.items():

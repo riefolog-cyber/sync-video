@@ -276,8 +276,14 @@ def _moduli_mancanti(necessari: set[str]) -> list[str]:
     return sorted(m for m in necessari if importlib.util.find_spec(m) is None)
 
 
-def _venv_fresca() -> Path | None:
-    """Venv temporanea con le dipendenze ESATTE che installa la CI."""
+def _venv_fresca() -> tuple[Path, Path] | None:
+    """Venv temporanea con le dipendenze ESATTE che installa la CI.
+
+    Returns:
+        ``(radice_da_rimuovere, python_da_usare)``: il python sta in
+        ``Scripts/`` (Windows) o ``bin/``, quindi `py.parent` NON e' la
+        radice della venv.
+    """
     cartella = Path(tempfile.mkdtemp(prefix="sync-video-controlli-"))
     print(f"Creo venv fresca in {cartella} e installo requirements-dev.txt...")
     try:
@@ -288,11 +294,15 @@ def _venv_fresca() -> Path | None:
             cwd=RADICE,
             capture_output=True,
             text=True,
+            timeout=600,
         )
         if esito.returncode != 0:
             print("Installazione fallita:\n" + (esito.stderr or esito.stdout))
             return None
-        return py
+        return cartella, py
+    except subprocess.TimeoutExpired:
+        print("Installazione dei requirements-dev scaduta (600s): vedi il mirror pip.")
+        return None
     except (OSError, subprocess.SubprocessError) as e:
         print(f"Impossibile creare la venv fresca: {e}")
         return None
@@ -366,16 +376,18 @@ def main(argv: list[str] | None = None) -> int:
     filtri = list(sys.argv[1:] if argv is None else argv)
     fresco = "--fresh" in filtri
     filtri = [f for f in filtri if f != "--fresh"]
-    py_fresca = _venv_fresca() if fresco else None
-    if fresco and py_fresca is None:
+    venv_fresca = _venv_fresca() if fresco else None
+    if fresco and venv_fresca is None:
         return 2
+    radice_fresca, py_fresca = venv_fresca if venv_fresca is not None else (None, None)
     try:
         return _esegui_controlli(filtri, py_fresca)
     finally:
         # La venv temporanea contiene tutti i requirements-dev: lasciarla a
-        # ogni esecuzione riempiva %TEMP% di centinaia di MB.
-        if py_fresca is not None:
-            shutil.rmtree(py_fresca.parent, ignore_errors=True)
+        # ogni esecuzione riempiva %TEMP% di centinaia di MB. Va rimossa la
+        # RADICE, non `py.parent` che e' solo Scripts/ (o bin/).
+        if radice_fresca is not None:
+            shutil.rmtree(radice_fresca, ignore_errors=True)
 
 
 if __name__ == "__main__":
