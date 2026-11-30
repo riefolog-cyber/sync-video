@@ -700,9 +700,14 @@ def _merge_testo_simile(nativo: str, ocr: str) -> str:
     if sim.ratio() < 0.85:
         return nativo + "\n" + ocr
     inserzioni = [
-        ocr[j1:j2].strip()
+        testo
         for tag, _i1, _i2, j1, j2 in sim.get_opcodes()
-        if tag == "insert" and len(ocr[j1:j2].strip()) >= 20
+        if tag == "insert"
+        for testo in [ocr[j1:j2].strip()]
+        # La soglia dei 20 caratteri salvava dai typo ma buttava via anche
+        # contenuto nuovo legitimo ("... importante OGGI"). Si scartano solo
+        # i residui di punteggiatura/spazi, non le parole brevi.
+        if len(testo) >= 3 and re.search(r"\w", testo)
     ]
     extra = " ".join(inserzioni)
     return nativo + ("\n" + extra if extra and extra.lower() not in nativo.lower() else "")

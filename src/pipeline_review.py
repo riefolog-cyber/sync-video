@@ -254,6 +254,12 @@ def _review_boundary_doubts(video_path: Path, *, cache_dir: Path) -> int:
     # aveva salvati 0 — facendo credere che il controllo non fosse girato.
     mentions_salvati = "mentions_off" in anchors
     grezzo_items = anchors.get("mentions_off")
+    # Una chiave presente ma con un tipo sporco NON e' un controllo riuscito
+    # con zero dubbi: presentarla come "niente da rivedere" era peggio del
+    # TypeError che c'era prima del batch 48.
+    if mentions_salvati and not isinstance(grezzo_items, (list, tuple)):
+        controllo_non_fatto = True
+        motivo_non_fatto = "mentions_off non leggibile nel report"
     items = [
         dict(item)
         for item in (grezzo_items if isinstance(grezzo_items, (list, tuple)) else [])
@@ -359,9 +365,10 @@ def _review_boundary_doubts(video_path: Path, *, cache_dir: Path) -> int:
     # Un confine senza annuncio è una stima, non una misura: nei dubbi sui
     # confini va detto anche quando non c'è nessuna contraddizione, altrimenti
     # "niente da rivedere" suonerebbe come "tutto misurato".
+    grezzo_senza = anchors.get("unanchored_slides")
     senza_ancora = sorted(
         _intero_sicuro(s)
-        for s in cast("list[object]", anchors.get("unanchored_slides") or [])
+        for s in (grezzo_senza if isinstance(grezzo_senza, (list, tuple)) else [])
     )
     if senza_ancora:
         log.info(

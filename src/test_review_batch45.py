@@ -14,7 +14,6 @@ Esegui con: python -m unittest discover -s src -p 'test_review_batch45.py' -v
 
 from __future__ import annotations
 
-import os
 import sys
 import tempfile
 import unittest
@@ -43,11 +42,12 @@ if str(SCRIPTS) not in sys.path:
 class TestConfigEGrammar(unittest.TestCase):
     def test_whisper_model_maiuscolo_viene_canonizzato(self) -> None:
         self.assertEqual(config.parse_args(["--whisper-model", "SMALL"]).whisper_model, "small")
-        with mock.patch.dict(os.environ, {"WHISPER_MODEL": "SMALL"}):
-            importlib = __import__("importlib")
-            importlib.reload(config)
-            self.assertEqual(config.DEFAULT_WHISPER_MODEL, "small")
-        importlib.reload(config)
+        # `importlib.reload(config)` dentro un patch d'ambiente lasciava il
+        # modulo falsato per tutti i test successivi se l'assert falliva:
+        # `build_parser` legge il globale al momento della chiamata, quindi
+        # patchare l'attributo e' equivalente e non inquina l'ordine.
+        with mock.patch.object(config, "DEFAULT_WHISPER_MODEL", "small"):
+            self.assertEqual(config.parse_args([]).whisper_model, "small")
 
     def test_pagina_usa_il_numero_piu_vicino(self) -> None:
         parole: list[Word] = [

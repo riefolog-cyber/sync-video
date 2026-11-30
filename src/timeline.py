@@ -935,6 +935,9 @@ def _collect_slide_mention_kinds(
         if _is_slide_word(w["word"]):
             if i in slide_conteggio:
                 continue
+            # NOTA: il guard sul punto attaccato VA dopo `_embedded_slide_number`:
+            # "slaritridici." e' un numero FUSO valido con punto finale, non
+            # una fine di frase prima del numero.
             # Pattern 1: "slide N" con N nelle 8 parole successive
             # (finestra ampia: gestisce "slide, come potete vedere, la numero tre").
             # `_embedded_slide_number` estrae il numero anche dalle forme FUSE
@@ -967,6 +970,10 @@ def _collect_slide_mention_kinds(
                     embedded,
                     total_slides,
                 )
+                continue
+            if _termina_frase(w["word"]):
+                # "la slide. il numero 4": il punto e' attaccato alla parola
+                # chiave, non al numero, quindi il guard sul numero non basta.
                 continue
             for j in range(i + 1, min(i + 8, len(words))):
                 # Un "."/?/"!" chiude la frase: il numero dopo appartiene a
@@ -1220,10 +1227,14 @@ def _collect_page_mentions(
     for i, w in enumerate(words):
         if not _is_page_word(w["word"]):
             continue
-        if _is_closing_recap(words, i):
+        if _is_closing_recap(words, i) or _termina_frase(w["word"]):
             continue
         # Pattern P1: "pagina N" (il numero nelle 8 parole successive).
         for j in range(i + 1, min(i + 8, len(words))):
+            # Stessa regola di "slide N": un separatore chiude la frase e il
+            # numero dopo appartiene a un altro annuncio.
+            if _fine_frase(words[j]["word"]):
+                break
             num = _number_from_word(_normalize(words[j]["word"]))
             if num is None:
                 continue
@@ -1253,7 +1264,10 @@ def _collect_page_mentions(
                 # le 13 pagine" non puo' ancorare la 3 al tempo di "pagine".
                 # Solo la PUNTEGGIATURA chiude la frase: "3 e le 13 pagine"
                 # deve poter risalire dal conteggio al 3 vero oltre la "e".
-                if not parola:
+                if not parola or _termina_frase(words[j]["word"]):
+                    # `_normalize` conserva la punteggiatura accanto alle
+                    # cifre ("3."), quindi il vecchio guard non chiudeva la
+                    # frase con il punto attaccato al numero.
                     break
                 num = _number_from_word(parola)
                 if num is None:
@@ -1480,7 +1494,11 @@ def out_of_range_tail_anchor(
                 "dicevo", "dicevamo", "detto", "ricordo", "richiamo",
                 # Citazioni generiche: "come dice il libro nella slide 15",
                 # "guarda la slide 15 del manuale" non annunciano la pagina.
-                "dice", "guarda", "vedi", "libro", "manuale", "citazione", "citato",
+                # `dice/guarda/vedi` NON bastano: "ora andiamo alla slide 15,
+                # vedi il grafico" e' una transizione vera seguita da un
+                # imperativo sul contenuto. Il libro/manuale restano indizi
+                # di citazione (come nel batch 48).
+                "libro", "manuale", "citazione", "citato",
             }
             prima = [
                 _normalize(str(words[k]["word"]))
@@ -1899,7 +1917,21 @@ def _fine_frase(word: str) -> bool:
     virgole non chiudono ("slide, come potete vedere, la numero tre").
     """
     w = word.strip()
-    return bool(w) and w[0] in ".?!" and all(c in ".?!" for c in w)
+    separatori = ".?!…"  # U+2026 e' l'ellissi che Whisper emette in italiano
+    return bool(w) and w[0] in separatori and all(c in separatori for c in w)
+
+
+def _termina_frase(word: str) -> bool:
+    """True se la parola finisce con punteggiatura di fine frase.
+
+    Whisper attacca spesso il punto alla parola ("la slide. il numero 4"):
+    il guard sul solo token del numero non basta, bisogna chiudere anche
+    quando e' la parola "slide"/"pagina" ad avere il punto attaccato.
+    Un numero con punto ("3.") e' invece un numero valido: per questo il
+    controllo si applica alla parola CHIAVE, non a quella del numero.
+    """
+    w = word.strip()
+    return bool(w) and w[-1] in ".?!…"
 
 
 def _preceded_by_slide_word(words: list[Word], idx: int, lookback: int = 8) -> bool:
@@ -2239,9 +2271,14 @@ def detect_flow_from_words(
         w_norm = _normalize(w["word"])
 
         # slide-audio: "slide N" (cifre, parole o forma fusa "slaidotto")
-        if _is_slide_word(w["word"]) and not _is_closing_recap(words, i):
+        if (
+            _is_slide_word(w["word"])
+            and not _is_closing_recap(words, i)
+        ):
             if _embedded_slide_number(w_norm) is not None:
-                return "slide-audio"
+                return "slide-audio"  # numero fuso: il punto finale e' parte del token
+            if _termina_frase(w["word"]):
+                continue
             # Finestra di 8 parole, non 4: `_collect_slide_mentions` guarda
             # finche' 8 per riconoscere "slide, come potete vedere, la numero
             # tre" (cfr. il commento di quel punto). Con 4 la detection non
@@ -2250,6 +2287,8 @@ def detect_flow_from_words(
             # non trovava "numero tre": si restava senza ancore, e le ancore
             # deterministiche, che erano li', non venivano mai usate.
             for j in range(i + 1, min(i + 8, len(words))):
+                if _fine_frase(words[j]["word"]):
+                    break
                 if _preceded_by_determiner(words, j):
                     continue  # "le 13 slide del documento" e' un conteggio
                 if _number_from_word(_normalize(words[j]["word"])) is not None:
@@ -2265,6 +2304,8 @@ def detect_flow_from_words(
             and not _preceded_by_page_word(words, i)
         ):
             for j in range(i + 1, min(i + 7, len(words))):
+                if _fine_frase(words[j]["word"]):
+                    break
                 if _is_slide_word(words[j]["word"]) and not _is_closing_recap(words, j):
                     return "slide-audio"
 

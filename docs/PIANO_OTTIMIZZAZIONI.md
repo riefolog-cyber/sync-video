@@ -1563,8 +1563,10 @@ Verifiche: `ruff` e `mypy` puliti (win32/linux/darwin), 1911 test verdi,
 
 Trentunesima revisione: le correzioni del batch 42 e le aree hardware/cache,
 report/video, test/CI e script. 19 difetti corretti con test in
-`test_review_batch43.py`; tre test che controllavano stringhe nel sorgente sono
-diventati funzionali (prefetch ARM, audio dopo l'encoding, env di `controlli.py`).
+`test_review_batch43.py`; due test che controllavano stringhe nel sorgente sono
+diventati funzionali (prefetch ARM, env di `controlli.py`). Il guard sul
+ri-controllo dell'audio dopo il secondo encoding e' rimasto testuale ed e' stato
+sostituito da un controllo AST piu' robusto nel batch 49.
 
 **Hardware e cache.** Su Linux senza `pciutils` il fallimento di `lspci` marcava
 un flag globale e faceva buttare via la GPU trovata da `nvidia-smi`: run su CPU
@@ -1667,8 +1669,9 @@ Verifiche: `ruff` e `mypy` puliti (win32/linux/darwin), 1963 test verdi,
 Trentaquattresima revisione: le correzioni del batch 45 e le aree semantica,
 artifact finali e strumenti. 16 difetti corretti con 14 test nuovi in
 `test_review_batch46.py`; i guard su funzioni in-process sono stati poi resi
-comportamentali nel batch 47 (restano testuali solo le verifiche sulla
-struttura di `.bat`, `ci.yml` e documentazione).
+comportamentali nel batch 47. Restano verifiche strutturali (`.bat`, `ci.yml`,
+documentazione) e l'AST del limite inferiore della riparazione guidata,
+reso piu' robusto nel batch 49.
 
 **Config e grammar.** La normalizzazione del modello Whisper copriva solo le
 dieci taglie, non le chiavi `.en`/`distil-*` accettate da `choices`: il modello
@@ -1827,3 +1830,38 @@ i default documentati vengono estratti davvero dall'AST di `config.py`.
 
 Stato all'ultimo lancio (batch 48): ruff pulito, mypy pulito su tre
 piattaforme, 2015 test verdi, `_debug_hardware.py` e controlli 6/6.
+
+## Batch 49 — review delle correzioni del batch 48
+
+Trentaseiesima revisione: quattro revisori in parallelo, 26 difetti corretti e
+21 test nuovi in `test_review_batch49.py`.
+
+Le correzioni piu' importanti chiudono i buchi lasciati dalle patch del batch 48.
+Il marcatore `report_generato` ora si attiva solo se la scrittura del report e'
+davvero riuscita, e un JSON valido ma non-dict viene invalidato come un file
+corrotto. Le due copie della regola "tutte le transizioni ancorate" (main e
+riepilogo) danno ora lo stesso verdetto e tollerano `Infinity`. `--review`
+tratta `mentions_off` non leggibile come "controllo non eseguito" invece di
+certificare "niente da rivedere".
+
+Sulle ancore: il guard di fine frase e' stato esteso a "pagina N", al
+rilevatore di flusso, al punto attaccato alla parola chiave e all'ellissi
+Unicode, senza buttar via i numeri fusi ("slaritridici."); le citazioni con
+"vedi il grafico" non vengono piu' scartate; il warning sulle ancore
+incompatibili corrisponde ora al vincolo davvero applicato.
+
+Config/OCR/video: compute type a virgola mobile ripiegato su `int8` con CPU,
+codici Tesseract lunghi accettati, `--lang ita+eng` ridotto alla prima lingua
+per Whisper/OpenVINO, `~` espanso anche in `--log-file` e
+`--openvino-model-dir`, insert OCR brevi conservati, resize MoviePy allineato
+al reference letterboxato per le dimensioni dispari.
+
+Strumenti: `controlli.py --fresh` crea una venv temporanea e installa
+`requirements-dev.txt` come la CI (la divergenza numpy/mypy era stata scoperta
+solo dalla CI rossa), `crea_venv.bat` installa gli strumenti di sviluppo, gli
+step CI con `unittest` hanno timeout inferiori al tetto del job e
+`_python.bat` non lascia le variabili di lavoro nel chiamante. I due test di
+`_probe_video` non dipendono piu' da un `ffmpeg` presente sull'host.
+
+Stato all'ultimo lancio (batch 49): ruff pulito, mypy pulito su tre
+piattaforme, 2036 test verdi, `_debug_hardware.py` e controlli 6/6.

@@ -50,12 +50,18 @@ def _resize_for_video(image_path: str, max_width: int, max_height: int) -> np.nd
             img.thumbnail((max_width, max_height), Image.Resampling.LANCZOS)
             log.debug("   Resize %s: %dx%d -> %dx%d", Path(image_path).name, orig_w, orig_h, *img.size)
 
-        arr = np.array(img.convert("RGB"))
-    h, w = arr.shape[:2]
-    # libx264 richiede dimensioni pari: arrotonda per difetto a numeri pari
-    if w % 2 or h % 2:
-        arr = arr[: h - h % 2, : w - w % 2]
-        log.debug("   Dimensioni rese pari: %dx%d", arr.shape[1], arr.shape[0])
+        image = img.convert("RGB")
+        # libx264 richiede dimensioni pari. Ritagliare la riga/colonna
+        # dispari faceva vedere a MoviePy un'immagine diversa dal reference
+        # letterboxato usato dalla verifica (che RIDIMENSIONA con LANCZOS):
+        # una slide 101x101 generava un falso mismatch a 0.69 di similarita'.
+        if image.width % 2 or image.height % 2:
+            image = image.resize(
+                (image.width - image.width % 2, image.height - image.height % 2),
+                Image.Resampling.LANCZOS,
+            )
+            log.debug("   Dimensioni rese pari: %dx%d", image.width, image.height)
+        arr = np.array(image)
     return arr
 
 

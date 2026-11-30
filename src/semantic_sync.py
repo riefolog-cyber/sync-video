@@ -1313,7 +1313,7 @@ def build_candidates(
                     s2 - s1,
                 )
     if len(anchor_block) >= 2:
-        narrowed = _close_anchor_gaps(cands, anchor_block)
+        narrowed = _close_anchor_gaps(cands, anchor_block, min_gap)
         if narrowed:
             log.debug(
                 "   [Semantico] Vincolo fra ancore: %d slide non ancorate richiuste "
@@ -1326,6 +1326,7 @@ def build_candidates(
 def _close_anchor_gaps(
     cands: list[list[int]],
     anchor_block: Mapping[int, int],
+    min_gap: int = 1,
 ) -> int:
     """Richiude le slide non ancorate fra due ancore consecutive nei blocchi compresi.
 
@@ -1346,7 +1347,12 @@ def _close_anchor_gaps(
     narrowed = 0
     for left, right in pairwise(ordered):
         lo, hi = anchor_block[left], anchor_block[right]
-        if hi - lo < right - left:
+        # Stessa condizione del warning in `build_candidates`: se non c'e'
+        # spazio per le slide intermedie con la durata minima, il vincolo
+        # NON va applicato. Prima si usava solo `right - left`, quindi il
+        # messaggio diceva "non verra' applicato" mentre i candidati venivano
+        # comunque ristretti.
+        if hi - lo < (right - left) * min_gap:
             continue
         for s in range(left + 1, right):
             inside = [k for k in cands[s - 1] if lo < k < hi]

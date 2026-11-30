@@ -75,9 +75,24 @@ class TestConfigEGrammar(unittest.TestCase):
 
 class TestSemanticaEAb(unittest.TestCase):
     def test_riparazione_frame_rispetta_il_limite_inferiore(self) -> None:
-        sorgente = (ROOT / "src" / "semantic_sync.py").read_text(encoding="utf-8")
-        blocco = sorgente.split("wlo, whi = window", 1)[1]
-        self.assertIn("lo = max(float(out[i - 1][\"start\"]) + min_segment_seconds, float(wlo))", blocco)
+        # Controllo AST, non stringa letterale: una riscrittura equivalente
+        # (virgolette diverse, helper estratto) non deve far fallire il test.
+        import ast
+
+        albero = ast.parse((ROOT / "src" / "semantic_sync.py").read_text(encoding="utf-8"))
+        trovato = False
+        for nodo in ast.walk(albero):
+            if not isinstance(nodo, ast.Assign):
+                continue
+            if not any(isinstance(t, ast.Name) and t.id == "lo" for t in nodo.targets):
+                continue
+            valore = nodo.value
+            if not isinstance(valore, ast.Call) or not isinstance(valore.func, ast.Name):
+                continue
+            sorgente = ast.unparse(valore)
+            if "max(" in sorgente and "min_segment_seconds" in sorgente and "wlo" in sorgente:
+                trovato = True
+        self.assertTrue(trovato)
 
     def test_chiave_ab_include_beam_accurato(self) -> None:
         base = dict(

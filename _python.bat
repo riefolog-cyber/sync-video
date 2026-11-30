@@ -64,7 +64,9 @@ rem Python ARM64 nativo faceva saltare tutti i controlli della finestra.
 if exist "%~dp0.venv\Scripts\python.exe" (
     "%~dp0.venv\Scripts\python.exe" -c "%_SONDA%" >NUL 2>&1 && (
         set "PY_CMD="%~dp0.venv\Scripts\python.exe""
-        exit /b 0
+        rem Uscire direttamente qui lasciava _SONDA/SYNC_VIDEO_SRC nel
+        rem chiamante, violando il contratto di :pulisci_e_esci.
+        goto pulisci_e_esci
     )
 )
 

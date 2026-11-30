@@ -31,6 +31,11 @@ riga di esito. La suite e' QUELLA VELOCE: i test lenti girano solo in nightly.
 
 Opzionale: passando uno o piu' testi si eseguono solo i controlli il cui nome
 li contiene (es. `python controlli.py mypy`), utile per iterare in fretta.
+
+`--fresh` crea una venv temporanea, installa requirements-dev.txt da zero e ci
+esegue i controlli: e' l'unico modo di verificare che la venv di chi sviluppa
+non sia piu' vecchia della CI (basta un numpy/mypy diverso per far fallire CI
+un passo che in locale era verde).
 """
 
 from __future__ import annotations
@@ -41,7 +46,9 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import time
+import venv
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -81,9 +88,9 @@ class Esito:
     output: str
 
 
-def _passi() -> list[Controllo]:
+def _passi(python: str | None = None) -> list[Controllo]:
     """I controlli: prima quelli della CI, poi gli extra locali."""
-    py = sys.executable
+    py = python or sys.executable
     return [
         Controllo(
             "ruff",
@@ -268,9 +275,36 @@ def _moduli_mancanti(necessari: set[str]) -> list[str]:
     return sorted(m for m in necessari if importlib.util.find_spec(m) is None)
 
 
+def _venv_fresca() -> Path | None:
+    """Venv temporanea con le dipendenze ESATTE che installa la CI."""
+    cartella = Path(tempfile.mkdtemp(prefix="sync-video-controlli-"))
+    print(f"Creo venv fresca in {cartella} e installo requirements-dev.txt...")
+    try:
+        venv.EnvBuilder(with_pip=True).create(cartella)
+        py = cartella / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        esito = subprocess.run(
+            [str(py), "-m", "pip", "install", "-q", "-r", str(RADICE / "requirements-dev.txt")],
+            cwd=RADICE,
+            capture_output=True,
+            text=True,
+        )
+        if esito.returncode != 0:
+            print("Installazione fallita:\n" + (esito.stderr or esito.stdout))
+            return None
+        return py
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"Impossibile creare la venv fresca: {e}")
+        return None
+
+
 def main(argv: list[str] | None = None) -> int:
-    tutti = _passi()
-    filtri = sys.argv[1:] if argv is None else argv
+    filtri = list(sys.argv[1:] if argv is None else argv)
+    fresco = "--fresh" in filtri
+    filtri = [f for f in filtri if f != "--fresh"]
+    py_fresca = _venv_fresca() if fresco else None
+    if fresco and py_fresca is None:
+        return 2
+    tutti = _passi(str(py_fresca) if py_fresca is not None else None)
     passi = _seleziona(tutti, filtri)
     if not passi:
         print("Nessun controllo corrisponde a: " + ", ".join(filtri))
@@ -286,7 +320,9 @@ def main(argv: list[str] | None = None) -> int:
         # riceveva tre KO opachi invece del rimedio "installa requirements-dev".
         if "debug hardware" in controllo.nome.lower():
             richiesti.add("mypy")
-    mancanti = _moduli_mancanti(richiesti)
+    # Con `--fresh` gli strumenti sono appena stati installati nella venv
+    # temporanea: controllare l'interprete corrente darebbe un falso negativo.
+    mancanti = [] if py_fresca is not None else _moduli_mancanti(richiesti)
     if mancanti:
         print(
             "Mancano gli strumenti di sviluppo: " + ", ".join(mancanti) + "\n"

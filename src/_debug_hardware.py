@@ -62,22 +62,30 @@ def _probe_video(out: Path) -> str:
     e il job CI diventava rosso per un tool mancante, non per il codice.
     """
     if shutil.which("ffprobe"):
+        try:
+            esito = subprocess.run(
+                [
+                    "ffprobe", "-v", "error", "-select_streams", "v:0",
+                    "-show_entries", "stream=codec_name,width,height", "-of", "csv=p=0", str(out),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        except OSError:
+            return ""  # binario trovato ma non eseguibile: si ripiega su ffmpeg
+        return esito.stdout or ""
+    try:
         esito = subprocess.run(
-            [
-                "ffprobe", "-v", "error", "-select_streams", "v:0",
-                "-show_entries", "stream=codec_name,width,height", "-of", "csv=p=0", str(out),
-            ],
+            ["ffmpeg", "-hide_banner", "-i", str(out)],
             capture_output=True,
             text=True,
             check=False,
         )
-        return esito.stdout or ""
-    esito = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-i", str(out)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    except OSError:
+        # Ne' ffprobe ne' ffmpeg: non e' un difetto del programma, e il
+        # controllo deve poter riportare "no probe" invece di esplodere.
+        return ""
     testo = (esito.stderr or "") + (esito.stdout or "")
     # Il fourcc ("0x31637661") contiene uno "0x..." che la regex delle
     # dimensioni potrebbe prendere per "0x31637661": lo si toglie.

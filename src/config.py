@@ -2409,7 +2409,9 @@ def _normalizza_ocr_lang(valore: str) -> str:
     if not v:
         return "ita"
     codici = [p for p in v.split("+") if p]
-    if any(not re.fullmatch(r"[a-z_]{2,10}", p) for p in codici):
+    # I traineddata ufficiali includono `chi_sim_vert`/`chi_tra_vert` (12
+    # caratteri): il vecchio limite a 10 li trasformava in 'ita'.
+    if any(not re.fullmatch(r"[a-z_]{2,16}", p) for p in codici):
         log.warning("   OCR_LANG non valido ('%s'), uso 'ita'.", valore)
         return "ita"
     return "+".join(codici)
@@ -3425,7 +3427,7 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
 
     # Logging su file se richiesto
     if args.log_file:
-        log_path = Path(args.log_file)
+        log_path = Path(args.log_file).expanduser()
         if not log_path.is_absolute():
             # Coerente con pdf/output/slides: un percorso relativo e' sempre
             # rispetto alla radice del progetto, non alla cartella corrente.
@@ -3474,6 +3476,17 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
     args.semantic_cache_dir = str(
         Path(args.semantic_cache_dir or DEFAULT_EMBEDDING_CACHE_DIR).expanduser()
     )
+    args.openvino_model_dir = str(Path(args.openvino_model_dir).expanduser())
+    # Un compute type a virgola mobile e' supportato solo da CUDA: con CPU
+    # CTranslate2 lo rifiutava DOPO OCR e download del modello. La validazione
+    # dei NOMI non basta: qui si incrocia col device scelto.
+    _cpu_only = {"int8", "int8_float32", "float32", "default", "auto"}
+    if str(args.whisper_device).lower() == "cpu" and args.whisper_compute_type not in _cpu_only:
+        log.warning(
+            "   --whisper-compute-type %s non supportato su CPU: uso 'int8'.",
+            args.whisper_compute_type,
+        )
+        args.whisper_compute_type = "int8"
     # Una finestra non positiva non ha senso e, senza clamp, faceva girare
     # build_windows all'infinito. build_windows si difende comunque da solo
     # (difesa in profondita'), ma qui l'utente viene avvisato che il valore

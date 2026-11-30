@@ -137,6 +137,9 @@ jobs:
         # test e uscirebbe con "OK", facendo passare la CI senza eseguire
         # nulla. E' il perche' del -s esplicito, non una formalta'.
         run: python -m unittest discover -s src -p "test_*.py"
+        # Un test appeso non deve consumare tutto il timeout del job e
+        # morire con un messaggio generico: qui si dice QUALE step e' appeso.
+        timeout-minutes: 10
 
       - name: Smoke entry point aggiornamenti (senza rete ne' installazioni)
         # --no-update-check fa saltare bootstrap (pip/Tesseract/ffmpeg/controllo
@@ -314,6 +317,7 @@ jobs:
         # test e uscirebbe con "OK", facendo passare la CI senza eseguire
         # nulla. E' il perche' del -s esplicito, non una formalta'.
         run: python -m unittest discover -s src -p "test_*.py"
+        timeout-minutes: 50  # sotto il tetto del job (60): il log dice lo step
 
   windows-rapido:
     # La prima installazione vive su Windows (.bat, Program Files, registry,
@@ -431,6 +435,7 @@ jobs:
 
       - name: Test veloci su Windows
         run: python -m unittest discover -s src -p "test_*.py"
+        timeout-minutes: 10  # sotto il tetto del job (20)
 
       # Windows e' l'unica piattaforma supportata: il controllo hardware non
       # puo' girare solo su Ubuntu (batch 46 l'aveva messo li' soltanto).

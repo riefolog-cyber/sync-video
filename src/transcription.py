@@ -65,8 +65,14 @@ _LANG_MAP = {
 
 
 def _whisper_lang(language: str) -> str:
-    """Codice lingua per Whisper partendo dal codice OCR (Tesseract)."""
-    return _LANG_MAP.get(language, language)
+    """Codice lingua per Whisper partendo dal codice OCR (Tesseract).
+
+    `--lang` puo' essere una combinazione Tesseract (`ita+eng`): Whisper ne
+    accetta UNA sola. Si prende il primo codice, quello della lingua del
+    parlato, altrimenti il tokenizer solleva `ValueError` dopo l'OCR.
+    """
+    prima = str(language).split("+", 1)[0].strip().lower()
+    return _LANG_MAP.get(prima, prima)
 
 
 # =====================================================================

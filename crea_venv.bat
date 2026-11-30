@@ -83,7 +83,9 @@ echo Aggiornamento di pip...
 if %ERRORLEVEL% NEQ 0 echo [AVVISO] Aggiornamento di pip fallito: proseguo.
 
 echo Installazione dei pacchetti del progetto...
-"%VENV_PY%" -m pip install -r "%~dp0requirements.txt"
+rem requirements-dev include requirements.txt (-r) e aggiunge ruff/mypy:
+rem la venv "ufficiale" deve poter eseguire controlli.bat, non solo il programma.
+"%VENV_PY%" -m pip install -r "%~dp0requirements-dev.txt"
 if %ERRORLEVEL% NEQ 0 (
     echo [ERRORE] Installazione dei pacchetti fallita: vedi il messaggio sopra.
     set "EXIT=1"

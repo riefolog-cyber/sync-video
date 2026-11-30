@@ -75,12 +75,13 @@ def _tutte_ancorate(anchors: object) -> bool:
     """
     if not isinstance(anchors, dict):
         return False
-    try:
-        anchored = int(anchors.get("anchored") or 0)
-        transitions = int(anchors.get("transitions") or 0)
-    except (TypeError, ValueError):
-        return False
-    senza = [s for s in _lista_sicura(anchors.get("unanchored_slides")) if _intero_sicuro(s) > 0]
+    # Stessa regola di `main._all_transitions_anchored`, inclusi i tipi
+    # accettati (solo `list`) e la conversione sicura: un report può contenere
+    # `Infinity` (json.loads lo accetta) e `int(inf)` solleva OverflowError.
+    anchored = _intero_sicuro(anchors.get("anchored") or 0)
+    transitions = _intero_sicuro(anchors.get("transitions") or 0)
+    elencate = anchors.get("unanchored_slides")
+    senza = elencate if isinstance(elencate, list) else []
     return transitions > 0 and anchored >= transitions and not senza
 
 

@@ -287,8 +287,11 @@ def _save_sync_report(report: dict[str, object]) -> None:
     precedente (da svuotare). Senza questo marcatore gli abort prima della
     costruzione del report e quelli dopo il rendering erano indistinguibili.
     """
-    _STATO_RUN.report_generato = True
-    _save_sync_report_impl(report, cache_dir=CACHE_DIR)
+    # Il marcatore va impostato SOLO se la scrittura e' davvero riuscita:
+    # `save_sync_report` inghiotte gli OSError, e un disco pieno non puo'
+    # trasformare il report vecchio in "quello di questa run".
+    if _save_sync_report_impl(report, cache_dir=CACHE_DIR):
+        _STATO_RUN.report_generato = True
 
 
 def _load_sync_report() -> dict[str, object] | None:
@@ -382,9 +385,10 @@ def _invalida_artefatti_run(
         dati = json.loads(rapporto.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         dati = None
-    if dati is None:
-        # Nessun report leggibile: non scrivere niente lasciava il vecchio
-        # riepilogo a dichiarare "lezione buona" e --review senza motivo.
+    if not isinstance(dati, dict):
+        # JSON valido ma non-dict (null, [], 5, "abc") lasciava il vecchio
+        # riepilogo a dichiarare "lezione buona" e --review senza motivo,
+        # mentre la timeline veniva comunque cancellata.
         dati = {}
     if isinstance(dati, dict):
         if not report_corrente:
@@ -753,7 +757,7 @@ def _transizioni_senza_ancora(anchors: dict[str, object] | None) -> list[int]:
         return []
     try:
         return sorted({int(s) for s in elencate})
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return []
 
 
@@ -775,7 +779,9 @@ def _all_transitions_anchored(anchors: dict[str, object] | None) -> bool:
     try:
         anchored = int(cast("int", anchors.get("anchored") or 0))
         transitions = int(cast("int", anchors.get("transitions") or 0))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        # json.loads accetta Infinity/NaN: int() su quelli solleva, e un
+        # report sporco non deve far fallire l'intera pipeline.
         return False
     return (
         transitions > 0

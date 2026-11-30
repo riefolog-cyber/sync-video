@@ -121,14 +121,21 @@ def save_final_timeline(
     log.info("   Timeline finale salvata in cache per la verifica (timeline_finale.json).")
 
 
-def save_sync_report(report: dict[str, object], cache_dir: Path | None = None) -> None:
-    """Scrive sync_report.json in cache (errori ignorati)."""
+def save_sync_report(report: dict[str, object], cache_dir: Path | None = None) -> bool:
+    """Scrive sync_report.json in cache. True solo se la scrittura e' riuscita.
+
+    Il valore di ritorno serve a `main._save_sync_report`: segnare la run come
+    "report generato" anche quando la scrittura e' fallita faceva conservare,
+    ad un abort successivo, i segmenti del run PRECEDENTE rimasti sul disco.
+    """
     cd = cache_dir if cache_dir is not None else CACHE_DIR
     try:
         atomic_write_text(cd / "sync_report.json", json.dumps(report, ensure_ascii=False, indent=2))
         log.debug("   Report di sincronizzazione salvato in cache (sync_report.json).")
+        return True
     except OSError:
         log.debug("   Impossibile salvare il report di sincronizzazione (ignorato).")
+        return False
 
 
 def load_sync_report(cache_dir: Path | None = None) -> dict[str, object] | None:
