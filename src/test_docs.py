@@ -170,6 +170,13 @@ class TestDefaultDocumentati(unittest.TestCase):
             "DEFAULT_VIDEO_BUFFER_SEC": 3.0,
             "DEFAULT_TAIL_RECOVERY_RATIO": 1.5,
             "DEFAULT_RECOVERY_MAX_ZONE_SHARE": 0.5,
+            # Anche questi leggono l'ambiente: un .env lecito li cambiava e
+            # il test della documentazione falliva per la ragione sbagliata.
+            "DEFAULT_SEMANTIC_WINDOW": 4.0,
+            "DEFAULT_SEMANTIC_MIN_DURATION": 3.0,
+            "DEFAULT_SEMANTIC_MIN_Z": 0.45,
+            "DEFAULT_SEMANTIC_TEMPERATURE": 0.15,
+            "DEFAULT_OCR_DPI": 300,
         }
         # I valori qui sopra non possono essere una copia che diverge: ogni
         # assegnamento letterale in config.py deve coincidere. Senza questo,

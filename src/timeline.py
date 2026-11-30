@@ -1142,8 +1142,14 @@ def announcements_off_timeline(
             candidata = embedded + slide_offset
             if 1 < candidata <= total_slides:
                 slide_num, pagina, boundary = embedded, candidata, _reference_boundary(words, i)
+        if slide_num is None and _termina_frase(w["word"]):
+            # Stessa grammatica di `_collect_slide_mention_kinds`: un annuncio
+            # che il motore scarta non puo' diventare un dubbio di revisione.
+            continue
         if slide_num is None:
             for j in range(i + 1, min(i + 8, len(words))):
+                if _fine_frase(words[j]["word"]):
+                    break
                 num = _number_from_word(_normalize(words[j]["word"]))
                 if num is None:
                     continue
@@ -1158,6 +1164,8 @@ def announcements_off_timeline(
             # e lo usa come ancora, mentre il controllo incrociato non vedeva
             # nessun annuncio e non poteva segnalare un confine sbagliato.
             for j in range(i - 1, max(-1, i - 7), -1):
+                if _fine_frase(words[j]["word"]):
+                    break
                 num = _number_from_word(_normalize(words[j]["word"]))
                 if num is None:
                     continue
@@ -1500,6 +1508,12 @@ def out_of_range_tail_anchor(
                 # di citazione (come nel batch 48).
                 "libro", "manuale", "citazione", "citato",
             }
+            # "dice/guarda/vedi" sono indizi di citazione SOLO se accompagnati
+            # da un articolo/preposizione prima di "slide" ("dice il relatore
+            # nella slide 15", "guarda la slide 15"): da soli dopo l'annuncio
+            # ("andiamo alla slide 15, vedi il grafico") non lo sono.
+            verbi_citazione = {"dice", "guarda", "vedi"}
+            preposizioni = {"nella", "nel", "al", "alla", "la", "il", "sul", "del"}
             prima = [
                 _normalize(str(words[k]["word"]))
                 for k in range(max(0, indice_slide - 4), indice_slide)
@@ -1509,6 +1523,9 @@ def out_of_range_tail_anchor(
                 for k in range(indice_slide + 1, min(len(words), indice_slide + 4))
             ]
             if any(parola in indizi_richiamo for parola in (*prima, *dopo)):
+                continue
+            finestra_prima = set(prima[-5:])
+            if finestra_prima & verbi_citazione and finestra_prima & preposizioni:
                 continue
             after.append(t)
         if after:
@@ -1916,9 +1933,11 @@ def _fine_frase(word: str) -> bool:
     ("tre.") non chiude: e' la fine della parola, non una frase nuova. Le
     virgole non chiudono ("slide, come potete vedere, la numero tre").
     """
-    w = word.strip()
+    # Token BPE di Whisper possono chiudere con parentesi/virgolette: ".)",
+    # "…)", '."', ".,". Si ripuliscono QUEI residui, non le lettere.
+    w = word.strip().rstrip(')"\']').strip().rstrip(",;").strip()
     separatori = ".?!…"  # U+2026 e' l'ellissi che Whisper emette in italiano
-    return bool(w) and w[0] in separatori and all(c in separatori for c in w)
+    return bool(w) and all(c in separatori for c in w)
 
 
 def _termina_frase(word: str) -> bool:
@@ -1930,7 +1949,7 @@ def _termina_frase(word: str) -> bool:
     Un numero con punto ("3.") e' invece un numero valido: per questo il
     controllo si applica alla parola CHIAVE, non a quella del numero.
     """
-    w = word.strip()
+    w = word.strip().rstrip(')"\']').strip().rstrip(",;").strip()
     return bool(w) and w[-1] in ".?!…"
 
 

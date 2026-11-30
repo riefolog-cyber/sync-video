@@ -2764,8 +2764,14 @@ TRANSITION_WORDS_ITA = frozenset(
 
 
 def get_stopwords(lang: str = "ita") -> frozenset:
-    """Restituisce le stopwords per la lingua, escludendo le parole di transizione."""
-    if lang == "ita":
+    """Restituisce le stopwords per la lingua, escludendo le parole di transizione.
+
+    `--lang` puo' essere una combinazione Tesseract ("ita+eng"): le stopwords
+    si scelgono dalla prima lingua, altrimenti la trascrizione compatta si
+    riempiva di "il/che/per" e il matching semantico peggiorava.
+    """
+    prima = str(lang).split("+", 1)[0].strip().lower()
+    if prima in ("ita", "it"):
         return STOPWORDS_ITA - TRANSITION_WORDS_ITA
     return frozenset()
 
@@ -3469,6 +3475,8 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
     # cartella letterale dentro il progetto: senza expanduser `--pdf ~/pres.pdf`
     # cercava `C:\...\sync video\~\pres.pdf` e diceva "file non trovato".
     args.pdf_path = BASE_DIR / Path(args.pdf).expanduser()
+    if args.audio:
+        args.audio = str(Path(args.audio).expanduser())
     args.output_video = BASE_DIR / Path(args.output).expanduser()
     args.slides_dir = BASE_DIR / Path(args.slides_dir).expanduser()
 

@@ -273,7 +273,9 @@ set "_PY_PKG="
 set "_PY_FULL="
 set "_SONDA="
 set "SYNC_VIDEO_SRC="
-set "SYNC_VIDEO_ARCH="
+rem SYNC_VIDEO_ARCH NON si cancella: e' un contratto pubblico per i chiamanti
+rem (crea_venv.bat lo legge dopo `call` per decidere se saltare faster_whisper
+rem su ARM64, dove il Python scelto e' quello x64 emulato che riporta AMD64).
 set "_WINGET_ARCH="
 set "_SETUP_URL="
 set "_SETUP_EXE="
@@ -290,7 +292,9 @@ set "_PY_PKG="
 set "_PY_FULL="
 set "_SONDA="
 set "SYNC_VIDEO_SRC="
-set "SYNC_VIDEO_ARCH="
+rem SYNC_VIDEO_ARCH NON si cancella: e' un contratto pubblico per i chiamanti
+rem (crea_venv.bat lo legge dopo `call` per decidere se saltare faster_whisper
+rem su ARM64, dove il Python scelto e' quello x64 emulato che riporta AMD64).
 set "_WINGET_ARCH="
 set "_SETUP_URL="
 set "_SETUP_EXE="

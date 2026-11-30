@@ -43,6 +43,7 @@ from __future__ import annotations
 import contextlib
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -297,13 +298,7 @@ def _venv_fresca() -> Path | None:
         return None
 
 
-def main(argv: list[str] | None = None) -> int:
-    filtri = list(sys.argv[1:] if argv is None else argv)
-    fresco = "--fresh" in filtri
-    filtri = [f for f in filtri if f != "--fresh"]
-    py_fresca = _venv_fresca() if fresco else None
-    if fresco and py_fresca is None:
-        return 2
+def _esegui_controlli(filtri: list[str], py_fresca: Path | None) -> int:
     tutti = _passi(str(py_fresca) if py_fresca is not None else None)
     passi = _seleziona(tutti, filtri)
     if not passi:
@@ -365,6 +360,22 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(f"\nESITO: TUTTO OK - {len(esiti)}/{len(esiti)} controlli verdi")
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    filtri = list(sys.argv[1:] if argv is None else argv)
+    fresco = "--fresh" in filtri
+    filtri = [f for f in filtri if f != "--fresh"]
+    py_fresca = _venv_fresca() if fresco else None
+    if fresco and py_fresca is None:
+        return 2
+    try:
+        return _esegui_controlli(filtri, py_fresca)
+    finally:
+        # La venv temporanea contiene tutti i requirements-dev: lasciarla a
+        # ogni esecuzione riempiva %TEMP% di centinaia di MB.
+        if py_fresca is not None:
+            shutil.rmtree(py_fresca.parent, ignore_errors=True)
 
 
 if __name__ == "__main__":

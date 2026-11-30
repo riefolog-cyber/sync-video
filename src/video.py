@@ -1266,6 +1266,27 @@ def frame_consistency_check(
             if i + 1 not in unreadable
             and float(np.linalg.norm(ref_matrix[i])) == 0.0
         }
+        # Quasi uniformi: artefatti JPEG/PNG con rumore minimo hanno norma
+        # piccola ma non zero. Il confronto per coseno e' decorrelato dal
+        # rumore H.264; solo per QUESTE slide si puo' usare il colore medio.
+        # ATTENZIONE: `ref_matrix` contiene vettori GIA' normalizzati (norma
+        # 1 per ogni slide non uniforme): la norma va ricalcolata dal vettore
+        # grezzo, altrimenti QUALUNQUE slide sembrerebbe "quasi uniforme".
+        def quasi_uniforme(path: str | Path) -> bool:
+            try:
+                vettore = _gray_vector(Path(path))
+                # La norma cresce con il numero di pixel: serve la DEVIAZIONE
+                # standard, non la norma, per dire "quasi piatto".
+                dispersione = float(np.std(vettore))
+            except (OSError, ValueError):
+                return False
+            return 0.0 < dispersione < 5.0
+
+        quasi_uniformi = {
+            i + 1
+            for i, percorso in enumerate(slide_paths)
+            if i + 1 not in unreadable and quasi_uniforme(percorso)
+        }
         # I frame di tutti i segmenti con UNA invocazione di ffmpeg: un ffmpeg
         # per segmento sono decine di processi e decine di aperture del
         # container (su un video da 15 minuti: secondi). Il percorso uno per
@@ -1348,6 +1369,17 @@ def frame_consistency_check(
             if sim_dichiarata >= min_similarity and sim_dichiarata >= best - 1e-3:
                 coherent += 1
             else:
+                # Slide QUASI uniformi (PNG con rumore/JPEG): il vettore
+                # centrato non e' esattamente nullo, quindi non finiscono in
+                # `nulle`, ma il coseno e' decorrelato dal rumore H.264.
+                # Se il COLORE medio combacia, il video e' corretto.
+                if slide in quasi_uniformi:
+                    colore_slide = _colore_centro(Path(slide_paths[slide - 1]))
+                    colore_frame = _colore_centro(frame)
+                    if float(np.max(np.abs(colore_slide - colore_frame))) <= 30.0:
+                        uniformi.append(i)
+                        coherent += 1
+                        continue
                 mismatches.append(
                     {
                         "slide": int(slide),

@@ -59,8 +59,30 @@ _LANG_MAP = {
     "por": "pt",
     "rus": "ru",
     "chi_sim": "zh",
+    "chi_tra": "zh",
     "jpn": "ja",
     "kor": "ko",
+    # Altri traineddata Tesseract diffusi: senza mappa, `_whisper_lang`
+    # passava il codice a tre lettere al tokenizer di Whisper, che lo
+    # rifiutava con ValueError dopo OCR e download del modello.
+    "nld": "nl",
+    "tur": "tr",
+    "ara": "ar",
+    "pol": "pl",
+    "ces": "cs",
+    "dan": "da",
+    "fin": "fi",
+    "ell": "el",
+    "heb": "he",
+    "hin": "hi",
+    "hun": "hu",
+    "ind": "id",
+    "nor": "no",
+    "ron": "ro",
+    "swe": "sv",
+    "tha": "th",
+    "ukr": "uk",
+    "vie": "vi",
 }
 
 
@@ -638,7 +660,9 @@ def transcribe_with_openvino(
 
     _write_raw_transcript(all_words, audio_path)
 
-    stopwords = get_stopwords(language)
+    # `--lang` puo' essere "ita+eng": `get_stopwords` conosce i codici OCR,
+    # non quelli ISO di Whisper, quindi si prende il primo componente.
+    stopwords = get_stopwords(str(language).split("+", 1)[0].strip().lower())
     transcript = _compress_words(all_words, stopwords)
 
     n_blocks = transcript.count("\n") + 1 if transcript else 0
@@ -1881,7 +1905,9 @@ def transcribe_with_whisper(
     _write_raw_transcript(all_words, audio_path)
 
     # Compressione semantica
-    stopwords = get_stopwords(language)
+    # `--lang` puo' essere "ita+eng": `get_stopwords` conosce i codici OCR,
+    # non quelli ISO di Whisper, quindi si prende il primo componente.
+    stopwords = get_stopwords(str(language).split("+", 1)[0].strip().lower())
     transcript = _compress_words(all_words, stopwords)
 
     n_blocks = transcript.count("\n") + 1 if transcript else 0

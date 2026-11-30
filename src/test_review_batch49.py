@@ -85,12 +85,27 @@ class TestOrchestrazione(unittest.TestCase):
             {"transitions": 2, "anchored": 2, "unanchored_slides": 5},
             {"transitions": 2, "anchored": 2, "unanchored_slides": []},
             {"transitions": 0, "anchored": 0},
+            {"transitions": 1, "anchored": float("inf"), "unanchored_slides": []},
+            {"transitions": 1, "anchored": float("nan"), "unanchored_slides": [float("inf")]},
         ]
         for anchors in casi:
             with self.subTest(anchors=anchors):
-                self.assertEqual(
-                    main._all_transitions_anchored(anchors), riepilogo._tutte_ancorate(anchors)
-                )
+                in_main = main._all_transitions_anchored(anchors)
+                nel_riepilogo = riepilogo._tutte_ancorate(anchors)
+                self.assertEqual(in_main, nel_riepilogo)
+                elencate = anchors.get("unanchored_slides")
+                if (isinstance(elencate, list) and elencate) or not anchors.get("transitions"):
+                    self.assertFalse(in_main)
+        # Una lista sporca non deve essere letta come "tutto ancorato".
+        sporchi: list[object] = [[None], ["abc"], [float("inf")], [{}]]
+        for sporco in sporchi:
+            sporco_anchors: dict[str, object] = {
+                "transitions": 2,
+                "anchored": 2,
+                "unanchored_slides": sporco,
+            }
+            self.assertFalse(main._all_transitions_anchored(sporco_anchors))
+            self.assertFalse(riepilogo._tutte_ancorate(sporco_anchors))
 
     def test_riepilogo_con_valori_non_finiti(self) -> None:
         report: dict[str, object] = {
@@ -103,7 +118,9 @@ class TestOrchestrazione(unittest.TestCase):
             "coda_senza_parole": 120.0,
         }
         testo = riepilogo.riepilogo_markdown(report, "v.mp4")
-        self.assertIn("Riepilogo", testo)
+        self.assertIn("| Ancore usate | 0 su 1 |", testo)
+        self.assertIn("non sono verificabili", testo)
+        self.assertNotIn("inf", testo.lower())
 
     def test_review_campi_sporchi_residui(self) -> None:
         for campo, valore in (("unanchored_slides", 5), ("mentions_off", 5), ("mentions_off", {"slide": 1})):
@@ -184,8 +201,32 @@ class TestConfigOcrVideo(unittest.TestCase):
         self.assertEqual(transcription._ov_lang_token("ita+eng"), "<|it|>")
 
     def test_tilde_in_log_e_modello_openvino(self) -> None:
-        args = config.parse_args(["--log-file", "~/run.log", "--openvino-model-dir", "~/modello"])
-        self.assertEqual(args.openvino_model_dir, str(Path.home() / "modello"))
+        # HOME isolata: il test precedente creava davvero ~/run.log e lasciava
+        # il FileHandler agganciato al logger root per tutto il processo.
+        import logging
+        import os
+
+        with tempfile.TemporaryDirectory() as tmp:
+            casa = Path(tmp)
+            with (
+                mock.patch.dict(os.environ, {"HOME": str(casa), "USERPROFILE": str(casa)}),
+                mock.patch.object(config, "BASE_DIR", casa / "progetto"),
+            ):
+                try:
+                    args = config.parse_args(
+                        ["--log-file", "~/run.log", "--openvino-model-dir", "~/modello"]
+                    )
+                    self.assertEqual(args.openvino_model_dir, str(casa / "modello"))
+                    handler = [
+                        h
+                        for h in logging.getLogger().handlers
+                        if getattr(h, "_slide2video_log_file", False)
+                    ]
+                    self.assertTrue(
+                        any(str(casa / "run.log") == getattr(h, "baseFilename", None) for h in handler)
+                    )
+                finally:
+                    config._rimuovi_handler_log_file()
 
     def test_insert_ocr_breve_non_perso(self) -> None:
         self.assertIn(
@@ -237,13 +278,18 @@ class TestStrumenti(unittest.TestCase):
             (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         )
         for nome, job in workflow["jobs"].items():
-            tetto = job.get("timeout-minutes")
-            if tetto is None:
+            step_di_test = [
+                s for s in job.get("steps", []) if "unittest" in str(s.get("run", ""))
+            ]
+            if not step_di_test:
                 continue
-            for step in job.get("steps", []):
-                if "unittest" in str(step.get("run", "")):
-                    self.assertIn("timeout-minutes", step, f"{nome}: step senza timeout")
-                    self.assertLess(step["timeout-minutes"], tetto)
+            tetto = job.get("timeout-minutes")
+            self.assertIsNotNone(tetto, f"{nome}: job con test ma senza tetto")
+            for step in step_di_test:
+                self.assertIn("timeout-minutes", step, f"{nome}: step senza timeout")
+                self.assertLess(step["timeout-minutes"], tetto)
+                # Un minuto non coprirebbe neppure l'avvio della suite.
+                self.assertGreaterEqual(step["timeout-minutes"], 5)
 
 
 if __name__ == "__main__":

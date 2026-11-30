@@ -5,8 +5,7 @@ proposte sono state fatte o hanno una risposta esplicita. Questo file resta
 come registro delle **decisioni**, non delle operazioni — i dettagli di ogni
 cambiamento sono nei messaggi di commit e nei commenti del codice.
 
-Ultimo aggiornamento: batch 46 (revisione delle revisioni, guid repair e
-artifact finali), dopo il batch 45.
+Ultimo aggiornamento: batch 50 (buchi residui del batch 49), dopo il batch 49.
 Il piano resta un registro delle decisioni: i dettagli sono nei messaggi di
 commit e nei test.
 
@@ -1865,3 +1864,27 @@ step CI con `unittest` hanno timeout inferiori al tetto del job e
 
 Stato all'ultimo lancio (batch 49): ruff pulito, mypy pulito su tre
 piattaforme, 2036 test verdi, `_debug_hardware.py` e controlli 6/6.
+
+## Batch 50 — review delle correzioni del batch 49
+
+Trentasettesima revisione: quattro revisori in parallelo, 21 difetti corretti e
+13 test nuovi in `test_review_batch50.py`.
+
+Le correzioni chiudono i residui delle patch precedenti. Una lista
+`unanchored_slides` con elementi sporchi non viene piu' letta come "tutto
+ancorato" (il gate `--strict-sync` sulla coda resta attivo), `_abort_senza_video`
+non forza piu' `report_corrente` e il riepilogo non viene aggiornato se la
+scrittura del referto e' fallita. `--audio` espande `~`, i codici lingua a tre
+lettere sono mappati a Whisper, le stopwords di `--lang ita+eng` non si perdono,
+l'OCR non conserva residui numerici e le slide quasi uniformi non generano
+falsi mismatch.
+
+`controlli.py --fresh` rimuove la venv temporanea, gli step CI hanno timeout
+inferiori al tetto del job e `_python.bat` non cancella piu' `SYNC_VIDEO_ARCH`,
+che `crea_venv.bat` legge dopo la chiamata per riconoscere ARM64. Sulle ancore:
+"dice/guarda/vedi nella slide" restano citazioni, la punteggiatura con
+parentesi chiude la frase e il controllo incrociato usa la stessa grammatica
+del motore.
+
+Stato all'ultimo lancio (batch 50): ruff pulito, mypy pulito su tre
+piattaforme, 2049 test verdi, `_debug_hardware.py` e controlli 6/6.

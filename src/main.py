@@ -385,6 +385,7 @@ def _invalida_artefatti_run(
         dati = json.loads(rapporto.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         dati = None
+    scritto_report = False
     if not isinstance(dati, dict):
         # JSON valido ma non-dict (null, [], 5, "abc") lasciava il vecchio
         # riepilogo a dichiarare "lezione buona" e --review senza motivo,
@@ -406,6 +407,13 @@ def _invalida_artefatti_run(
         dati["motivo_interruzione"] = motivo or messaggio
         with suppress(OSError):
             atomic_write_text(rapporto, json.dumps(dati, ensure_ascii=False, indent=2))
+            scritto_report = True
+        if not scritto_report:
+            log.warning(
+                "   Report non scritto (%s): la pagina leggibile non viene aggiornata, "
+                "altrimenti direbbe 'interrotto' mentre il referto su disco e' ancora valido.",
+                rapporto,
+            )
     # Se `_abort_senza_video` ha gia' deciso che la timeline e' valida
     # (video generato con quella timeline), non cancellarla: il caso e'
     # l'abort DOPO il rendering, dove la timeline finale descrive il video.
@@ -418,7 +426,7 @@ def _invalida_artefatti_run(
     # anche negli abort DOPO il rendering (--strict-sync), senza aspettare un
     # --solo-riepilogo che l'utente non sa di dover lanciare.
     output = getattr(_STATO_RUN, "output_path", None)
-    if output is not None and isinstance(dati, dict):
+    if output is not None and isinstance(dati, dict) and scritto_report:
         try:
             from riepilogo import scrivi_riepilogo
 
@@ -596,7 +604,9 @@ def _abort_senza_video(
         timeline_valida=video_generato,
         motivo=motivo,
         video_presente=video_generato,
-        report_corrente=True,
+        # NON forzare True: se la scrittura del report e' fallita il JSON su
+        # disco e' ancora della run precedente e va invalidato. Lo stato
+        # `report_generato`, impostato solo dopo una scrittura riuscita, decide.
     )
 
 
@@ -755,10 +765,17 @@ def _transizioni_senza_ancora(anchors: dict[str, object] | None) -> list[int]:
     elencate = anchors.get("unanchored_slides")
     if not isinstance(elencate, list) or not elencate:
         return []
-    try:
-        return sorted({int(s) for s in elencate})
-    except (TypeError, ValueError, OverflowError):
-        return []
+    # Conversione PER ELEMENTO: un valore sporco (None, "abc", Infinity) non
+    # deve far credere che la lista fosse vuota, altrimenti il gate
+    # `--strict-sync` sulla coda veniva disattivato e il riepilogo diceva
+    # l'opposto. Il fallback 0 conserva il fatto "c'e' una slide non ancorata".
+    def intero_sicuro(valore: object) -> int:
+        try:
+            return int(cast("int", valore))
+        except (TypeError, ValueError, OverflowError):
+            return 0
+
+    return sorted({intero_sicuro(s) for s in elencate})
 
 
 def _all_transitions_anchored(anchors: dict[str, object] | None) -> bool:

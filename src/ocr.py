@@ -707,7 +707,7 @@ def _merge_testo_simile(nativo: str, ocr: str) -> str:
         # La soglia dei 20 caratteri salvava dai typo ma buttava via anche
         # contenuto nuovo legitimo ("... importante OGGI"). Si scartano solo
         # i residui di punteggiatura/spazi, non le parole brevi.
-        if len(testo) >= 3 and re.search(r"\w", testo)
+        if len(testo) >= 4 and re.search(r"[^\W\d_]", testo)
     ]
     extra = " ".join(inserzioni)
     return nativo + ("\n" + extra if extra and extra.lower() not in nativo.lower() else "")
