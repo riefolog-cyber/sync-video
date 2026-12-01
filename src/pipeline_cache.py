@@ -132,6 +132,26 @@ def save_final_timeline(
     log.info("   Timeline finale salvata in cache per la verifica (timeline_finale.json).")
 
 
+def _json_sanitizzato(obj: object, _in_corso: set[int] | None = None) -> object:
+    """Copia `obj` sostituendo float non finiti (NaN/Infinity) con 0.0, ricorrente
+    in dict/list/tuple; rifiuta riferimenti ciclici (`ValueError`)."""
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else 0.0
+    if isinstance(obj, (dict, list, tuple)):
+        in_corso = _in_corso if _in_corso is not None else set()
+        oid = id(obj)
+        if oid in in_corso:
+            raise ValueError("riferimento ciclico")
+        in_corso.add(oid)
+        try:
+            if isinstance(obj, dict):
+                return {k: _json_sanitizzato(v, in_corso) for k, v in obj.items()}
+            return [_json_sanitizzato(v, in_corso) for v in obj]
+        finally:
+            in_corso.discard(oid)
+    return obj
+
+
 def save_sync_report(report: dict[str, object], cache_dir: Path | None = None) -> bool:
     """Scrive sync_report.json in cache. True solo se la scrittura e' riuscita.
 
@@ -141,7 +161,10 @@ def save_sync_report(report: dict[str, object], cache_dir: Path | None = None) -
     """
     cd = cache_dir if cache_dir is not None else CACHE_DIR
     try:
-        atomic_write_text(cd / "sync_report.json", json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
+        atomic_write_text(
+            cd / "sync_report.json",
+            json.dumps(_json_sanitizzato(report), ensure_ascii=False, indent=2, allow_nan=False),
+        )
         log.debug("   Report di sincronizzazione salvato in cache (sync_report.json).")
         return True
     except OSError:

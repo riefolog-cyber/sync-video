@@ -44,18 +44,27 @@ def _numero_sicuro(valore: object) -> float:
     return numero if math.isfinite(numero) else 0.0
 
 
-def _json_sanitizzato(obj: object) -> object:
+def _json_sanitizzato(obj: object, _in_corso: set[int] | None = None) -> object:
     """Copia `obj` sostituendo float non finiti (NaN/Infinity) con 0.0.
 
     `json.dumps(allow_nan=False)` li rifiuta: un report sporco letto da cache
     (`json.loads` accetta `Infinity`) non deve rendere `_salva...` fallita.
+    Ricorre in dict/list/tuple; rifiuta riferimenti ciclici (`ValueError`).
     """
     if isinstance(obj, float):
         return obj if math.isfinite(obj) else 0.0
-    if isinstance(obj, dict):
-        return {k: _json_sanitizzato(v) for k, v in obj.items()}
-    if isinstance(obj, list):
-        return [_json_sanitizzato(v) for v in obj]
+    if isinstance(obj, (dict, list, tuple)):
+        in_corso = _in_corso if _in_corso is not None else set()
+        oid = id(obj)
+        if oid in in_corso:
+            raise ValueError("riferimento ciclico nel report")
+        in_corso.add(oid)
+        try:
+            if isinstance(obj, dict):
+                return {k: _json_sanitizzato(v, in_corso) for k, v in obj.items()}
+            return [_json_sanitizzato(v, in_corso) for v in obj]
+        finally:
+            in_corso.discard(oid)
     return obj
 
 
@@ -70,7 +79,11 @@ def _salva_report_e_riepilogo(
     report_path = cache_dir / "sync_report.json"
     # `json.dumps(allow_nan=False)` rifiuta NaN/Infinity; sanitizza un report
     # sporco (json.loads accetta `Infinity`) invece di far fallire la review.
-    report = cast("dict[str, object]", _json_sanitizzato(report))
+    try:
+        report = cast("dict[str, object]", _json_sanitizzato(report))
+    except (ValueError, RecursionError):
+        # report ciclico / struttura patologica: "nessuno dei due", niente scritto.
+        return False
     try:
         originale = report_path.read_bytes()
     except OSError:

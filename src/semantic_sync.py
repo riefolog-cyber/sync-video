@@ -1385,6 +1385,13 @@ def monotonic_alignment(
     B, N = sim.shape
     if len(candidates) != N or not candidates[0] or candidates[0][0] != 0:
         return None
+    # two-pointer O(N·B) richiede `prev_cands`/`cur` ORDINATI crescenti:
+    # `p` monotona salterebbe elementi su input non ordinato. Normalizza.
+    norm: list[list[int]] = [sorted(set(candidates[0]))]
+    for s in range(1, N):
+        norm.append(sorted(set(candidates[s])))
+    norm[0] = [0]
+    candidates = norm
 
     # prefix sums per slide: pref[s][x] = sum_{b<x} sim[b][s]
     pref = np.zeros((N, B + 1), dtype=np.float64)
@@ -1482,6 +1489,10 @@ def _min_gap_blocks(
     # l'opzione grezza (0 o NaN): qui faceva ZeroDivisionError/ValueError.
     if not math.isfinite(window_seconds) or window_seconds <= 0:
         window_seconds = 1.0
+    # `min_slide_duration` non sanitizzato: math.ceil(NaN)->ValueError,
+    # math.ceil(±inf)->OverflowError. Non finito/negativo -> 0.0 (no min-gap).
+    if not math.isfinite(min_slide_duration) or min_slide_duration < 0:
+        min_slide_duration = 0.0
     min_gap = max(1, math.ceil(min_slide_duration / window_seconds))
     if min_gap * total_slides > n_blocks:
         return max(1, n_blocks // total_slides)
@@ -1743,7 +1754,8 @@ def semantic_timeline_from_texts(
     # minimo rappresentabile) sta in `_min_gap_blocks`, condiviso con il
     # confronto A/B: due metri diversi renderebbero il confronto una misura
     # di un'altra segmentazione.
-    _min_gap_nominale = max(1, math.ceil(min_slide_duration / window_seconds))
+    _durata_min_nominale = min_slide_duration if math.isfinite(min_slide_duration) and min_slide_duration > 0 else 0.0
+    _min_gap_nominale = max(1, math.ceil(_durata_min_nominale / window_seconds))
     min_gap = _min_gap_blocks(total_slides, len(blocks), min_slide_duration, window_seconds)
     if min_gap < _min_gap_nominale:
         log.warning(
@@ -2487,7 +2499,8 @@ def verify_anchor_mapping_embedding(
     corrected = {}
     for s, t in anchors.items():
         if s in run_slides:
-            if not 1 <= s + offset <= total_slides:
+            # `1 <` non `1 <=`: la slide PDF 1 non e' un confine rimappabile.
+            if not 1 < s + offset <= total_slides:
                 return _done(None, True)
             corrected[s + offset] = t
         else:

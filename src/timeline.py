@@ -862,7 +862,9 @@ def _collect_slide_references(
     menzioni: usare ``_collect_slide_mentions`` + ``_recover_first_in_order``.
     """
     mentions = _collect_slide_mentions(words, total_slides, include_slide_one)
-    return {s: times[-1] for s, times in mentions.items()}
+    # Prima menzione in ordine, non last-wins: una citazione a posteriori
+    # (recap "come dicevo nella slide N") non deve spostare l'ancora in avanti.
+    return {s: times[0] for s, times in mentions.items() if times}
 
 
 # Determinanti e quantificatori che, precedendo un numero, lo rendono un CONTEGGIO
@@ -1064,9 +1066,14 @@ def _collect_slide_mention_kinds(
                             is_count = _preceded_by_determiner(words, i)
                             if is_count:
                                 slide_conteggio.add(j)
-                            refs.setdefault(num, []).append(
-                                (_reference_boundary(words, j), is_count)
-                            )
+                            # La parola-slide ha gia' il proprio numero
+                            # (`...terza parte sulla slide quattro`: 'terza' e'
+                            # ordinale di parte, vale il 'quattro' di Pattern 1).
+                            own = _number_from_word(_normalize(words[j + 1]["word"])) if j + 1 < len(words) else None
+                            if own is None:
+                                refs.setdefault(num, []).append(
+                                    (_reference_boundary(words, j), is_count)
+                                )
                             log.debug(
                                 "   [Deterministico] Trovato '%s ... slide' a %.1fs%s",
                                 w["word"],
@@ -1634,6 +1641,16 @@ def filter_anchor_remaps(
     # La slide 1 reale è sempre a 0.0s: il suo riferimento non è un confine.
     if 1 in accepted:
         rejected.append((1, accepted.pop(1)))
+    # Non rimappare UNA slide su slide PDF 1 (chiave slide!=1): 1 non è un
+    # confine; rifiuta target==1 e collisioni (due parlate -> stessa PDF).
+    for s in list(accepted):
+        if accepted[s] == 1:
+            rejected.append((s, accepted.pop(s)))
+    targets = [accepted.get(s, s) for s in anchors]
+    if len(set(targets)) != len(targets):
+        # collisione: rimuovi i rimappi non-identità per preservare conteggio
+        for s in list(accepted):
+            rejected.append((s, accepted.pop(s)))
     return accepted, rejected
 
 
@@ -1670,7 +1687,16 @@ def _lis_anchors(refs: dict[int, float]) -> dict[int, float]:
         ordered.append(items[k])
         k = prev[k]
     ordered.reverse()
-    return {s: t for s, t in ordered}
+    # Tempi STRITTAMENTE crescenti: due slide allo stesso istante violerebbero
+    # `reconcile_timeline`. `ordered` e' per slide; filtra tempi duplicati.
+    result: dict[int, float] = {}
+    last_t: float | None = None
+    for s, t in sorted(ordered, key=lambda kv: (kv[1], kv[0])):
+        if last_t is not None and not (t > last_t):
+            continue
+        result[s] = t
+        last_t = t
+    return result
 
 
 def _complete_from_anchors(
