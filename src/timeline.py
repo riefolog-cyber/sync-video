@@ -1166,6 +1166,8 @@ def announcements_off_timeline(
                 num = _number_from_word(_normalize(words[j]["word"]))
                 if num is None:
                     continue
+                if _preceded_by_determiner(words, j):
+                    continue
                 candidata = num + slide_offset
                 if 1 < candidata <= total_slides:
                     slide_num, pagina, mention_idx = num, candidata, j
@@ -1186,7 +1188,9 @@ def announcements_off_timeline(
                 # annuncio: senza questa qualifica la nuova grammatica creava
                 # falsi dubbi, contraddicendo la docstring della funzione.
                 if _preceded_by_determiner(words, j):
-                    break
+                    continue
+                if _preceded_by_slide_word(words, j) or _preceded_by_page_word(words, j):
+                    continue
                 candidata = num + slide_offset
                 if 1 < candidata <= total_slides:
                     # Il verbo puo' stare PRIMA del numero ("passiamo e
@@ -1999,6 +2003,11 @@ def _preceded_by_slide_word(words: list[Word], idx: int, lookback: int = 8) -> b
             # La punteggiatura da' fine alla frase: `_COUNT_BREAKS` contiene
             # "." e "," ma `_normalize` li rende "" prima del confronto.
             return False
+        # Stessa regola di `_preceded_by_page_word`: un verbo di transizione
+        # chiude la frase, altrimenti il numero precedente apparterrebbe alla
+        # frase nuova ("slide 2 passiamo nove la slide" non e' "preceduto da slide").
+        if parola in _TRANSITION_VERBS:
+            return False
         if parola in _COUNT_BREAKS:
             # "slide 2 e 3 slide" e' un'ellissi: il 3 e' una transizione
             # nuova, con la parola "slide" subito dopo. In "slide 2 e 3,
@@ -2355,6 +2364,7 @@ def detect_flow_from_words(
             _number_from_word(w_norm) is not None
             and not _preceded_by_determiner(words, i)
             and not _preceded_by_page_word(words, i)
+            and not _preceded_by_slide_word(words, i)
         ):
             for j in range(i + 1, min(i + 7, len(words))):
                 if _fine_frase(words[j]["word"]):

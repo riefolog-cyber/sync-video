@@ -73,8 +73,10 @@ def _probe_video(out: Path) -> str:
                 check=False,
             )
         except OSError:
-            return ""  # binario trovato ma non eseguibile: si ripiega su ffmpeg
-        return esito.stdout or ""
+            pass  # binario trovato ma non eseguibile: si ripiega su ffmpeg
+        else:
+            if esito.returncode == 0 and (esito.stdout or "").strip():
+                return esito.stdout or ""
     try:
         esito = subprocess.run(
             ["ffmpeg", "-hide_banner", "-i", str(out)],
@@ -182,13 +184,12 @@ def _mypy_cross_platform() -> bool:
             riga = "TIMEOUT: mypy non e' terminato entro 300s"
             dettagli: list[str] = []
         else:
-            riga = (
-                (esito.stdout or esito.stderr).strip().splitlines()[-1]
-                if (esito.stdout or esito.stderr)
-                else "?"
-            )
+            # Unire i due flussi: su Windows CI il messaggio di errore puo'
+            # finire su stderr con stdout vuoto (o con solo newline).
+            righe = ((esito.stdout or "") + "\n" + (esito.stderr or "")).strip().splitlines()
+            riga = righe[-1] if righe else "?"
             buono = esito.returncode == 0
-            dettagli = (esito.stdout or "").strip().splitlines()[:8]
+            dettagli = righe[:8]
         ok &= buono
         print(f"   [{'OK ' if buono else 'KO '}] {piattaforma:7s}: {riga}")
         if not buono:

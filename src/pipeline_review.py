@@ -60,11 +60,14 @@ def _salva_report_e_riepilogo(
     if scritto is None:
         log.error("   [Revisione] Riepilogo non scritto: non dichiaro successo.")
         return False
+    # `json.loads` accetta NaN/Infinity e `nan != nan` e' sempre True: si
+    # confronta il testo serializzato invece dell'oggetto.
+    atteso = json.dumps(report, ensure_ascii=False, indent=2)
     try:
-        riletto = json.loads((cache_dir / "sync_report.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        riletto = None
-    if riletto != report:
+        reale = (cache_dir / "sync_report.json").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    if reale != atteso:
         log.error("   [Revisione] Il report non e' stato aggiornato su disco.")
         return False
     return True
@@ -136,6 +139,10 @@ def _write_boundary_previews(
     anteprime di confine non prodotte in questa run.
     """
     scritte: set[Path] = set()
+    # Creare la cartella qui (non dentro il loop) evita che una pulizia
+    # successiva la trovi "appena nata" e cancelli PNG appena scritti se i
+    # nomi non coincidono esattamente.
+    review_dir.mkdir(parents=True, exist_ok=True)
     for i, item in enumerate(items):
         slide = _intero_sicuro(item.get("slide"))
         # Import differito da main (stesso schema di cache_maintenance): evita
@@ -424,10 +431,10 @@ def _review_boundary_doubts(video_path: Path, *, cache_dir: Path) -> int:
     # citava "slide N" anche quando il relatore aveva detto "pagina N".
     # Va PRIMA delle anteprime: le didascalie sono cotte nelle PNG.
     if items and any(not item.get("parola") for item in items):
-        preferita_backfill = cast(
-            "str | None",
-            report.get("transcript_cache_key") or anchors.get("transcript_cache_key"),
+        preferita_backfill_raw = (
+            report.get("transcript_cache_key") or anchors.get("transcript_cache_key")
         )
+        preferita_backfill = preferita_backfill_raw if isinstance(preferita_backfill_raw, str) else None
         parole_cache = cast(
             "list[Word]",
             latest_transcript_words(

@@ -183,12 +183,19 @@ class TestOcrVideo(unittest.TestCase):
         )
 
     def test_codici_lingua_mappati(self) -> None:
-        for codice in ("srp", "hye", "slk", "hrv", "fas", "afr", "uzb", "chi_sim_vert"):
+        attesi = {
+            "srp": "sr",
+            "hye": "hy",
+            "slk": "sk",
+            "hrv": "hr",
+            "fas": "fa",
+            "afr": "af",
+            "uzb": "uz",
+            "chi_sim_vert": "zh",
+        }
+        for codice, atteso in attesi.items():
             with self.subTest(codice=codice):
-                self.assertNotEqual(
-                    transcription._whisper_lang(codice),
-                    codice if codice != "chi_sim_vert" else "chi_sim_vert",
-                )
+                self.assertEqual(transcription._whisper_lang(codice), atteso)
 
 
 class TestAncore(unittest.TestCase):

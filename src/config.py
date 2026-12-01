@@ -133,6 +133,11 @@ def _env_int(name: str, default: int) -> int:
     value = os.environ.get(name)
     if value is None or value == "":
         return default
+    # Python accetta "1_000" come 1000: una variabile d'ambiente sporca non
+    # deve essere silenziosamente interpretata come un valore valido.
+    if not re.fullmatch(r"[+-]?\d+", value.strip()):
+        log.warning("   Variabile %s non numerica ('%s'), uso default %d.", name, value, default)
+        return default
     try:
         return int(value)
     except ValueError:
@@ -187,6 +192,9 @@ def _env_float(name: str, default: float) -> float:
     """Legge una variabile d'ambiente come float, con fallback al default."""
     value = os.environ.get(name)
     if value is None or value == "":
+        return default
+    if not re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)", value.strip()):
+        log.warning("   Variabile %s non numerica ('%s'), uso default %s.", name, value, default)
         return default
     try:
         numero = float(value)
@@ -1057,16 +1065,16 @@ def _cache_hub_huggingface() -> Path:
 
         valore = getattr(hf_constants, "HF_HUB_CACHE", "")
         if isinstance(valore, str) and valore:
-            return Path(valore)
+            return Path(valore).expanduser()
     except Exception:
         pass
     for chiave in ("HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE"):
         valore = os.environ.get(chiave)
         if valore:
-            return Path(valore)
+            return Path(valore).expanduser()
     hf_home = os.environ.get("HF_HOME")
     if hf_home:
-        return Path(hf_home) / "hub"
+        return Path(hf_home).expanduser() / "hub"
     return Path.home() / ".cache" / "huggingface" / "hub"
 
 
@@ -1242,7 +1250,18 @@ def _gia_scaricato(directory: Path) -> bool:
     questi suffissi, finché il trasferimento non è finito.
     """
     try:
-        file = [p for p in directory.rglob("*") if p.is_file() and p.stat().st_size > 0]
+        _ESTENSIONI_MODELLO = {".onnx", ".bin", ".safetensors", ".pt", ".gguf", ".json", ".model"}
+        file = [
+            p
+            for p in directory.rglob("*")
+            if p.is_file()
+            and p.stat().st_size > 0
+            and (
+                p.suffix.lower() in _ESTENSIONI_MODELLO
+                or p.parent.name == "blobs"
+                or p.suffix == ""
+            )
+        ]
         if not file:
             return False
         if any(p.name.lower().endswith(_DOWNLOAD_INCOMPLETI) for p in directory.rglob("*") if p.is_file()):
@@ -3499,7 +3518,10 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
     # cercava `C:\...\sync video\~\pres.pdf` e diceva "file non trovato".
     args.pdf_path = BASE_DIR / Path(args.pdf).expanduser()
     if args.audio:
-        args.audio = str(Path(args.audio).expanduser())
+        percorso_audio = Path(args.audio).expanduser()
+        if not percorso_audio.is_absolute():
+            percorso_audio = BASE_DIR / percorso_audio
+        args.audio = str(percorso_audio)
     if args.timeline_override:
         args.timeline_override = str(Path(args.timeline_override).expanduser())
     args.output_video = BASE_DIR / Path(args.output).expanduser()

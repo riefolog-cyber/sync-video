@@ -75,7 +75,7 @@ def _fitted_size_from_size(size: tuple[int, int]) -> tuple[int, int]:
     if w > max_w or h > max_h:
         scale = min(max_w / w, max_h / h)
         w, h = int(w * scale), int(h * scale)
-    return w - w % 2, h - h % 2
+    return max(2, w - w % 2), max(2, h - h % 2)
 
 
 def _fitted_size(img: Image.Image) -> tuple[int, int]:

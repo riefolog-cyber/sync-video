@@ -1600,8 +1600,11 @@ def _ancore_valide(
     }
     if len(valide) != len(anchors):
         log.warning(
-            "   [Semantico] Scartate %d ancore fuori portata (slide>deck o tempo fuori durata).",
+            "   [Semantico] Scartate %d ancore fuori portata (indice slide fuori "
+            "2..%d o tempo fuori [0, %.1fs)).",
             len(anchors) - len(valide),
+            total_slides,
+            total_duration,
         )
     return valide
 

@@ -100,8 +100,10 @@ def save_final_timeline(
     if sequence is not None:
         # Sequenza MOSTRATA: puo' contenere lo stesso numero di slide piu'
         # volte (--skip-slides), che un dict per numero non rappresenta.
-        starts = [float(t) for _, t in sequence]
-        for i, (s, t) in enumerate(sequence):
+        # Va ordinata per tempo: intervalli negativi altrimenti prodotti.
+        ordinata = sorted(sequence, key=lambda voce: float(voce[1]))
+        starts = [float(t) for _, t in ordinata]
+        for i, (s, t) in enumerate(ordinata):
             end = starts[i + 1] if i + 1 < len(starts) else total_duration
             entries.append(
                 {"slide": int(s), "start": round(float(t), 3), "end": round(float(end), 3)}
@@ -167,6 +169,8 @@ def latest_transcript_words(cache_dir: Path | None = None, preferred_key: str | 
     ricucite (``_gap``), poi la base.
     """
     cd = cache_dir if cache_dir is not None else CACHE_DIR
+    if not isinstance(preferred_key, str):
+        preferred_key = None
     if preferred_key:
         for suffix in ("_gap", ""):
             path = cd / f"{preferred_key}{suffix}.json"

@@ -5,7 +5,7 @@ proposte sono state fatte o hanno una risposta esplicita. Questo file resta
 come registro delle **decisioni**, non delle operazioni — i dettagli di ogni
 cambiamento sono nei messaggi di commit e nei commenti del codice.
 
-Ultimo aggiornamento: batch 51 (buchi residui del batch 50), dopo il batch 50.
+Ultimo aggiornamento: batch 52 (buchi residui del batch 51), dopo il batch 51.
 Il piano resta un registro delle decisioni: i dettagli sono nei messaggi di
 commit e nei test.
 
@@ -1916,4 +1916,28 @@ colore e' scesa a 10; "la numero tre" torna a rilevare il flusso, i NaN non
 diventano ancore e la punteggiatura mista chiude la frase.
 
 Stato all'ultimo lancio (batch 51): ruff pulito, mypy pulito su tre
+piattaforme, 2066 test verdi, `_debug_hardware.py` e controlli 6/6.
+
+## Batch 52 — review delle correzioni del batch 51
+
+Trentanovesima revisione: quattro revisori in parallelo, 28 difetti corretti
+(16 in timeline/semantic, 8 in config/OCR/video/cache, 7 in test/CI/docs)
+e nessun test nuovo aggiunto (le correzioni rafforzano test esistenti).
+
+Le correzioni piu' importanti:
+- `out_of_range_tail_anchor` non riammette piu' citazioni con forme verbali
+  (`mostra`, `riporta`, `indica` e derivati) e non disattiva i filtri quando
+  un verbo di transizione e' piu' lontano; le menzioni "pagina N" fuori portata
+  vengono recuperate; i NaN non diventano transizioni; la punteggiatura mista
+  chiude la frase; `_preceded_by_page_word` si ferma ai verbi di transizione.
+- `_debug_hardware._probe_video` ripiega su ffmpeg se ffprobe fallisce, e
+  `_mypy_cross_platform` non esplode con stdout vuoto.
+- `_ancore_valide` cita il motivo corretto nel warning.
+- `_cache_hub_huggingface`, `_env_int`/`_env_float`, `_gia_scaricato`,
+  `_fitted_size_from_size`, `_merge_testo_simile` e i percorsi d'ambiente
+  restano coerenti con il resto del progetto.
+- controlli.py --fresh rimuove la radice della venv, timeout pip, test
+  controlli copre lo step hardware e la somma dei tetti.
+
+Stato all'ultimo lancio (batch 52): ruff pulito, mypy pulito su tre
 piattaforme, 2066 test verdi, `_debug_hardware.py` e controlli 6/6.

@@ -346,11 +346,16 @@ def _rimuovi_timeline_non_renderizzata() -> None:
     "run non andata a fine" anche su una run perfetta. La copia porta un nome
     esplicito e non e' mai usata per verificare un video.
     """
-    with suppress(OSError):
-        os.replace(
-            CACHE_DIR / "timeline_finale.json",
-            CACHE_DIR / "timeline_non_renderizzata.json",
-        )
+    src = CACHE_DIR / "timeline_finale.json"
+    dst = CACHE_DIR / "timeline_non_renderizzata.json"
+    if src.exists():
+        with suppress(OSError):
+            os.replace(src, dst)
+    else:
+        # Se non c'e' timeline finale, una diagnostica vecchia resterebbe sul
+        # disco e verrebbe scambiata per quella della run corrente.
+        with suppress(OSError):
+            dst.unlink()
 
 
 def _elimina_timeline_invalida() -> None:
