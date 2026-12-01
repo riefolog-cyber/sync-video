@@ -1531,8 +1531,10 @@ def out_of_range_tail_anchor(
             # ("andiamo alla slide 15, vedi il grafico") non lo sono.
             verbi_citazione = {
                 "dice", "guarda", "vedi",
-                "diceva", "dicevano", "guardava", "guardavano",
-                "vedeva", "vedevano", "vediamo", "riporta", "riportato",
+                "diceva", "dicevano", "dicevate", "guardava", "guardavano",
+                "guardate", "vedeva", "vedevano", "vediamo", "mostra",
+                "mostrato", "mostrata", "indica", "indicato", "indicata",
+                "riferisce", "riporta", "riportato", "riportata", "riportano",
             }
             preposizioni = {"nella", "nel", "al", "alla", "la", "il", "sul", "del"}
             prima = [

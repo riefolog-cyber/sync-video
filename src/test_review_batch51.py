@@ -19,7 +19,6 @@ import contextlib
 import io
 import json
 import math
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -160,10 +159,6 @@ class TestOrchestrazione(unittest.TestCase):
     def test_tilde_in_override_e_variabili_ambiente(self) -> None:
         args = config.parse_args(["--timeline-override", "~/ov.json"])
         self.assertEqual(args.timeline_override, str(Path.home() / "ov.json"))
-        with mock.patch.dict(os.environ, {"EMBEDDING_CACHE_DIR": "~/emb"}):
-            self.assertEqual(
-                config._normalizza_ocr_lang("ita"), "ita"
-            )  # modulo importato, costanti gia' calcolate
         self.assertIn("<2.3", config._REQUIRED_PACKAGES["numpy"])
 
 

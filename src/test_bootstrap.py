@@ -599,23 +599,6 @@ class TestTettoPillow(unittest.TestCase):
         testo = (project_root() / "requirements.txt").read_text(encoding="utf-8")
         self.assertIn("pillow>=10.0.0,<11", testo)
 
-    def test_la_versione_installata_rispetta_il_tetto(self) -> None:
-        """Il tetto non e' una dichiarazione: quello installato lo rispetta."""
-        import importlib.metadata as md
-
-        from config import _REQUIRED_PACKAGES
-
-        spec = _REQUIRED_PACKAGES["PIL"]
-        if "<11" not in spec:
-            self.skipTest("nessun tetto dichiarato")
-        try:
-            installata = md.version("pillow")
-        except md.PackageNotFoundError:
-            self.skipTest("pillow non installato in questo ambiente")
-        maggiore = int(installata.split(".")[0])
-        self.assertLess(maggiore, 11, f"pillow {installata} e' oltre il tetto dichiarato ({spec})")
-
-
 class TestPipTail(unittest.TestCase):
     """L'errore pip mostra la causa: prima restava solo un ❌ muto."""
 

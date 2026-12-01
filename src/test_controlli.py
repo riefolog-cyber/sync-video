@@ -49,6 +49,20 @@ class TestControlliCopronoLaCi(unittest.TestCase):
     def test_il_workflow_della_ci_esiste(self) -> None:
         self.assertTrue(WORKFLOW.exists(), f"{WORKFLOW} non c'e' piu'")
 
+    def test_ogni_job_con_test_ha_lo_step_hardware(self) -> None:
+        # `_RUN` non vede `python src/_debug_hardware.py` (non e' un -m).
+        import yaml
+
+        dati = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+        for nome, job in dati["jobs"].items():
+            if nome not in ("lint-typecheck-test", "windows-rapido"):
+                continue
+            comandi = [str(s.get("run", "")) for s in job.get("steps", [])]
+            self.assertTrue(
+                any("_debug_hardware.py" in c for c in comandi),
+                f"{nome}: manca la diagnostica hardware",
+            )
+
     def test_ogni_modulo_della_ci_ha_un_passo_nei_controlli(self) -> None:
         moduli_ci = _moduli_ci()
         self.assertTrue(moduli_ci, "nessun comando trovato nella CI: il test non sta guardando niente")
