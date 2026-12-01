@@ -339,12 +339,6 @@ def build_srt(
     return "\n".join(righe)
 
 
-# Dove finisce il titolo e comincia il resto: le slide hanno spesso
-# "Titolo — sottotitolo" oppure "Titolo: spiegazione", e il primo pezzo e' quello
-# che identifica la pagina. Si cerca la PRIMA occorrenza di uno qualunque.
-_SEPARATORI_TITOLO = (". ", " - ", " \u2014 ", " \u2013 ", " | ", ": ", "; ", "?", "!")
-
-
 def _pulisci_virgolette(testo: str) -> str:
     """Abbina ‘ e ’ con uno stack: solo le virgolette spaiate vanno via.
 
@@ -445,21 +439,6 @@ def _qualita_titolo(riga: str) -> float:
         rumorose = sum(1 for p in parole if p not in acronimi and _sequenza_rumorosa(p))
         punteggio *= 1.0 - 0.45 * (rumorose / len(parole))
     return max(0.0, min(1.0, punteggio))
-
-
-def _miglior_riga(testo: str) -> str:
-    """La riga della slide che somiglia di piu' a un titolo.
-
-    Il titolo non e' sempre la prima riga: su una slide con un grafico in cima
-    lo e' quella sotto. Se l'OCR ha restituito tutto su una riga, si prova
-    anche a spezzarla sui separatori tipici dei titoli.
-    """
-    righe = [r.strip() for r in testo.splitlines() if r.strip()]
-    if len(righe) <= 1:
-        unico = righe[0] if righe else ""
-        parti = [p.strip() for p in re.split(r" [\u2014\u2013|] ", unico) if p.strip()]
-        righe = parti or [unico]
-    return max(righe, key=_qualita_titolo)
 
 
 # Intestazioni ricorrenti nelle slide: quello che segue e' il CONTENUTO, non

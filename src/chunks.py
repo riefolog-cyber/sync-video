@@ -24,14 +24,6 @@ class Word(TypedDict):
     start: float
 
 
-class Segment(TypedDict):
-    """Segmento di timeline: una slide con inizio e fine."""
-
-    slide: int
-    start: float
-    end: float
-
-
 class WordWindow(TypedDict):
     """Finestra temporale grezza di parole (dati non filtrati)."""
 

@@ -459,7 +459,11 @@ def auto_thread_budget(kind: str = "generic") -> int:
         if not re.fullmatch(r"[+-]?[0-9]+", valore):
             log.warning("   Variabile %s non numerica ('%s'), la ignoro.", nome, valore)
             return None
-        numero = int(valore)
+        try:
+            numero = int(valore)
+        except ValueError:
+            log.warning("   Variabile %s non numerica ('%s'), la ignoro.", nome, valore)
+            return None
         if numero < 1:
             log.warning("   Variabile %s non valida ('%s'), la ignoro.", nome, valore)
             return None
@@ -2438,6 +2442,10 @@ def _normalizza_ocr_lang(valore: str) -> str:
     if not v:
         return "ita"
     codici = [p for p in v.split("+") if p]
+    if not codici:
+        # `v` non vuoto ma tutte le componenti vuote ("+", "++", " + + "):
+        # `"+".join([])` == "" produrrebbe lingua vuota.
+        return "ita"
     # I traineddata ufficiali includono `chi_sim_vert`/`chi_tra_vert` (12
     # caratteri): il vecchio limite a 10 li trasformava in 'ita'.
     if any(not re.fullmatch(r"[a-z_]{2,16}", p) for p in codici):
@@ -2925,12 +2933,14 @@ def _float_cli(nome: str, minimo: float = 0.0, incluso: bool = True) -> Callable
     esempio = str(minimo) if incluso else "1"
 
     def converti(valore: str) -> float:
-        try:
-            numero = float(valore)
-        except ValueError:
+        # `float()` nudo accetta `1_0`, `0_1` ecc.; servono cifre ASCII.
+        if not re.fullmatch(
+            r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?", valore.strip()
+        ):
             raise argparse.ArgumentTypeError(
                 f"{nome} vuole un numero (es. {nome}={esempio}), ricevuto {valore!r}"
             ) from None
+        numero = float(valore)
         # `float("inf")` passava ogni confronto >= e arrivava a build_windows
         # o al rendering come durata infinita: i numeri non finiti si
         # rifiutano qui, dove l'errore nomina il flag.
@@ -2945,13 +2955,14 @@ def _float_cli(nome: str, minimo: float = 0.0, incluso: bool = True) -> Callable
 
 def _frazione_anchor_coverage(valore: str) -> float:
     """Type di argparse per --min-anchor-coverage: frazione in [0, 1]."""
-    try:
-        frazione = float(valore)
-    except ValueError:
+    if not re.fullmatch(
+        r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?", valore.strip()
+    ):
         raise argparse.ArgumentTypeError(
             f"--min-anchor-coverage vuole un numero tra 0 e 1 (es. 0.8 = 80 per cento "
             f"di ancore), ricevuto {valore!r}"
         ) from None
+    frazione = float(valore)
     if not 0.0 <= frazione <= 1.0:
         raise argparse.ArgumentTypeError(
             f"--min-anchor-coverage deve stare tra 0 e 1 (0 = disattivato, "

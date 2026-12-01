@@ -1465,8 +1465,9 @@ def _compose_sheet(
     try:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         sheet.save(out_path)
-    except OSError:
-        # "un'anteprima mancante non deve mai interrompere la run"
+    except (OSError, ValueError):
+        # "un'anteprima mancante non deve mai interrompere la run"; Pillow
+        # solleva `ValueError` per estensione/formato sconosciuto, non OSError.
         return None
     return out_path
 

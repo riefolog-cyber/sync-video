@@ -979,10 +979,7 @@ def _embed_and_report(
 # =====================================================================
 # NORMALIZZAZIONE PER-SLIDE (z-score sul proprio baseline)
 # =====================================================================
-def zscore_matrix(
-    sim: np.ndarray,
-    eps: float = 1e-9,
-) -> np.ndarray:
+def zscore_matrix(sim: np.ndarray) -> np.ndarray:
     """
     Standardizza ogni colonna (slide) rispetto al proprio andamento temporale.
 

@@ -166,7 +166,7 @@ def _compress_words(
         # Non filtrare i numeri ("1", "2", "3"): sono cruciali per le ancore.
         # L'ASR li emette spesso punteggiati ("3.", "2,"): `isdigit()` li
         # scartava e la trascrizione compatta perdeva l'annuncio della slide.
-        numero = nudo.strip(".,;:!?\"'()[]").isdigit()
+        numero = nudo.strip(".,;:!?\"'()[]").isdigit() and nudo.strip(".,;:!?\"'()[]").isascii()
         if not is_transition and (
             nudo in stopwords or (len(nudo) < min_word_len and not numero)
         ):

@@ -171,7 +171,6 @@ from ocr import (
 from pipeline_cache import cache_path as _cache_path_impl
 from pipeline_cache import clean_orphan_cache as _clean_orphan_cache_impl
 from pipeline_cache import file_hash as _file_hash
-from pipeline_cache import latest_transcript_words as _latest_transcript_words_impl
 from pipeline_cache import load_cache as _load_cache_impl
 from pipeline_cache import load_sync_report as _load_sync_report_impl
 from pipeline_cache import save_cache as _save_cache_impl
@@ -295,11 +294,6 @@ def _save_sync_report(report: dict[str, object]) -> bool:
 def _load_sync_report() -> dict[str, object] | None:
     """Wrapper shim: vedi pipeline_cache.load_sync_report (inietta CACHE_DIR)."""
     return _load_sync_report_impl(cache_dir=CACHE_DIR)
-
-
-def _latest_transcript_words() -> list[Word]:
-    """Wrapper shim: vedi pipeline_cache.latest_transcript_words (inietta CACHE_DIR)."""
-    return cast("list[Word]", _latest_transcript_words_impl(cache_dir=CACHE_DIR))
 
 
 def _cache_path(key: str) -> Path:
