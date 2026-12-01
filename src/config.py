@@ -2403,7 +2403,12 @@ def _video_res_da_env(valore: str) -> tuple[int, int]:
     # quindi non partivano nemmeno --version e --help. Si richiedono cifre
     # ASCII e si converte con guardia, come per ogni altro valore del .env.
     if len(parti) == 2 and all(re.fullmatch(r"[0-9]+", parte) for parte in parti):
-        larghezza, altezza = int(parti[0]), int(parti[1])
+        # `int()` su stringa enorme solleva ValueError (Python 3.11+): VIDEO_RES
+        # estremo non deve uccidere l'IMPORT di config (resterebbe nemmeno --help).
+        try:
+            larghezza, altezza = int(parti[0]), int(parti[1])
+        except ValueError:
+            larghezza, altezza = 0, 0
         if larghezza > 0 and altezza > 0:
             return (larghezza, altezza)
     log.warning(
@@ -2916,7 +2921,14 @@ def _intero_cli(nome: str, minimo: int) -> Callable[[str], int]:
             raise argparse.ArgumentTypeError(
                 f"{nome} vuole un intero (es. {nome}={minimo}), ricevuto {valore!r}"
             ) from None
-        numero = int(valore)
+        # `int()` su stringa enorme solleva ValueError (Python 3.11+): convertirlo
+        # in ArgumentTypeError per un errore CLI azionabile col nome del flag.
+        try:
+            numero = int(valore)
+        except ValueError:
+            raise argparse.ArgumentTypeError(
+                f"{nome} vuole un intero (es. {nome}={minimo}), ricevuto {valore!r}"
+            ) from None
         if numero < minimo:
             raise argparse.ArgumentTypeError(f"{nome} deve essere un intero >= {minimo}, ricevuto {valore!r}")
         return numero

@@ -697,19 +697,25 @@ def _merge_testo_simile(nativo: str, ocr: str) -> str:
     pagina con testo ripetitivo perdeva l'unica frase realmente nuova.
     """
     nativo_n = nativo.lower().strip()
-    ocr_n = ocr.lower().strip()
+    ocr_s = ocr.strip()
+    ocr_n = ocr_s.lower()
     sim = difflib.SequenceMatcher(None, nativo_n, ocr_n, autojunk=False)
     if sim.ratio() < 0.85:
         return nativo + "\n" + ocr
-    # Slicing per conservare il case originale, applicando l'offset di eventuali
-    # spazi rimossi da `.strip()` sull'inizio. (La lunghezza di `.lower()` puo'
-    # differire in Unicode; per i casi ASCII coincide.)
+    # Indici del matcher su `ocr_n` (minuscolata) != indici su `ocr` originale:
+    # `str.lower()` puo' CAMBIARE LA LUNGHEZZA in Unicode (es. U+0130 -> 2
+    # codepoint). Mappa indice-ocr_n -> indice-ocr_originale, piu' offset di
+    # eventuali spazi rimossi da `.strip()`, per tagliare il case originale.
+    mappa: list[int] = []
+    for idx, ch in enumerate(ocr_s):
+        mappa.extend([idx] * len(ch.lower()))
+    mappa.append(len(ocr_s))
     lead = len(ocr) - len(ocr.lstrip())
     inserzioni = [
         testo
         for tag, _i1, _i2, j1, j2 in sim.get_opcodes()
         if tag == "insert"
-        for testo in [ocr[lead + j1 : lead + j2].strip()]
+        for testo in [ocr[lead + mappa[j1] : lead + mappa[j2]].strip()]
         # La soglia dei 20 caratteri salvava dai typo ma buttava via anche
         # contenuto nuovo legitimo ("... importante OGGI"). Si scartano solo
         # i residui di punteggiatura/spazi, non le parole brevi.

@@ -21,6 +21,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Sequence
+from glob import escape as glob_escape
 from pathlib import Path
 from typing import Any, cast
 
@@ -1229,7 +1230,9 @@ def _salva_parziale(
     # stato sostituito a meta' trascrizione: le parole vecchie non vanno
     # riattaccate a quelle nuove. Si butta il parziale e si riparte da capo.
     cartella = percorso_parziale(audio_path, firma).parent
-    for vecchio in cartella.glob(f"{audio_path.stem}_*.json"):
+    # `glob.escape`: lo stem del file puo' contenere metacaratteri glob
+    # (`podcast[1].m4a`): senza escaping il pattern non matcha il file reale.
+    for vecchio in cartella.glob(glob_escape(audio_path.stem) + "_*.json"):
         # La firma e' gia' il nome del file (senza .json): non cancellare
         # il parziale che stiamo per riscrivere.
         if vecchio.stem == firma:

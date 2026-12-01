@@ -254,9 +254,15 @@ def clean_cache(
                 )
             ):
                 cartelle_modelli.append(esterna)
+            # ACL negate / share di rete: la cache e' un'ottimizzazione, una
+            # cartella illeggibile non deve far fallire la pulizia.
+            try:
+                sotto = list(esterna.iterdir())
+            except OSError:
+                sotto = []
             cartelle_modelli.extend(
                 p
-                for p in esterna.iterdir()
+                for p in sotto
                 if p.is_dir() and not p.is_symlink()
                 and (p.name == EMBEDDING_MODEL_DIR or p.name.startswith(OPENVINO_MODEL_PREFIX))
             )

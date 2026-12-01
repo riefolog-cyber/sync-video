@@ -1170,7 +1170,11 @@ def _extract_frames_batch(
             (res.stderr or b"").decode("utf-8", "replace").strip()[:200],
         )
         return False
-    if not all(p.exists() and p.stat().st_size > 0 for p in tmp_files):
+    try:
+        ok = all(p.exists() and p.stat().st_size > 0 for p in tmp_files)
+    except OSError:
+        ok = False
+    if not ok:
         _pulisci_frame(*tutti)
         return False
     for tmp, out in zip(tmp_files, out_files, strict=True):
@@ -1446,8 +1450,8 @@ def _compose_sheet(
             with Image.open(path) as img:
                 tile = img.convert("RGB")
                 height = max(1, round(tile.height * tile_width / tile.width))
-                tiles.append((caption, tile.resize((tile_width, height))))
-        except (UnidentifiedImageError, OSError) as e:
+                tiles.append((caption, tile.resize((max(1, tile_width), max(1, height)))))
+        except (UnidentifiedImageError, OSError, ValueError) as e:
             log.debug("   [Anteprima] Fotogramma non leggibile (%s): %s", path, e)
     if not tiles:
         return None
