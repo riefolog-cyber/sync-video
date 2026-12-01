@@ -1931,7 +1931,9 @@ def _number_from_word(word: str) -> int | None:
     # Due cifre separate da QUALUNQUE non-cifra (. , ; : ! ? ... separatori
     # composti, cifre Unicode arabo-indico/fullwidth) non sono un numero:
     # prima si compattavano in slide-fantasma (es. '3;4'->34).
-    if re.search(r"\d\D+\d", word):
+    # `[0-9]` non `\d`: `\d` matcha cifre Unicode (esempi U+0664, U+FF14) che
+    # poi `[^0-9]` toglierebbe, fondendo due ASCII in un numero inesistente.
+    if re.search(r"[0-9][^0-9]+[0-9]", word):
         return None
     num_clean = re.sub(r"[^0-9]", "", word)
     if num_clean:

@@ -1590,16 +1590,28 @@ def _ancore_valide(
     """
     if not anchors:
         return {}
-    durata_valida = isinstance(total_duration, (int, float)) and math.isfinite(total_duration) and total_duration > 0
+    try:
+        durata_valida = math.isfinite(float(total_duration)) and total_duration > 0
+    except (TypeError, ValueError, OverflowError):
+        durata_valida = False
     valide: dict[int, float] = {}
     for s, t in anchors.items():
-        if isinstance(s, bool) or int(s) != s:
-            continue  # chiave slide non intera -> KeyError a valle
-        if not isinstance(t, (int, float)) or isinstance(t, bool) or not math.isfinite(t):
+        if isinstance(s, bool) or not isinstance(s, (int, float)):
             continue
-        slide = int(s)
-        if 2 <= slide <= total_slides and 0.0 <= float(t) < total_duration and durata_valida:
-            valide[slide] = float(t)
+        if isinstance(t, bool):
+            continue
+        try:
+            s_f = float(s)
+            t_f = float(t)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not math.isfinite(s_f) or not math.isfinite(t_f):
+            continue
+        if int(s_f) != s_f:
+            continue  # chiave slide non intera -> KeyError a valle
+        slide = int(s_f)
+        if 2 <= slide <= total_slides and 0.0 <= t_f < total_duration and durata_valida:
+            valide[slide] = t_f
     if len(valide) != len(anchors):
         log.warning(
             "   [Semantico] Scartate %d ancore fuori portata (indice slide fuori "

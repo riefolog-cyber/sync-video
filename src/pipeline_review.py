@@ -67,6 +67,11 @@ def _salva_report_e_riepilogo(
     if not scritto_report:
         log.error("   [Revisione] Impossibile salvare report (%s).", report_path)
         return False
+    riepilogo_path = video_path.parent / "riepilogo.md"
+    try:
+        originale_riepilogo = riepilogo_path.read_bytes()
+    except OSError:
+        originale_riepilogo = None
     scritto = scrivi_riepilogo(report, video_path, video_presente=video_path.exists())
     if scritto is None:
         # Rollback del report: non affermare "nessuno dei due" se il report e'
@@ -84,6 +89,17 @@ def _salva_report_e_riepilogo(
     except OSError:
         return False
     if reale != atteso:
+        # Rollback di report + riepilogo: "nessuno dei due" richiede di non
+        # lasciare riepilogo scritto su un report non confermato.
+        if originale is not None:
+            with contextlib.suppress(OSError):
+                report_path.write_bytes(originale)
+        if originale_riepilogo is not None:
+            with contextlib.suppress(OSError):
+                riepilogo_path.write_bytes(originale_riepilogo)
+        elif riepilogo_path.exists():
+            with contextlib.suppress(OSError):
+                riepilogo_path.unlink()
         log.error("   [Revisione] Il report non e' stato aggiornato su disco.")
         return False
     return True

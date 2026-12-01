@@ -273,7 +273,14 @@ def _save_final_timeline(
     sequence: Sequence[tuple[int, float]] | None = None,
 ) -> None:
     """Wrapper shim: vedi pipeline_cache.save_final_timeline (inietta CACHE_DIR)."""
-    _save_final_timeline_impl(timeline, total_duration, cache_dir=CACHE_DIR, sequence=sequence)
+    try:
+        _save_final_timeline_impl(timeline, total_duration, cache_dir=CACHE_DIR, sequence=sequence)
+    except OSError:
+        raise
+    except (ValueError, TypeError, OverflowError) as e:
+        # Il contratto dei chiamanti e' `except OSError`: un dato non valido
+        # non deve sfuggire come crash.
+        raise OSError(f"timeline non valida: {e}") from e
 
 
 def _save_sync_report(report: dict[str, object]) -> bool:
@@ -283,7 +290,10 @@ def _save_sync_report(report: dict[str, object]) -> bool:
     successo: con un disco pieno il JSON su disco e' ancora della run
     precedente e i chiamanti non devono pubblicarne i segmenti come nostri.
     """
-    scritto = _save_sync_report_impl(report, cache_dir=CACHE_DIR)
+    try:
+        scritto = _save_sync_report_impl(report, cache_dir=CACHE_DIR)
+    except (OSError, TypeError, ValueError):
+        scritto = False
     # Impostare SOLO in caso di successo, e rimettere a False in caso di
     # fallimento: una scrittura successiva fallita non puo' lasciare il
     # marker `report_generato=True` di una precedente riuscita.

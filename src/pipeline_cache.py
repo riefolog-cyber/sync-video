@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import math
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -98,6 +99,8 @@ def save_final_timeline(
     path = cd / "timeline_finale.json"
     try:
         cd.mkdir(parents=True, exist_ok=True)
+        if not math.isfinite(float(total_duration)):
+            raise ValueError(f"total_duration non finita: {total_duration!r}")
         entries: list[dict[str, float]] = []
         if sequence is not None:
             # Sequenza MOSTRATA: puo' contenere lo stesso numero di slide piu'
@@ -119,7 +122,7 @@ def save_final_timeline(
                     float(timeline[ordered[i + 1]]) if i + 1 < len(ordered) else total_duration
                 )
                 entries.append({"slide": s, "start": round(float(timeline[s]), 3), "end": round(float(end), 3)})
-        atomic_write_text(path, json.dumps(entries, ensure_ascii=False))
+        atomic_write_text(path, json.dumps(entries, ensure_ascii=False, allow_nan=False))
     except (OSError, ValueError, TypeError, OverflowError):
         # Contratto: se la scrittura fallisce il file precedente viene RIMOSSO,
         # e i dati non validi non propagano lasciando una timeline stale.
@@ -143,6 +146,11 @@ def save_sync_report(report: dict[str, object], cache_dir: Path | None = None) -
         return True
     except OSError:
         log.debug("   Impossibile salvare il report di sincronizzazione (ignorato).")
+        return False
+    except (TypeError, ValueError):
+        # `json.dumps` puo' sollevare per oggetti non serializzabili o riferimenti
+        # ciclici: un report incoerente non deve uccidere la pipeline.
+        log.debug("   Report di sincronizzazione non serializzabile (ignorato).")
         return False
 
 
