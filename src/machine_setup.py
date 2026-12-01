@@ -363,7 +363,7 @@ def _provision(rec: dict, model_dir: Path) -> dict:
     return rec
 
 
-def _downgrade(rec: dict, motivo: str) -> dict:
+def _downgrade(_rec: dict, motivo: str) -> dict:
     """Ripiega su faster-whisper su CPU, spiegando perche'."""
     log.warning("   ⚠️ %s: ripiego su faster-whisper su CPU.", motivo)
     out = dict(_CPU_FALLBACK)

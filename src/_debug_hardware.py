@@ -119,7 +119,7 @@ def scenario(
     totale = int(ram_gb * GB)
     with (
         patch.object(ms, "_read_hardware", return_value=gpus),
-        patch.object(ms, "_validate", side_effect=lambda rec, d: rec),
+        patch.object(ms, "_validate", side_effect=lambda rec, _d: rec),
         # `_video_vendor` ora privilegia macOS: senza patchare la piattaforma,
         # questo tool girato su un Mac darebbe KO su tutti gli scenari GPU.
         patch.object(ms.sys, "platform", piattaforma),

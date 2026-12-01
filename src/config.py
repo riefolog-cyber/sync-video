@@ -1498,7 +1498,7 @@ def _avvisa_spazio_insufficiente(
     sys.exit(1)
 
 
-def _try_system_install(name: str, winget_id: str, apt_pkg: str, brew_pkg: str) -> bool:
+def _try_system_install(_name: str, winget_id: str, apt_pkg: str, brew_pkg: str) -> bool:
     """Tenta auto-install tool di sistema via package manager nativo.
 
     Prova nell'ordine giusto per la piattaforma: winget (Windows), brew

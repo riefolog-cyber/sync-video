@@ -347,7 +347,7 @@ def prova_hardware(r: Relazione) -> None:
     )
 
 
-def prova_spazio(r: Relazione, radice: Path) -> None:
+def prova_spazio(r: Relazione, _radice: Path) -> None:
     from config import (
         DEFAULT_EMBEDDING_CACHE_DIR,
         DEFAULT_EMBEDDING_MODEL,

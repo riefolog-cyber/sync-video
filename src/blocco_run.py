@@ -236,7 +236,7 @@ class BloccoRun:
             )
         return self
 
-    def __exit__(self, *exc: object) -> None:
+    def __exit__(self, *_exc: object) -> None:
         self.release()
 
     def __del__(self) -> None:

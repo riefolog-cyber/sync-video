@@ -3317,7 +3317,7 @@ def repair_segments_from_frames_from_words(
     mismatches: Sequence[Mapping[str, Any]],
     words_raw: list[Word],
     slide_texts: list[str],
-    total_duration: float,
+    _total_duration: float,  # conservato per compatibilita' firma; non usato
     options: SemanticOptions | None = None,
     context_seconds: float = 12.0,
     max_shift_seconds: float = 180.0,

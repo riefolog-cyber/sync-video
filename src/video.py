@@ -496,7 +496,7 @@ def _ripristina_video_precedente(output_path: Path) -> None:
 
 
 def _tentativi_encoding(
-    encoder: str, accelerato: bool, copia_audio: bool
+    encoder: str, _accelerato: bool, copia_audio: bool
 ) -> list[tuple[str, bool]]:
     """Le combinazioni (encoder, audio copiato) da provare, in ordine.
 
@@ -507,8 +507,8 @@ def _tentativi_encoding(
     L'ordine conta: si cambia PRIMA l'audio e solo dopo l'encoder. Riprovare la
     copia con libx264 quando l'errore e' chiaramente dell'audio (codec non
     ammesso in MP4) costava un encoding intero inutile prima di arrivare ad AAC.
-    Con ``accelerato=False`` i tentativi con libx264 sono duplicati e il dedup
-    li elimina, lasciando al piu' (encoder, copia) e (encoder, AAC).
+    I tentativi con libx264 sono sempre aggiunti e il dedup elimina i duplicati,
+    lasciando al piu' (encoder, copia) e (encoder, AAC).
     """
     tentativi: list[tuple[str, bool]] = [
         (encoder, copia_audio),
