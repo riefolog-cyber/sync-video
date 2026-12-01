@@ -44,6 +44,21 @@ def _numero_sicuro(valore: object) -> float:
     return numero if math.isfinite(numero) else 0.0
 
 
+def _json_sanitizzato(obj: object) -> object:
+    """Copia `obj` sostituendo float non finiti (NaN/Infinity) con 0.0.
+
+    `json.dumps(allow_nan=False)` li rifiuta: un report sporco letto da cache
+    (`json.loads` accetta `Infinity`) non deve rendere `_salva...` fallita.
+    """
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else 0.0
+    if isinstance(obj, dict):
+        return {k: _json_sanitizzato(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_json_sanitizzato(v) for v in obj]
+    return obj
+
+
 def _salva_report_e_riepilogo(
     report: dict[str, object], video_path: Path, cache_dir: Path
 ) -> bool:
@@ -53,6 +68,9 @@ def _salva_report_e_riepilogo(
     riscritta restava con link a PNG inesistenti.
     """
     report_path = cache_dir / "sync_report.json"
+    # `json.dumps(allow_nan=False)` rifiuta NaN/Infinity; sanitizza un report
+    # sporco (json.loads accetta `Infinity`) invece di far fallire la review.
+    report = cast("dict[str, object]", _json_sanitizzato(report))
     try:
         originale = report_path.read_bytes()
     except OSError:
@@ -72,34 +90,40 @@ def _salva_report_e_riepilogo(
         originale_riepilogo = riepilogo_path.read_bytes()
     except OSError:
         originale_riepilogo = None
-    scritto = scrivi_riepilogo(report, video_path, video_presente=video_path.exists())
-    if scritto is None:
-        # Rollback del report: non affermare "nessuno dei due" se il report e'
-        # gia' stato riscritto. Il riepilogo non scritto resta comunque.
+    def _rollback() -> None:
+        # "Nessuno dei due": ripristina report + riepilogo, rimuovendo i file
+        # appena creati se non esistevano.
         if originale is not None:
             with contextlib.suppress(OSError):
                 report_path.write_bytes(originale)
+        else:
+            with contextlib.suppress(OSError):
+                report_path.unlink(missing_ok=True)
+        if originale_riepilogo is not None:
+            with contextlib.suppress(OSError):
+                riepilogo_path.write_bytes(originale_riepilogo)
+        else:
+            with contextlib.suppress(OSError):
+                riepilogo_path.unlink(missing_ok=True)
+
+    scritto = scrivi_riepilogo(report, video_path, video_presente=video_path.exists())
+    if scritto is None:
+        # `scrivi_riepilogo` puo' tornare None ANCHE dopo aver scritto: rollback.
+        _rollback()
         log.error("   [Revisione] Riepilogo non scritto: non dichiaro successo.")
         return False
     # `json.loads` accetta NaN/Infinity e `nan != nan` e' sempre True: si
     # confronta il testo serializzato invece dell'oggetto.
-    atteso = json.dumps(report, ensure_ascii=False, indent=2)
+    atteso = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
     try:
         reale = report_path.read_text(encoding="utf-8")
     except OSError:
+        _rollback()
         return False
     if reale != atteso:
         # Rollback di report + riepilogo: "nessuno dei due" richiede di non
         # lasciare riepilogo scritto su un report non confermato.
-        if originale is not None:
-            with contextlib.suppress(OSError):
-                report_path.write_bytes(originale)
-        if originale_riepilogo is not None:
-            with contextlib.suppress(OSError):
-                riepilogo_path.write_bytes(originale_riepilogo)
-        elif riepilogo_path.exists():
-            with contextlib.suppress(OSError):
-                riepilogo_path.unlink()
+        _rollback()
         log.error("   [Revisione] Il report non e' stato aggiornato su disco.")
         return False
     return True

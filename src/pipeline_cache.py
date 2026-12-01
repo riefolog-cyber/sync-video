@@ -141,15 +141,16 @@ def save_sync_report(report: dict[str, object], cache_dir: Path | None = None) -
     """
     cd = cache_dir if cache_dir is not None else CACHE_DIR
     try:
-        atomic_write_text(cd / "sync_report.json", json.dumps(report, ensure_ascii=False, indent=2))
+        atomic_write_text(cd / "sync_report.json", json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
         log.debug("   Report di sincronizzazione salvato in cache (sync_report.json).")
         return True
     except OSError:
         log.debug("   Impossibile salvare il report di sincronizzazione (ignorato).")
         return False
-    except (TypeError, ValueError):
-        # `json.dumps` puo' sollevare per oggetti non serializzabili o riferimenti
-        # ciclici: un report incoerente non deve uccidere la pipeline.
+    except (TypeError, ValueError, OverflowError, RecursionError):
+        # `json.dumps` puo' sollevare per oggetti non serializzabili, riferimenti
+        # ciclici o strutture troppo annidate: un report incoerente non deve
+        # uccidere la pipeline. `allow_nan=False` rifiuta NaN/Infinity (JSON invalido).
         log.debug("   Report di sincronizzazione non serializzabile (ignorato).")
         return False
 
@@ -270,5 +271,7 @@ def save_cache(key: str, data: dict, cache_dir: Path | None = None) -> None:
     try:
         atomic_write_text(cache_path(key, cache_dir), json.dumps(data, ensure_ascii=False, indent=2))
         log.debug("   Cache salvata: %s", key)
-    except OSError as e:
+    except (OSError, TypeError, ValueError, OverflowError, RecursionError) as e:
+        # La cache e' un'ottimizzazione: un dato non serializzabile non deve
+        # uccidere una run che ha gia' il risultato in mano.
         log.debug("   Cache non salvata (%s): %s", key, e)

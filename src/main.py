@@ -292,7 +292,7 @@ def _save_sync_report(report: dict[str, object]) -> bool:
     """
     try:
         scritto = _save_sync_report_impl(report, cache_dir=CACHE_DIR)
-    except (OSError, TypeError, ValueError):
+    except (OSError, TypeError, ValueError, OverflowError, RecursionError):
         scritto = False
     # Impostare SOLO in caso di successo, e rimettere a False in caso di
     # fallimento: una scrittura successiva fallita non puo' lasciare il

@@ -20,7 +20,6 @@ from unittest import mock
 
 import numpy as np
 
-import pipeline_cache
 import pipeline_review
 import semantic_sync
 import subtitles
@@ -53,7 +52,9 @@ class TestReviewRobusta(unittest.TestCase):
     def _cache(self, tmp: Path, report: dict[str, Any]) -> Path:
         cache = tmp / ".cache"
         cache.mkdir(parents=True, exist_ok=True)
-        pipeline_cache.save_sync_report(report, cache_dir=cache)
+        # `save_sync_report` ora rifiuta NaN/Infinity (allow_nan=False): per
+        # seminare un cache SPORCO si scrive JSON grezzo (json.loads lo accetta).
+        (cache / "sync_report.json").write_text(json.dumps(report), encoding="utf-8")
         return cache
 
     def test_dubbio_sporco_non_crasha_review(self) -> None:
