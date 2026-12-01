@@ -1610,7 +1610,9 @@ def _ancore_valide(
         if int(s_f) != s_f:
             continue  # chiave slide non intera -> KeyError a valle
         slide = int(s_f)
-        if 2 <= slide <= total_slides and 0.0 <= t_f < total_duration and durata_valida:
+        # `durata_valida` PRIMA del confronto: `t_f < total_duration` su una
+        # durata non numerica solleva TypeError anche se durata_valida=False.
+        if durata_valida and 2 <= slide <= total_slides and 0.0 <= t_f < float(total_duration):
             valide[slide] = t_f
     if len(valide) != len(anchors):
         log.warning(

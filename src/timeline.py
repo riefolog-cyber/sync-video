@@ -1935,6 +1935,10 @@ def _number_from_word(word: str) -> int | None:
     # poi `[^0-9]` toglierebbe, fondendo due ASCII in un numero inesistente.
     if re.search(r"[0-9][^0-9]+[0-9]", word):
         return None
+    # Cifre Unicode (U+0664, U+FF14, ...) non sono numeri da fondere con
+    # quelle ASCII: prima `[^0-9]` le toglieva producendo slide-fantasma.
+    if any(c.isdigit() and not c.isascii() for c in word):
+        return None
     num_clean = re.sub(r"[^0-9]", "", word)
     if num_clean:
         return int(num_clean)
@@ -2516,6 +2520,16 @@ def reconcile_timeline(
     Returns:
         Lista di durate (una per slide, ordinate).
     """
+    # `total_duration` non e' validata sui tempi di slide: `nan <= 0` e'
+    # False e la durata non finita finirebbe nell'ultima slide.
+    if (
+        isinstance(total_duration, bool)
+        or not isinstance(total_duration, (int, float))
+        or not math.isfinite(float(total_duration))
+        or float(total_duration) <= 0
+    ):
+        raise ValueError(f"Durata audio non finita o non positiva ({total_duration!r}). Timeline non valida.")
+
     starts = [0.0] * (total_slides + 1)  # indice 0 inutilizzato
 
     for s_num in range(1, total_slides + 1):
