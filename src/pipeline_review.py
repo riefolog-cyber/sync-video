@@ -9,6 +9,7 @@ con lo shim (stesso schema di pipeline_cache / pipeline_report).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import time
@@ -51,20 +52,35 @@ def _salva_report_e_riepilogo(
     `--review` cancella le anteprime vecchie: se la pagina non veniva
     riscritta restava con link a PNG inesistenti.
     """
+    report_path = cache_dir / "sync_report.json"
     try:
-        save_sync_report(report, cache_dir=cache_dir)
-        scritto = scrivi_riepilogo(report, video_path, video_presente=video_path.exists())
+        originale = report_path.read_bytes()
+    except OSError:
+        originale = None
+    # Controllare il valore di `save_sync_report`: con un disco pieno non
+    # deve comunque scrivere `riepilogo.md` su un report non aggiornato.
+    try:
+        scritto_report = save_sync_report(report, cache_dir=cache_dir)
     except OSError as e:
-        log.error("   [Revisione] Impossibile salvare report/riepilogo (%s).", e)
+        log.error("   [Revisione] Impossibile salvare report (%s).", e)
         return False
+    if not scritto_report:
+        log.error("   [Revisione] Impossibile salvare report (%s).", report_path)
+        return False
+    scritto = scrivi_riepilogo(report, video_path, video_presente=video_path.exists())
     if scritto is None:
+        # Rollback del report: non affermare "nessuno dei due" se il report e'
+        # gia' stato riscritto. Il riepilogo non scritto resta comunque.
+        if originale is not None:
+            with contextlib.suppress(OSError):
+                report_path.write_bytes(originale)
         log.error("   [Revisione] Riepilogo non scritto: non dichiaro successo.")
         return False
     # `json.loads` accetta NaN/Infinity e `nan != nan` e' sempre True: si
     # confronta il testo serializzato invece dell'oggetto.
     atteso = json.dumps(report, ensure_ascii=False, indent=2)
     try:
-        reale = (cache_dir / "sync_report.json").read_text(encoding="utf-8")
+        reale = report_path.read_text(encoding="utf-8")
     except OSError:
         return False
     if reale != atteso:
@@ -142,7 +158,10 @@ def _write_boundary_previews(
     # Creare la cartella qui (non dentro il loop) evita che una pulizia
     # successiva la trovi "appena nata" e cancelli PNG appena scritti se i
     # nomi non coincidono esattamente.
-    review_dir.mkdir(parents=True, exist_ok=True)
+    # Non interrompere nulla: se `review` non puo' essere creata, si procede
+    # senza anteprime invece di uccidere --review.
+    with suppress(OSError):
+        review_dir.mkdir(parents=True, exist_ok=True)
     for i, item in enumerate(items):
         slide = _intero_sicuro(item.get("slide"))
         # Import differito da main (stesso schema di cache_maintenance): evita
@@ -150,11 +169,17 @@ def _write_boundary_previews(
         # dei test, che il riferimento diretto qui ignorerebbe.
         from main import boundary_review_sheet as _foglio
 
-        sheet = _foglio(
-            video_path,
-            _boundary_preview_moments(item),
-            review_dir / f"confine_slide{slide:02d}_{i:02d}.png",
-        )
+        try:
+            sheet = _foglio(
+                video_path,
+                _boundary_preview_moments(item),
+                review_dir / f"confine_slide{slide:02d}_{i:02d}.png",
+            )
+        except OSError:
+            # `_compose_sheet` puo' sollevare mkdir/save; la promessa e' di
+            # non interrompere nulla, e non di certificare un'anteprima che
+            # non e' stata scritta.
+            sheet = None
         if sheet is not None:
             item["preview"] = str(sheet)
             scritte.add(Path(sheet))
@@ -421,7 +446,11 @@ def _review_boundary_doubts(video_path: Path, *, cache_dir: Path) -> int:
         # Anche quando il controllo non e' girato, le anteprime della run
         # precedente non devono restare a indicare dubbi mai verificati.
         _write_boundary_previews(video_path, [], cache_dir / "review")
-        anchors["mentions_off"] = []
+        # NON marcare `mentions_off=[]`: quello significa "controllo eseguito
+        # con zero dubbi". Qui il controllo NON e' girato; lasciare la chiave
+        # assente fa ricalcolare, o se era sporca va rimossa. Altrimenti una
+        # `--review` successiva dichiarerebbe "niente da rivedere" con rc=0.
+        anchors.pop("mentions_off", None)
         report["anchors"] = anchors
         if not _salva_report_e_riepilogo(report, video_path, cache_dir):
             return 1

@@ -285,8 +285,10 @@ def _save_sync_report(report: dict[str, object]) -> bool:
     precedente e i chiamanti non devono pubblicarne i segmenti come nostri.
     """
     scritto = _save_sync_report_impl(report, cache_dir=CACHE_DIR)
-    if scritto:
-        _STATO_RUN.report_generato = True
+    # Impostare SOLO in caso di successo, e rimettere a False in caso di
+    # fallimento: una scrittura successiva fallita non puo' lasciare il
+    # marker `report_generato=True` di una precedente riuscita.
+    _STATO_RUN.report_generato = scritto
     return scritto
 
 
@@ -349,8 +351,16 @@ def _rimuovi_timeline_non_renderizzata() -> None:
     src = CACHE_DIR / "timeline_finale.json"
     dst = CACHE_DIR / "timeline_non_renderizzata.json"
     if src.exists():
-        with suppress(OSError):
+        try:
             os.replace(src, dst)
+        except OSError:
+            # `os.replace` fallito: non lasciare `timeline_finale.json` (che
+            # analysis_sync userebbe saltando il controllo senza_video) ne' una
+            # `timeline_non_renderizzata.json` stale. Fallback: rimuovere entrambi.
+            with suppress(OSError):
+                dst.unlink()
+            with suppress(OSError):
+                src.unlink()
     else:
         # Se non c'e' timeline finale, una diagnostica vecchia resterebbe sul
         # disco e verrebbe scambiata per quella della run corrente.

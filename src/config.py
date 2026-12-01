@@ -135,7 +135,7 @@ def _env_int(name: str, default: int) -> int:
         return default
     # Python accetta "1_000" come 1000: una variabile d'ambiente sporca non
     # deve essere silenziosamente interpretata come un valore valido.
-    if not re.fullmatch(r"[+-]?\d+", value.strip()):
+    if not re.fullmatch(r"[+-]?[0-9]+", value.strip()):
         log.warning("   Variabile %s non numerica ('%s'), uso default %d.", name, value, default)
         return default
     try:
@@ -193,7 +193,7 @@ def _env_float(name: str, default: float) -> float:
     value = os.environ.get(name)
     if value is None or value == "":
         return default
-    if not re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)", value.strip()):
+    if not re.fullmatch(r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?", value.strip()):
         log.warning("   Variabile %s non numerica ('%s'), uso default %s.", name, value, default)
         return default
     try:
@@ -454,11 +454,12 @@ def auto_thread_budget(kind: str = "generic") -> int:
         valore = os.environ.get(nome, "").strip()
         if not valore:
             return None
-        try:
-            numero = int(valore)
-        except ValueError:
+        # `int()` nudo accetta `1_000`, `+N`, spazi, cifre Unicode, e qui
+        # bypassava i tetti. Stessa durezza di `_env_int`.
+        if not re.fullmatch(r"[+-]?[0-9]+", valore):
             log.warning("   Variabile %s non numerica ('%s'), la ignoro.", nome, valore)
             return None
+        numero = int(valore)
         if numero < 1:
             log.warning("   Variabile %s non valida ('%s'), la ignoro.", nome, valore)
             return None
@@ -473,6 +474,10 @@ def auto_thread_budget(kind: str = "generic") -> int:
     if env_name:
         esplicito = _da_env(env_name)
         if esplicito is not None:
+            # Stessi tetti che i default rispettano: una variabile "sporca" non
+            # puo' alzare i limiti oltre quanto il progetto garantisce.
+            if kind == "ocr":
+                return min(esplicito, 6)
             return esplicito
     logici = _logical_cpus()
     fisici = _physical_cpus() or logici
@@ -2897,12 +2902,13 @@ def _intero_cli(nome: str, minimo: int) -> Callable[[str], int]:
     """
 
     def converti(valore: str) -> int:
-        try:
-            numero = int(valore)
-        except ValueError:
+        # `int()` nudo accetta `1_000`, `+N`, spazi, cifre Unicode; qui
+        # servono interi ASCII puliti.
+        if not re.fullmatch(r"[+-]?[0-9]+", valore.strip()):
             raise argparse.ArgumentTypeError(
                 f"{nome} vuole un intero (es. {nome}={minimo}), ricevuto {valore!r}"
             ) from None
+        numero = int(valore)
         if numero < minimo:
             raise argparse.ArgumentTypeError(f"{nome} deve essere un intero >= {minimo}, ricevuto {valore!r}")
         return numero

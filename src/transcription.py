@@ -101,7 +101,9 @@ _LANG_MAP = {
     "lit": "lt",
     "lav": "lv",
     "est": "et",
-    "gle": "ga",
+    # NOTA: "gle" NON va mappato a "ga": faster-whisper non ha la lingua "ga"
+    # (irlandese) nei token validi; `ValueError: 'ga' is not a valid language
+    # code` scatenerebbe dopo OCR. Meglio lasciarlo non mappato.
     "isl": "is",
     "kat": "ka",
     "mon": "mn",
@@ -153,15 +155,20 @@ def _compress_words(
         word_text = w["word"].lower()
         time_word = w["start"]
 
+        # L'ASR attacca spesso punteggiatura alle parole ("la.", "che,", "di;",
+        # "passiamo,"). Le stopword e le transizioni vanno confrontate sulla
+        # parola NUDA, e `min_word_len` non deve contare la punteggiatura.
+        nudo = word_text.strip(".,;:!?\"'()[]…").strip()
+
         # Le parole di transizione NON vengono mai filtrate
-        is_transition = word_text in transition_words
+        is_transition = nudo in transition_words
 
         # Non filtrare i numeri ("1", "2", "3"): sono cruciali per le ancore.
         # L'ASR li emette spesso punteggiati ("3.", "2,"): `isdigit()` li
         # scartava e la trascrizione compatta perdeva l'annuncio della slide.
-        numero = word_text.strip(".,;:!?\"'()[]").isdigit()
+        numero = nudo.strip(".,;:!?\"'()[]").isdigit()
         if not is_transition and (
-            word_text in stopwords or (len(word_text) < min_word_len and not numero)
+            nudo in stopwords or (len(nudo) < min_word_len and not numero)
         ):
             continue
 
@@ -694,7 +701,9 @@ def transcribe_with_openvino(
 
     # `--lang` puo' essere "ita+eng": `get_stopwords` conosce i codici OCR,
     # non quelli ISO di Whisper, quindi si prende il primo componente.
-    stopwords = get_stopwords(str(language).split("+", 1)[0].strip().lower())
+    # `get_stopwords` unisce le liste di TUTTE le componenti (`ita+eng`):
+    # pre-splittare qui annullava l'unione e lasciava le stopword inglesi.
+    stopwords = get_stopwords(str(language).strip().lower())
     transcript = _compress_words(all_words, stopwords)
 
     n_blocks = transcript.count("\n") + 1 if transcript else 0
@@ -1939,7 +1948,9 @@ def transcribe_with_whisper(
     # Compressione semantica
     # `--lang` puo' essere "ita+eng": `get_stopwords` conosce i codici OCR,
     # non quelli ISO di Whisper, quindi si prende il primo componente.
-    stopwords = get_stopwords(str(language).split("+", 1)[0].strip().lower())
+    # `get_stopwords` unisce le liste di TUTTE le componenti (`ita+eng`):
+    # pre-splittare qui annullava l'unione e lasciava le stopword inglesi.
+    stopwords = get_stopwords(str(language).strip().lower())
     transcript = _compress_words(all_words, stopwords)
 
     n_blocks = transcript.count("\n") + 1 if transcript else 0

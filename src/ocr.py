@@ -696,14 +696,20 @@ def _merge_testo_simile(nativo: str, ocr: str) -> str:
     che l'OCR ha letto e che non va perso. Senza questa distinzione, una
     pagina con testo ripetitivo perdeva l'unica frase realmente nuova.
     """
-    sim = difflib.SequenceMatcher(None, nativo.lower().strip(), ocr.lower().strip(), autojunk=False)
+    nativo_n = nativo.lower().strip()
+    ocr_n = ocr.lower().strip()
+    sim = difflib.SequenceMatcher(None, nativo_n, ocr_n, autojunk=False)
     if sim.ratio() < 0.85:
         return nativo + "\n" + ocr
+    # Slicing per conservare il case originale, applicando l'offset di eventuali
+    # spazi rimossi da `.strip()` sull'inizio. (La lunghezza di `.lower()` puo'
+    # differire in Unicode; per i casi ASCII coincide.)
+    lead = len(ocr) - len(ocr.lstrip())
     inserzioni = [
         testo
         for tag, _i1, _i2, j1, j2 in sim.get_opcodes()
         if tag == "insert"
-        for testo in [ocr[j1:j2].strip()]
+        for testo in [ocr[lead + j1 : lead + j2].strip()]
         # La soglia dei 20 caratteri salvava dai typo ma buttava via anche
         # contenuto nuovo legitimo ("... importante OGGI"). Si scartano solo
         # i residui di punteggiatura/spazi, non le parole brevi.

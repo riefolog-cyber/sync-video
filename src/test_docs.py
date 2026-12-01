@@ -112,8 +112,12 @@ def _conta_test(argomenti: str) -> int | None:
     def _verifica(suite: unittest.TestSuite) -> None:
         # `loadTestsFromName` NON solleva per un modulo inesistente: restituisce
         # un `_FailedTest` che `countTestCases()` conta come 1 test valido.
+        # `_FailedTest` da `discover` e' ANNIDATO dentro un TestSuite di modulo:
+        # un loop sul top-level non lo vedrebbe.
         for test in suite:
-            if type(test).__name__ == "_FailedTest":
+            if isinstance(test, unittest.TestSuite):
+                _verifica(test)
+            elif type(test).__name__ == "_FailedTest":
                 raise RuntimeError(f"modulo non caricabile: {test}")
 
     loader = unittest.TestLoader()
@@ -129,8 +133,10 @@ def _conta_test(argomenti: str) -> int | None:
             partenza = Path(m_s.group(1).strip('"').strip("'"))
             if not partenza.is_absolute():
                 partenza = RADICE / partenza
+        m_p = re.search(r"-p\s+(\S+)", argomenti)
+        pattern = m_p.group(1).strip('"').strip("'") if m_p else "test_*.py"
         try:
-            suite.addTests(loader.discover(str(partenza), pattern="test_*.py", top_level_dir=str(partenza)))
+            suite.addTests(loader.discover(str(partenza), pattern=pattern, top_level_dir=str(partenza)))
         except Exception as e:
             raise RuntimeError(f"discover non carica i test: {e}") from e
         _verifica(suite)

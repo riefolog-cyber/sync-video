@@ -909,8 +909,6 @@ def _preceded_by_determiner(words: list[Word], num_idx: int, lookback: int = 3) 
     for k in range(num_idx - 1, max(num_idx - lookback - 1, -1), -1):
         w = _normalize(words[k]["word"])
         if not w:
-            # Punteggiatura ("." / ","): `_normalize` la rende vuota, quindi
-            # il controllo su `_COUNT_BREAKS` non la vedeva mai.
             return False
         if w in _COUNT_BREAKS:
             return False
@@ -1930,10 +1928,13 @@ def _number_from_word(word: str) -> int | None:
     # "1.5" e' un decimale, "3-4" un intervallo, "2/3" una frazione:
     # buttare via i separatori li trasformava in slide 15, 34, 23 e poteva
     # creare ancore lontanissime da qualunque transizione reale.
-    if re.search(r"\d[.,/\-]\d", word):
+    # Due cifre separate da QUALUNQUE non-cifra (. , ; : ! ? ... separatori
+    # composti, cifre Unicode arabo-indico/fullwidth) non sono un numero:
+    # prima si compattavano in slide-fantasma (es. '3;4'->34).
+    if re.search(r"\d\D+\d", word):
         return None
-    num_clean = re.sub(r"[^\d]", "", word)
-    if num_clean and num_clean.isdigit():
+    num_clean = re.sub(r"[^0-9]", "", word)
+    if num_clean:
         return int(num_clean)
     return _ITALIAN_NUMBERS.get(word)
 
@@ -1970,8 +1971,8 @@ def _fine_frase(word: str) -> bool:
     # "…)", '."', ".,". Si ripuliscono QUEI residui, non le lettere.
     # Un solo regex a finalita' mista (virgole, virgolette, parentesi)
     # evita l'ordine degli `rstrip`: 'slide.",' chiude, 'slide,' no.
-    w = re.sub(r"[\s)\"'\],;]+$", "", word)
-    separatori = ".?!…"  # U+2026 e' l'ellissi che Whisper emette in italiano
+    w = re.sub(r"[\s)\"'\]\},;\u00bb\u201d\u2019\u00ab]+$", "", word)
+    separatori = ".?!…\u00bb\u201d\u2019"  # U+2026 ellissi; chiusure di citazione
     return bool(w) and all(c in separatori for c in w)
 
 
@@ -1984,8 +1985,8 @@ def _termina_frase(word: str) -> bool:
     Un numero con punto ("3.") e' invece un numero valido: per questo il
     controllo si applica alla parola CHIAVE, non a quella del numero.
     """
-    w = re.sub(r"[\s)\"'\],;]+$", "", word)
-    return bool(w) and w[-1] in ".?!…"
+    w = re.sub(r"[\s)\"'\]\},;\u00bb\u201d\u2019\u00ab]+$", "", word)
+    return bool(w) and w[-1] in ".?!…\u00bb\u201d\u2019"
 
 
 def _preceded_by_slide_word(words: list[Word], idx: int, lookback: int = 8) -> bool:

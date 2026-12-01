@@ -91,7 +91,9 @@ def _probe_video(out: Path) -> str:
     testo = (esito.stderr or "") + (esito.stdout or "")
     # Il fourcc ("0x31637661") contiene uno "0x..." che la regex delle
     # dimensioni potrebbe prendere per "0x31637661": lo si toglie.
-    testo = re.sub(r"0x[0-9a-fA-F]+", "", testo)
+    # Non cancellare `0xALTEZZA` dentro `LARGHEZZAxALTEZZA` (es. 640x360):
+    # `(?<!\d)` evita di mangiare l'altezza delle dimensioni.
+    testo = re.sub(r"(?<!\d)0x[0-9a-fA-F]+", "", testo)
     m = re.search(r"Video:\s*([A-Za-z0-9_]+).*?(\d{2,4})x(\d{2,4})", testo)
     if m:
         return f"{m.group(1).lower()},{m.group(2)},{m.group(3)}"

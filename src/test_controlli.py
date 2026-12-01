@@ -26,13 +26,32 @@ from hardware import project_root
 RADICE = project_root()
 WORKFLOW = RADICE / ".github" / "workflows" / "ci.yml"
 
-# Un passo eseguito dal workflow: `run: python -m <modulo> ...`.
-_RUN = re.compile(r"run:\s*python\s+-m\s+(?P<modulo>[A-Za-z_][\w.]*)")
+# Un passo eseguito dal workflow: `run: python -m <modulo> ...`, anche in
+# blocco `run: |`. NON matcha i commenti YAML.
+_RUN = re.compile(r"(?m)^\s*(?:python|python3)\s+-m\s+(?P<modulo>[A-Za-z_][\w.]*)")
 
 
 def _moduli_ci() -> set[str]:
-    testo = WORKFLOW.read_text(encoding="utf-8", errors="replace")
-    return {m.group("modulo") for m in _RUN.finditer(testo)}
+    # Parsare il YAML invece di una regex sul testo grezzo: `run: |`, commenti
+    # e `#` dentro il comando non devono spezzare la rilevazione.
+    import yaml
+
+    dati = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8", errors="replace")) or {}
+    comandi: list[str] = []
+    for job in (dati.get("jobs") or {}).values():
+        for step in job.get("steps") or []:
+            run = step.get("run")
+            if isinstance(run, str):
+                comandi.append(run)
+    moduli: set[str] = set()
+    for cmd in comandi:
+        for riga in cmd.splitlines():
+            if riga.lstrip().startswith("#"):
+                continue
+            m = _RUN.search(riga)
+            if m:
+                moduli.add(m.group("modulo"))
+    return moduli
 
 
 def _moduli_controlli() -> set[str]:

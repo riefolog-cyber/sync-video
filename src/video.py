@@ -56,8 +56,10 @@ def _resize_for_video(image_path: str, max_width: int, max_height: int) -> np.nd
         # letterboxato usato dalla verifica (che RIDIMENSIONA con LANCZOS):
         # una slide 101x101 generava un falso mismatch a 0.69 di similarita'.
         if image.width % 2 or image.height % 2:
+            # Minimo 2: `image.width - image.width % 2` su un 1px darebbe
+            # `resize((0,…))`, che solleva ValueError.
             image = image.resize(
-                (image.width - image.width % 2, image.height - image.height % 2),
+                (max(2, image.width - image.width % 2), max(2, image.height - image.height % 2)),
                 Image.Resampling.LANCZOS,
             )
             log.debug("   Dimensioni rese pari: %dx%d", image.width, image.height)
@@ -142,7 +144,8 @@ def _letterbox(img: Image.Image, canvas_w: int, canvas_h: int) -> Image.Image:
     if w > canvas_w or h > canvas_h:
         scale = min(canvas_w / w, canvas_h / h)
         w, h = int(w * scale), int(h * scale)
-    w, h = w - w % 2, h - h % 2
+    # Minimo 2: una slide 1x1 o sottile, dopo `w-w%2`, darebbe `resize((0,…))`.
+    w, h = max(2, w - w % 2), max(2, h - h % 2)
     resized = img.resize((w, h), Image.Resampling.LANCZOS) if (w, h) != img.size else img
     canvas = Image.new("RGB", (canvas_w, canvas_h), (0, 0, 0))
     canvas.paste(resized, ((canvas_w - w) // 2, (canvas_h - h) // 2))
@@ -1459,8 +1462,12 @@ def _compose_sheet(
         x = i * tile_width
         sheet.paste(tile, (x, 0))
         draw.text((x + 10, tile.height + 8), caption, fill=(0, 0, 0), font=font)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    sheet.save(out_path)
+    try:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        sheet.save(out_path)
+    except OSError:
+        # "un'anteprima mancante non deve mai interrompere la run"
+        return None
     return out_path
 
 

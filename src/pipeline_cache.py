@@ -95,30 +95,36 @@ def save_final_timeline(
     un file sbagliato.
     """
     cd = cache_dir if cache_dir is not None else CACHE_DIR
-    cd.mkdir(parents=True, exist_ok=True)
-    entries: list[dict[str, float]] = []
-    if sequence is not None:
-        # Sequenza MOSTRATA: puo' contenere lo stesso numero di slide piu'
-        # volte (--skip-slides), che un dict per numero non rappresenta.
-        # Va ordinata per tempo: intervalli negativi altrimenti prodotti.
-        ordinata = sorted(sequence, key=lambda voce: float(voce[1]))
-        starts = [float(t) for _, t in ordinata]
-        for i, (s, t) in enumerate(ordinata):
-            end = starts[i + 1] if i + 1 < len(starts) else total_duration
-            entries.append(
-                {"slide": int(s), "start": round(float(t), 3), "end": round(float(end), 3)}
-            )
-    else:
-        ordered = sorted(timeline)
-        for i, s in enumerate(ordered):
-            end = timeline[ordered[i + 1]] if i + 1 < len(ordered) else total_duration
-            entries.append({"slide": s, "start": round(float(timeline[s]), 3), "end": round(float(end), 3)})
     path = cd / "timeline_finale.json"
     try:
+        cd.mkdir(parents=True, exist_ok=True)
+        entries: list[dict[str, float]] = []
+        if sequence is not None:
+            # Sequenza MOSTRATA: puo' contenere lo stesso numero di slide piu'
+            # volte (--skip-slides), che un dict per numero non rappresenta.
+            # Va ordinata per tempo: intervalli negativi altrimenti prodotti.
+            ordinata = sorted(sequence, key=lambda voce: float(voce[1]))
+            starts = [float(t) for _, t in ordinata]
+            for i, (s, t) in enumerate(ordinata):
+                end = starts[i + 1] if i + 1 < len(starts) else total_duration
+                entries.append(
+                    {"slide": int(s), "start": round(float(t), 3), "end": round(float(end), 3)}
+                )
+        else:
+            # Ordinare per TEMPO di inizio, non per numero di slide: una
+            # timeline non monotonica produrrebbe `end < start`.
+            ordered = sorted(timeline, key=lambda s: float(timeline[s]))
+            for i, s in enumerate(ordered):
+                end = (
+                    float(timeline[ordered[i + 1]]) if i + 1 < len(ordered) else total_duration
+                )
+                entries.append({"slide": s, "start": round(float(timeline[s]), 3), "end": round(float(end), 3)})
         atomic_write_text(path, json.dumps(entries, ensure_ascii=False))
-    except OSError:
+    except (OSError, ValueError, TypeError, OverflowError):
+        # Contratto: se la scrittura fallisce il file precedente viene RIMOSSO,
+        # e i dati non validi non propagano lasciando una timeline stale.
         with contextlib.suppress(OSError):
-            path.unlink()
+            path.unlink(missing_ok=True)
         raise
     log.info("   Timeline finale salvata in cache per la verifica (timeline_finale.json).")
 

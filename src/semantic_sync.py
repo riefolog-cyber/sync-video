@@ -1593,18 +1593,23 @@ def _ancore_valide(
     """
     if not anchors:
         return {}
-    valide = {
-        s: t
-        for s, t in anchors.items()
-        if 2 <= s <= total_slides and 0.0 <= t < total_duration
-    }
+    durata_valida = isinstance(total_duration, (int, float)) and math.isfinite(total_duration) and total_duration > 0
+    valide: dict[int, float] = {}
+    for s, t in anchors.items():
+        if isinstance(s, bool) or int(s) != s:
+            continue  # chiave slide non intera -> KeyError a valle
+        if not isinstance(t, (int, float)) or isinstance(t, bool) or not math.isfinite(t):
+            continue
+        slide = int(s)
+        if 2 <= slide <= total_slides and 0.0 <= float(t) < total_duration and durata_valida:
+            valide[slide] = float(t)
     if len(valide) != len(anchors):
         log.warning(
             "   [Semantico] Scartate %d ancore fuori portata (indice slide fuori "
             "2..%d o tempo fuori [0, %.1fs)).",
             len(anchors) - len(valide),
             total_slides,
-            total_duration,
+            total_duration if durata_valida else 0.0,
         )
     return valide
 
