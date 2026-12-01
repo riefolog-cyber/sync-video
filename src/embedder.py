@@ -52,8 +52,7 @@ class Embedder(Protocol):
 class _FastEmbedEmbedder:
     """Backend fastembed: wrappa i due passi di semantic_sync senza duplicarli."""
 
-    def __init__(self, model_obj: object, embed_fn: Callable[[Sequence[str]], np.ndarray]) -> None:
-        self._model = model_obj
+    def __init__(self, _model_obj: object, embed_fn: Callable[[Sequence[str]], np.ndarray]) -> None:
         self._fn = embed_fn
 
     def embed(self, texts: Sequence[str]) -> np.ndarray:
