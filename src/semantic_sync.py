@@ -393,6 +393,10 @@ def _normalizza_l2_in_place(mat: np.ndarray) -> np.ndarray:
     """
     if mat.size == 0:
         return mat
+    # `np.divide(..., out=mat)` con dtype intero/bool -> UFuncOutputCastingError.
+    # Converti in floating se non lo e' gia' (in-place resta per gli array float).
+    if not np.issubdtype(mat.dtype, np.floating):
+        mat = mat.astype(np.float32) if mat.dtype == np.float32 else mat.astype(np.float64)
     norme = np.linalg.norm(mat, axis=1, keepdims=True)
     return cast(np.ndarray, np.divide(mat, np.maximum(norme, 1e-9), out=mat))
 
@@ -1521,10 +1525,15 @@ def _clamp_monotono(
     prev_t = float(timeline.get(1, 0.0))
     displaced: list[int] = []
     for s in range(2, total_slides + 1):
+        if s not in timeline:
+            # timeline incompleta: ValueError pulito come `reconcile_timeline`,
+            # non KeyError crudo. (`_clamp_monotono` e' chiamata prima.)
+            raise ValueError(f"Slide {s} mancante dalla timeline. Timeline non valida.")
+        cur = float(timeline[s])
         # `+0.5` SOLO se non-monotona; una slide gia' strettamente dopo non va
         # alzata (era `max(timeline[s], prev_t+0.5)` incondizionato).
-        clamped = prev_t + 0.5 if timeline[s] <= prev_t else timeline[s]
-        if s in anchor_slides and clamped > timeline[s] + 1e-6:
+        clamped = prev_t + 0.5 if cur <= prev_t else cur
+        if s in anchor_slides and clamped > cur + 1e-6:
             displaced.append(s)
         timeline[s] = clamped
         prev_t = timeline[s]

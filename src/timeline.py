@@ -688,6 +688,8 @@ def _extract_audio_slide_flow(
     # `transitions` ordinate cronologicamente + riconciliata: senza, un trigger
     # fuori ordine produce slide non strettamente crescenti (reconcile -> error).
     transitions = sorted(transitions)
+    # Clamp: al piu' total_slides-1 transizioni; non emettere chiavi > total_slides.
+    transitions = transitions[: max(0, total_slides - 1)]
     timeline: dict[int, float] = {1: 0.0}
     for i, t in enumerate(transitions):
         timeline[i + 2] = t
@@ -1710,6 +1712,10 @@ def _lis_anchors(refs: dict[int, float]) -> dict[int, float]:
         return {}
     import bisect
 
+    # Nessuna NaN/inf: `not (nan>x)` e' sempre True, avvelenerebbe `last_t`.
+    refs = {s: t for s, t in refs.items() if math.isfinite(t)}
+    if not refs:
+        return {}
     items = sorted(refs.items(), key=lambda kv: (kv[1], kv[0]))
     seq = [s for s, _ in items]
     n = len(seq)
@@ -2019,6 +2025,9 @@ def _number_from_word(word: str) -> int | None:
         # `abc3`,`v3`,`slitta3` -> None. `[^\W\d_]` matcha una lettera.
         if re.search(r"[^\W\d_]", word):
             return None
+        # `+`/`-`/`_` non sono cifre ne' lettere: `-3,+3,3_,_3,3-` -> None.
+        if re.search(r"[+\-_]", word):
+            return None
         return int(num_clean)
     return _ITALIAN_NUMBERS.get(word)
 
@@ -2056,7 +2065,10 @@ def _fine_frase(word: str) -> bool:
     # Un solo regex a finalita' mista (virgole, virgolette, parentesi)
     # evita l'ordine degli `rstrip`: 'slide.",' chiude, 'slide,' no.
     w = re.sub(r"[\s)\"'\]\},;\u00bb\u201d\u2019\u00ab]+$", "", word)
-    separatori = ".?!…\u00bb\u201d\u2019"  # U+2026 ellissi; chiusure di citazione
+    separatori = ".?!…;\u00bb\u201d\u2019"  # U+2026 ellissi; `;` separa clausa; chiusure
+    # `;` autonomo o attaccato chiude come `.`, non va rimosso poi ignorato.
+    if re.fullmatch(r";+", word.strip()) or word.strip().endswith(";"):
+        return True
     return bool(w) and all(c in separatori for c in w)
 
 
@@ -2070,7 +2082,10 @@ def _termina_frase(word: str) -> bool:
     controllo si applica alla parola CHIAVE, non a quella del numero.
     """
     w = re.sub(r"[\s)\"'\]\},;\u00bb\u201d\u2019\u00ab]+$", "", word)
-    return bool(w) and w[-1] in ".?!…\u00bb\u201d\u2019"
+    # `;` finale chiude la clausa (come `.`), non va rimosso e ignorato.
+    if word.rstrip().endswith(";"):
+        return True
+    return bool(w) and w[-1] in ".?!…;\u00bb\u201d\u2019"
 
 
 def _preceded_by_slide_word(words: list[Word], idx: int, lookback: int = 8) -> bool:
