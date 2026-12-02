@@ -52,6 +52,16 @@ _NOT_SLIDE_WORDS = frozenset(
         "slavori",
         "slip",
         "sloop",
+        # Parole italiane vere che iniziano per "sl" e non sono "slide":
+        # fuzzy `sl...`+scheletro le accettava (D5) -> ancora fantasma.
+        "sloveno",
+        "slalom",
+        "slum",
+        "slegato",
+        "slegata",
+        "slegare",
+        "sleale",
+        "slegale",
     }
 )
 
