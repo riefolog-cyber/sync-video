@@ -168,6 +168,7 @@ from ocr import (
 # CACHE_DIR di QUESTO modulo: i test fanno `main.CACHE_DIR = tmpdir` e
 # devono vedere il cambio (gli alias puri puntavano a config.CACHE_DIR).
 # =====================================================================
+from pipeline_cache import _json_sanitizzato
 from pipeline_cache import cache_path as _cache_path_impl
 from pipeline_cache import clean_orphan_cache as _clean_orphan_cache_impl
 from pipeline_cache import file_hash as _file_hash
@@ -420,8 +421,14 @@ def _invalida_artefatti_run(
         # `dati.get("motivo_interruzione") or messaggio` faceva dire a --review
         # e al riepilogo la causa di un abort precedente, non di questo.
         dati["motivo_interruzione"] = motivo or messaggio
-        with suppress(OSError):
-            atomic_write_text(rapporto, json.dumps(dati, ensure_ascii=False, indent=2))
+        with suppress(OSError, ValueError):
+            # `_json_sanitizzato` + `allow_nan=False` (come `_save_sync_report`):
+            # non riemettere NaN/Infinity; surrogato `\ud800` -> UnicodeEncodeError
+            # e' ValueError, non OSError, e non deve impedire `_abort`.
+            atomic_write_text(
+                rapporto,
+                json.dumps(_json_sanitizzato(dati), ensure_ascii=False, indent=2, allow_nan=False),
+            )
             scritto_report = True
         if not scritto_report:
             log.warning(
