@@ -91,6 +91,10 @@ _CLOSING_MARKERS = frozenset({
 # indicano un passaggio reale e non un ripasso finale (es. "chiudiamo questo
 # argomento e passiamo alla slide 5"): in quel caso l'ancora è legittima.
 _TRANSITION_VERBS = frozenset({"passiamo", "procediamo", "andiamo", "ora"})
+# Per la cancellazione della chiusura NON si usa `_TRANSITION_VERBS`: `"ora"`
+# e' avverbio comune ("chiudiamo ora con la slide 14") non transizione, e
+# ritornerebbe False annullando `_CLOSING_MARKERS`.
+_CLOSING_CANCEL_VERBS = frozenset({"passiamo", "procediamo", "andiamo"})
 
 
 def _is_closing_recap(
@@ -102,7 +106,7 @@ def _is_closing_recap(
     non una transizione di inizio sezione: non deve diventare un'ancora."""
     for w in reversed(words[max(0, slide_word_idx - lookback):slide_word_idx]):
         token = _normalize(w["word"])
-        if token in _TRANSITION_VERBS:
+        if token in _CLOSING_CANCEL_VERBS:
             return False
         if token in _CLOSING_MARKERS:
             return True
@@ -748,9 +752,16 @@ def _collect_transitions(
     triggers = {"passiamo", "procediamo", "andiamo"}
     # Scandisci in ordine cronologico: `words` puo' non essere ordinato per
     # `start`, e `_find_block_transition` legge `start` grezzo.
+    def _start_key(i: int) -> float:
+        try:
+            t = float(words[i]["start"])  # type: ignore[arg-type]
+        except (TypeError, ValueError, OverflowError):
+            return float("inf")
+        return t if math.isfinite(t) else float("inf")
+
     trigger_indices = sorted(
         (i for i, w in enumerate(words) if _normalize(w["word"]) in triggers),
-        key=lambda i: (words[i]["start"], i),
+        key=lambda i: (_start_key(i), i),
     )
 
     transitions: list[float] = []
@@ -892,10 +903,16 @@ def _collect_slide_references(
     Nota: il recupero delle citazioni a posteriori (recap) richiede TUTTE le
     menzioni: usare ``_collect_slide_mentions`` + ``_recover_first_in_order``.
     """
-    mentions = _collect_slide_mentions(words, total_slides, include_slide_one)
-    # Prima menzione in ordine, non last-wins: una citazione a posteriori
-    # (recap "come dicevo nella slide N") non deve spostare l'ancora in avanti.
-    return {s: times[0] for s, times in mentions.items() if times}
+    # Scarta i CONTEGGI (`is_count`): una quantita' ("le 3 slide", "copre le 3
+    # slide") non e' una transizione di inizio pagina. `_collect_slide_mentions`
+    # butta il flag; usa `_collect_slide_mention_kinds`. Prima transizione.
+    kinds = _collect_slide_mention_kinds(words, total_slides, include_slide_one)
+    out: dict[int, float] = {}
+    for s, items in kinds.items():
+        real = [t for t, is_count in sorted(items) if not is_count]
+        if real:
+            out[s] = real[0]
+    return out
 
 
 # Determinanti e quantificatori che, precedendo un numero, lo rendono un CONTEGGIO
@@ -1998,6 +2015,10 @@ def _number_from_word(word: str) -> int | None:
         return None
     num_clean = re.sub(r"[^0-9]", "", word)
     if num_clean:
+        # Solo parole che SONO un numero, non contengono una cifra: `x3`,`3x`,
+        # `abc3`,`v3`,`slitta3` -> None. `[^\W\d_]` matcha una lettera.
+        if re.search(r"[^\W\d_]", word):
+            return None
         return int(num_clean)
     return _ITALIAN_NUMBERS.get(word)
 
@@ -2145,7 +2166,7 @@ def _is_slide_word(word: str) -> bool:
     w = _normalize(word)
     if not w:
         return False
-    if w in _NOT_SLIDE_WORDS:
+    if w in _NOT_SLIDE_WORDS or re.sub(r"[0-9]+$", "", w) in _NOT_SLIDE_WORDS:
         return False
     if w in _SLIDE_WORDS:
         return True
@@ -2172,9 +2193,16 @@ def _embedded_slide_number(w_norm: str) -> int | None:
     """
     if not w_norm.startswith("sl"):
         return None
-    n = _number_from_word(w_norm)
-    if n is not None:
-        return n
+    # Forma digitale FUSA dopo uno stem slide: "slaib6"->6. NON una cifra su
+    # parola estranea ("slitta3"->None): stem escluso / non-slide. `_number_from_word`
+    # puro non basta (rifiuta lettere+cifra).
+    m = re.search(r"[0-9]+$", w_norm)
+    if m:
+        stem = w_norm[: m.start()]
+        if stem in _NOT_SLIDE_WORDS:
+            return None
+        if len(stem) >= 3 and stem.startswith("sl") and _skeleton(stem).startswith("sl"):
+            return int(m.group())
     for stem_len in range(3, len(w_norm)):
         suffix = w_norm[stem_len:]
         val = _ITALIAN_NUMBERS.get(suffix)

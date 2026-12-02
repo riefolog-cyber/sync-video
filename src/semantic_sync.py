@@ -989,6 +989,10 @@ def zscore_matrix(sim: np.ndarray) -> np.ndarray:
     domina più la DP. Colonna costante (std=0) → 0 (neutra).
     """
     m = np.array(sim, dtype=np.float64, copy=True)
+    # Nessuna NaN/inf: `maschera=std<soglia` e' False per nan e `np.argmax`
+    # sceglierebbe la slide NaN. Pulisci come `competition_matrix`.
+    if not np.isfinite(m).all():
+        np.copyto(m, 0.0, where=~np.isfinite(m))
     std = m.std(axis=0)
     # Soglia assoluta (non 1e-9): una colonna quasi-costante (segnaposto OCR,
     # OCR illeggibile) ha std dell'ordine di 1e-3 e la divisione gonfiava il
