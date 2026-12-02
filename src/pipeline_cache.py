@@ -133,7 +133,7 @@ def save_final_timeline(
 
 
 def _sanitizza_str(s: str) -> str:
-    """Rimuove surrogati Unicode isolati (`\ud800`): `json.dumps(ensure_ascii=False)`
+    """Rimuove surrogati Unicode isolati (U+D800): `json.dumps(ensure_ascii=False)`
     + scrittura UTF-8 altrimenti solleverebbe `UnicodeEncodeError`."""
     return s.encode("utf-8", "replace").decode("utf-8")
 
