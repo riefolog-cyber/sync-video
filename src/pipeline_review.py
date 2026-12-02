@@ -49,10 +49,12 @@ def _json_sanitizzato(obj: object, _in_corso: set[int] | None = None) -> object:
 
     `json.dumps(allow_nan=False)` li rifiuta: un report sporco letto da cache
     (`json.loads` accetta `Infinity`) non deve rendere `_salva...` fallita.
-    Ricorre in dict/list/tuple; rifiuta riferimenti ciclici (`ValueError`).
+    Ricorre in dict/list/tuple; pulisce stringhe e CHIAVI; rifiuta cicli/collisioni.
     """
     if isinstance(obj, float):
         return obj if math.isfinite(obj) else 0.0
+    if isinstance(obj, str):
+        return obj.encode("utf-8", "replace").decode("utf-8")
     if isinstance(obj, (dict, list, tuple)):
         in_corso = _in_corso if _in_corso is not None else set()
         oid = id(obj)
@@ -61,7 +63,13 @@ def _json_sanitizzato(obj: object, _in_corso: set[int] | None = None) -> object:
         in_corso.add(oid)
         try:
             if isinstance(obj, dict):
-                return {k: _json_sanitizzato(v, in_corso) for k, v in obj.items()}
+                result: dict[str, object] = {}
+                for k, v in obj.items():
+                    key = (k if isinstance(k, str) else str(k)).encode("utf-8", "replace").decode("utf-8")
+                    if key in result:
+                        raise ValueError(f"collisione chiave JSON: {key!r}")
+                    result[key] = _json_sanitizzato(v, in_corso)
+                return result
             return [_json_sanitizzato(v, in_corso) for v in obj]
         finally:
             in_corso.discard(oid)

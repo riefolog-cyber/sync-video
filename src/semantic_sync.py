@@ -1517,7 +1517,9 @@ def _clamp_monotono(
     prev_t = float(timeline.get(1, 0.0))
     displaced: list[int] = []
     for s in range(2, total_slides + 1):
-        clamped = max(timeline[s], prev_t + 0.5)
+        # `+0.5` SOLO se non-monotona; una slide gia' strettamente dopo non va
+        # alzata (era `max(timeline[s], prev_t+0.5)` incondizionato).
+        clamped = prev_t + 0.5 if timeline[s] <= prev_t else timeline[s]
         if s in anchor_slides and clamped > timeline[s] + 1e-6:
             displaced.append(s)
         timeline[s] = clamped

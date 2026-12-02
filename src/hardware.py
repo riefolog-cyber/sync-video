@@ -392,7 +392,10 @@ def _read_encoder_cache() -> frozenset[str] | None:
     # encoder anche dopo un aggiornamento di ffmpeg.
     if not math.isfinite(float(ts)):
         return None
-    if time.time() - float(ts) > _CACHE_VALID_SECONDS:
+    # Scadenza bidirezionale: `ts` nel futuro (orologio avanzato, file copiato,
+    # cache scritta a mano) rendeva `time.time()-ts` negativo e non scadiva mai.
+    now = time.time()
+    if float(ts) > now or now - float(ts) > _CACHE_VALID_SECONDS:
         return None
     encoders = data.get("encoders")
     if not isinstance(encoders, list) or not all(isinstance(e, str) for e in encoders):

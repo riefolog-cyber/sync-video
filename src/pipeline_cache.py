@@ -132,11 +132,19 @@ def save_final_timeline(
     log.info("   Timeline finale salvata in cache per la verifica (timeline_finale.json).")
 
 
+def _sanitizza_str(s: str) -> str:
+    """Rimuove surrogati Unicode isolati (`\ud800`): `json.dumps(ensure_ascii=False)`
+    + scrittura UTF-8 altrimenti solleverebbe `UnicodeEncodeError`."""
+    return s.encode("utf-8", "replace").decode("utf-8")
+
+
 def _json_sanitizzato(obj: object, _in_corso: set[int] | None = None) -> object:
     """Copia `obj` sostituendo float non finiti (NaN/Infinity) con 0.0, ricorrente
-    in dict/list/tuple; rifiuta riferimenti ciclici (`ValueError`)."""
+    in dict/list/tuple; pulisce stringhe e CHIAVI; rifiuta cicli e collisioni."""
     if isinstance(obj, float):
         return obj if math.isfinite(obj) else 0.0
+    if isinstance(obj, str):
+        return _sanitizza_str(obj)
     if isinstance(obj, (dict, list, tuple)):
         in_corso = _in_corso if _in_corso is not None else set()
         oid = id(obj)
@@ -145,7 +153,13 @@ def _json_sanitizzato(obj: object, _in_corso: set[int] | None = None) -> object:
         in_corso.add(oid)
         try:
             if isinstance(obj, dict):
-                return {k: _json_sanitizzato(v, in_corso) for k, v in obj.items()}
+                result: dict[str, object] = {}
+                for k, v in obj.items():
+                    key = _sanitizza_str(k if isinstance(k, str) else str(k))
+                    if key in result:
+                        raise ValueError(f"collisione chiave JSON: {key!r}")
+                    result[key] = _json_sanitizzato(v, in_corso)
+                return result
             return [_json_sanitizzato(v, in_corso) for v in obj]
         finally:
             in_corso.discard(oid)
@@ -292,7 +306,10 @@ def save_cache(key: str, data: dict, cache_dir: Path | None = None) -> None:
     prossima esecuzione, non la run corrente.
     """
     try:
-        atomic_write_text(cache_path(key, cache_dir), json.dumps(data, ensure_ascii=False, indent=2))
+        atomic_write_text(
+            cache_path(key, cache_dir),
+            json.dumps(_json_sanitizzato(data), ensure_ascii=False, indent=2, allow_nan=False),
+        )
         log.debug("   Cache salvata: %s", key)
     except (OSError, TypeError, ValueError, OverflowError, RecursionError) as e:
         # La cache e' un'ottimizzazione: un dato non serializzabile non deve

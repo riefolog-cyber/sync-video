@@ -237,7 +237,7 @@ class TestEncoderCache(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d, self._con_cache(Path(d)), self._con_fingerprint("X/Y"):
             (Path(d) / "hardware.json").write_text(
-                json.dumps({"fingerprint": "X/Y", "ts": 9e9, "encoders": ["h264_qsv"]}),
+                json.dumps({"fingerprint": "X/Y", "ts": __import__("time").time(), "encoders": ["h264_qsv"]}),
                 encoding="utf-8",
             )
             with patch.object(hw.subprocess, "run", side_effect=AssertionError("ffmpeg non doveva partire")):

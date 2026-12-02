@@ -206,7 +206,9 @@ def extract_slide_anchors(
         # Troppe frasi "blocco successivo" non devono generare ancore oltre il
         # numero reale di slide del PDF (ignorate dal DP, ma confondono i log).
         transitions = _collect_transitions(words, window_seconds)
-        return {i + 2: t for i, t in enumerate(transitions[: max(0, total_slides - 1)])}
+        # `_lis_anchors`: ordine temporale strettamente crescente + sottosequenza.
+        anchors = {i + 2: t for i, t in enumerate(sorted(transitions)[: max(0, total_slides - 1)])}
+        return _lis_anchors(anchors)
     mention_kinds = _collect_slide_mention_kinds(words, total_slides)
     # Un conteggio in apertura ("copre le 13 slide") non e' un annuncio: se non
     # c'e' NESSUNA menzione reale, restituire il conteggio come ancora faceva
@@ -669,10 +671,16 @@ def _extract_audio_slide_flow(
     )
 
     # Mappa sequenziale: 1ª occorrenza = slide 2, 2ª = slide 3, ecc.
+    # `transitions` ordinate cronologicamente + riconciliata: senza, un trigger
+    # fuori ordine produce slide non strettamente crescenti (reconcile -> error).
+    transitions = sorted(transitions)
     timeline: dict[int, float] = {1: 0.0}
     for i, t in enumerate(transitions):
         timeline[i + 2] = t
-
+    try:
+        reconcile_timeline(timeline, total_slides, total_duration)
+    except ValueError:
+        return None
     return timeline
 
 
@@ -728,7 +736,12 @@ def _collect_transitions(
     blocco successivo/prossimo"."""
     # Parole che introducono una transizione di blocco
     triggers = {"passiamo", "procediamo", "andiamo"}
-    trigger_indices = [i for i, w in enumerate(words) if _normalize(w["word"]) in triggers]
+    # Scandisci in ordine cronologico: `words` puo' non essere ordinato per
+    # `start`, e `_find_block_transition` legge `start` grezzo.
+    trigger_indices = sorted(
+        (i for i, w in enumerate(words) if _normalize(w["word"]) in triggers),
+        key=lambda i: (words[i]["start"], i),
+    )
 
     transitions: list[float] = []
     chiusure_usate: set[int] = set()
@@ -772,7 +785,8 @@ def _complete_transitions(
     min_known = max(3, (total_slides + 1) // 2)  # slide 1 + transizioni richieste
     if 1 + len(transitions) < min_known:
         return None
-    anchors = {i + 2: t for i, t in enumerate(transitions)}
+    # `transitions` ordinate; `_lis_anchors` recupera sotto-sequenza crescente.
+    anchors = _lis_anchors({i + 2: t for i, t in enumerate(sorted(transitions))})
     return _complete_from_anchors(anchors, total_slides, total_duration)
 
 
@@ -821,6 +835,13 @@ def _extract_slide_audio_flow(
                 prev_time = timeline[s]
 
     if len(timeline) >= total_slides:
+        # Valida come reconcile_timeline: slide < total_duration, strettamente
+        # crescente, durata finale positiva. Una slide oltre la fine audio non
+        # e' una timeline affidabile.
+        try:
+            reconcile_timeline(timeline, total_slides, total_duration)
+        except ValueError:
+            return _complete_from_anchors(refs, total_slides, total_duration)
         return timeline
 
     # --- Riferimenti fuori ordine: ancore LIS + interpolazione ---

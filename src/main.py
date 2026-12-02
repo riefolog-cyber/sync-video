@@ -421,7 +421,7 @@ def _invalida_artefatti_run(
         # `dati.get("motivo_interruzione") or messaggio` faceva dire a --review
         # e al riepilogo la causa di un abort precedente, non di questo.
         dati["motivo_interruzione"] = motivo or messaggio
-        with suppress(OSError, ValueError):
+        with suppress(OSError, ValueError, RecursionError):
             # `_json_sanitizzato` + `allow_nan=False` (come `_save_sync_report`):
             # non riemettere NaN/Infinity; surrogato `\ud800` -> UnicodeEncodeError
             # e' ValueError, non OSError, e non deve impedire `_abort`.

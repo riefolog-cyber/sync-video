@@ -559,6 +559,9 @@ def _build_video_ffmpeg(
         raise FileNotFoundError(f"File audio non trovato: {audio}")
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    # `fps <= 0` viene passato tale e quale a `-vf fps=`: ffmpeg rifiuta. Clampa
+    # a minimo 1 sanitizzato sia per il minimo-frame sia per il filtro.
+    fps = max(1, int(fps))
     _pulisci_temporanei_vecchi(output_path)
     if encoder_out is not None:
         encoder_out.clear()
@@ -882,6 +885,7 @@ def _build_video_moviepy(
     # sul file finale: un write interrotto (disco pieno, codec, Ctrl+C)
     # lasciava un MP4 troncato al nome canonico, e il backup del video buono
     # non veniva mai ripristinato (solo il ramo ffmpeg lo fa).
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     fd_tmp, nome_tmp = tempfile.mkstemp(
         prefix=output_path.stem + ".", suffix=".tmp.mp4", dir=output_path.parent
     )

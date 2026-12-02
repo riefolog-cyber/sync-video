@@ -746,6 +746,10 @@ def _render_page(args: tuple[str, int, str, int]) -> tuple[str, int]:
     un'altra e' peggio di un'omissione).
     """
     pdf_path, page_num, output_path, dpi_richiesto = args
+    # `dpi <= 0` non e' un render valido: clampa a minimo 1 PRIMA del cap-pixel
+    # (la `max(1,...)` esisteva solo nel ramo cap-pixel) e usa il valore clampato
+    # anche per sidecar `.dpi`/`_ULTIMO_DPI_EFFETTIVO`.
+    dpi_richiesto = max(1, int(dpi_richiesto))
     dpi = dpi_richiesto
     doc = fitz.open(str(pdf_path))
     try:
