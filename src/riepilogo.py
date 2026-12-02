@@ -94,6 +94,8 @@ def _dubbi(anchors: dict[str, Any]) -> list[str]:
         slide = _intero_sicuro(item.get("slide"))
         mention = _float_sicuro(item.get("mention"))
         declared = _float_sicuro(item.get("declared"))
+        if mention == declared:
+            continue  # non e' un dubbio: annuncio e video coincidono
         verso = "in ritardo" if mention < declared else "in anticipo"
         riga = (
             f"- slide {slide}: annunciata a {format_time(mention)} ma mostrata da "

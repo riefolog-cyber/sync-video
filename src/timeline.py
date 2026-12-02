@@ -715,7 +715,7 @@ def _find_block_transition(
     # con NaN non ha un intervallo finito. Si scarta il trigger, non la frase.
     try:
         start_time = float(words[idx]["start"])
-    except (TypeError, ValueError, OverflowError):
+    except (KeyError, TypeError, ValueError, OverflowError):
         return None
     if not math.isfinite(start_time):
         return None
@@ -724,7 +724,7 @@ def _find_block_transition(
     for j in range(idx + 1, min(idx + 15, len(words))):
         try:
             word_time = float(words[j]["start"])
-        except (TypeError, ValueError, OverflowError):
+        except (KeyError, TypeError, ValueError, OverflowError):
             continue
         if not math.isfinite(word_time):
             continue
@@ -755,7 +755,7 @@ def _collect_transitions(
     def _start_key(i: int) -> float:
         try:
             t = float(words[i]["start"])  # type: ignore[arg-type]
-        except (TypeError, ValueError, OverflowError):
+        except (KeyError, TypeError, ValueError, OverflowError):
             return float("inf")
         return t if math.isfinite(t) else float("inf")
 
@@ -1424,7 +1424,7 @@ def _reference_boundary(words: list[Word], last_word_idx: int, max_gap: float = 
     """
     try:
         start = float(words[last_word_idx]["start"])
-    except (TypeError, ValueError, OverflowError):
+    except (KeyError, TypeError, ValueError, OverflowError):
         start = float("nan")
     if not math.isfinite(start):
         # Un tempo non finito (cache JSON sporca o ASR rotto) diventava
@@ -1434,7 +1434,7 @@ def _reference_boundary(words: list[Word], last_word_idx: int, max_gap: float = 
         for k in range(last_word_idx - 1, -1, -1):
             try:
                 candidato = float(words[k]["start"])
-            except (TypeError, ValueError, OverflowError):
+            except (KeyError, TypeError, ValueError, OverflowError):
                 continue
             if math.isfinite(candidato):
                 start = candidato
@@ -1444,7 +1444,7 @@ def _reference_boundary(words: list[Word], last_word_idx: int, max_gap: float = 
     if last_word_idx + 1 < len(words):
         try:
             nxt = float(words[last_word_idx + 1]["start"])
-        except (TypeError, ValueError, OverflowError):
+        except (KeyError, TypeError, ValueError, OverflowError):
             nxt = start
         if math.isfinite(nxt) and 0.0 <= nxt - start <= max_gap:
             return nxt
@@ -1562,7 +1562,7 @@ def out_of_range_tail_anchor(
                     continue
                 try:
                     inizio = float(parola["start"])
-                except (TypeError, ValueError, OverflowError):
+                except (KeyError, TypeError, ValueError, OverflowError):
                     continue
                 if math.isfinite(inizio) and abs(inizio - t) <= 2.0:
                     indice_slide = k
@@ -2261,7 +2261,7 @@ def repetition_loops(
     for w in words:
         try:
             istante = float(w.get("start", 0.0))
-        except (TypeError, ValueError, OverflowError):
+        except (KeyError, TypeError, ValueError, OverflowError):
             istante = 0.0
         times.append(istante if math.isfinite(istante) else 0.0)
     n = len(norm)

@@ -275,6 +275,8 @@ def _boundary_doubt_text(item: dict[str, object]) -> str:
             "il video è in ritardo sull'annuncio"
             if mention < declared
             else "il video è in anticipo sull'annuncio"
+            if mention > declared
+            else "l'annuncio e il video coincidono"
         )
         + " — il momento dell'annuncio è certo, quello del video è una stima: "
         "guarda lì"
@@ -413,7 +415,7 @@ def _review_boundary_doubts(video_path: Path, *, cache_dir: Path) -> int:
             words = [
                 w
                 for w in words
-                if isinstance(w, dict) and isinstance(w.get("word"), str)
+                if isinstance(w, dict) and isinstance(w.get("word"), str) and "start" in w
             ]
             controllo_non_fatto = False
             # Usare solo lo `spoken_offset` (correzione manuale) ignorava

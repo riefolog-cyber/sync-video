@@ -1011,8 +1011,13 @@ def _artifact_verified(frame_check: dict[str, object] | None, total_segments: in
     """
     if not isinstance(frame_check, dict) or total_segments <= 0:
         return False
-    checked = int(cast("int", frame_check.get("checked") or 0))
-    coherent = int(cast("int", frame_check.get("coherent") or 0))
+    # `int()` su checked/coherent sporco (NaN/inf/stringa) sollevava invece di
+    # ritornare False (report sporco non deve far fallire). `_all_transitions_anchored`.
+    try:
+        checked = int(cast("int", frame_check.get("checked") or 0))
+        coherent = int(cast("int", frame_check.get("coherent") or 0))
+    except (TypeError, ValueError, OverflowError):
+        return False
     mismatches = cast("Sequence[dict[str, object]]", frame_check.get("mismatches") or [])
     return checked >= total_segments and coherent >= checked and not mismatches
 
