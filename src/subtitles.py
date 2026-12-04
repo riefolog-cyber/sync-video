@@ -22,7 +22,7 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from config import STOPWORDS_ITA, atomic_write_text, log
 
@@ -666,8 +666,17 @@ _ARTICOLI_TITOLO = frozenset({"i", "il", "la", "lo", "gli", "le", "un", "uno", "
 _RUMORE_IN_TESTA = frozenset({"è", "e", "o", "ah", "ok", "ora", "men", "ecco"})
 # Parole che aprono una nuova sezione anche senza punteggiatura: una
 # maiuscola qualsiasi (p.es. "Alcol" in "dell’Alcol") NON e' un confine.
+# Sono articoli, ma anche gli avverbi e le congiunzioni con cui comincia una
+# frase quando l'OCR salta il punto: "La privatizzazione del futuro Quando
+# la politica..." e' un titolo seguito dal sottotitolo della slide, non un
+# titolo solo. I nomi propri non entrano: "Risotto" resta dov'e'.
 _NUOVA_SEZIONE = frozenset(
-    {"il", "lo", "la", "i", "le", "gli", "un", "dominio", "assenza", "checklist", "nota", "esempio"}
+    {
+        "il", "lo", "la", "i", "le", "gli", "un", "dominio", "assenza",
+        "checklist", "nota", "esempio", "quando", "mentre", "dopo", "prima",
+        "invece", "oggi", "ora", "adesso", "ecco", "cosi", "quindi",
+        "tuttavia", "perche", "poiche", "intanto", "allora", "anche", "chi",
+    }
 )
 _ETICHETTE_GENERICHE = frozenset(
     {"il caso", "l'esito", "il fatto", "il problema", "la soluzione", "l'antecedente", "la lettura"}
@@ -685,159 +694,166 @@ _MARCATORE_SEZIONE = re.compile(
 )
 
 
-def _titolo_da_testo(testo: str, numero: int) -> str:
-    """Titolo preso dall'INIZIO del testo OCR, non dalla riga "migliore".
+def _titolo_capitolo(testo: str, numero: int) -> str:
+    """Titolo breve e leggibile per un capitolo, preso dal testo OCR.
 
-    L'OCR delle slide infografiche restituisce una riga unica con titolo,
-    sottotitoli e corpo; scegliere il frammento con piu' lettere prendeva il
-    corpo ("fatti. Il Problema", "muss. e ion.", "attiva di chi li indossa").
-    Il titolo e' invece all'inizio: si ripulisce la testa e si taglia alla
-    prima intestazione di sezione o cambio di frase.
+    L'OCR di una slide infografica restituisce una riga sola con titolo,
+    sottotitoli e corpo: il titolo e' all'INIZIO. Si prova quindi la prima
+    riga e poi le altre in ordine di qualita' (la prima puo' essere l'asse
+    di un grafico). Se non resta testo vero si ripiega sul numero della
+    slide, cosi' chi chiama sa che da questa slide non e' arrivato niente
+    e puo' cercare il titolo nel parlato.
     """
-    # Il titolo e' all'INIZIO del testo OCR. Se pero' la prima riga e' un
-    # asse/grafico, si provano anche le righe seguenti (ordinate per qualita').
     righe = [r.strip() for r in str(testo or "").splitlines() if r.strip()]
     if not righe:
-        righe = [""]
+        return f"Slide {numero}"
     if len(righe) == 1:
-        # Le colonne separate da "|" fanno parte della stessa frase ("Lo Stato
-        # che non prende | sul serio il rischio"): si riuniscono, non si scelgono.
+        # Le colonne separate da "|" sono una frase sola ("Lo Stato che non
+        # prende | sul serio il rischio"): si riuniscono, non si scelgono.
         righe = [re.sub(r"\s*\|\s*", " ", righe[0])]
     candidati = [righe[0], *sorted(righe[1:], key=_qualita_titolo, reverse=True)]
-    for frammento in candidati:
-        # Una riga fatta di assi/grafici ("+ ———-__ 87% 7") non e' un titolo
-        # anche se contiene una parola vera: si passa alla riga seguente.
-        if _qualita_titolo(frammento) < 0.4:
-            continue
-        titolo = _titolo_da_frammento(frammento, numero)
+    for riga in candidati:
+        if _qualita_titolo(riga) < 0.4:
+            continue  # asse o tabella: non e' testo da mostrare
+        titolo = _titolo_da_riga(riga, numero)
         if not titolo.startswith("Slide "):
             return titolo
     return f"Slide {numero}"
 
 
-def _taglia_marcatore_sezione(raw: str) -> str | None:
-    """Parte del testo dopo l'etichetta di struttura, se c'e' un titolo.
+def _titolo_da_riga(riga: str, numero: int) -> str:
+    """Un candidato ripulito nei cinque passi che servono, in quest'ordine.
 
-    Restituisce None quando il testo non comincia con un'etichetta, un
-    frammento quando l'etichetta e' sola e il titolo sta nella riga
-    successiva (chi chiama passa alla riga dopo). Davanti all'etichetta ci
-    deve essere solo rumore ("16 ", "LL ", "Lo "): con del testo vero e' prosa,
-    non un'intestazione, e non si tocca niente.
+    1. etichetta di struttura ("Capitolo 1: ..."): resta il titolo vero;
+    2. numero di pagina in testa, ma mai un anno ("1984 George Orwell");
+    3. rumore a sinistra di un "=" ("muss. e ion. = Il titolo");
+    4. taglio al primo confine di sezione, di frase o di grafico;
+    5. briciole ai bordi, poi la validazione (o il numero della slide).
     """
-    match = _MARCATORE_SEZIONE.search(raw[:32])
-    if not match:
-        return None
-    # Davanti all'etichetta c'e' solo rumore ("16 ", "LL ", "Lo "),
-    # non il titolo: se invece li' c'e' testo vero e' prosa, non una
-    # intestazione, e non si tocca niente.
-    rumore = all(
-        parola.isdigit() or len(parola) <= 3 for parola in raw[: match.start()].split()
-    )
-    if not rumore:
-        return None
-    return raw[match.end() :].strip(_BORDO_PAROLA)
-
-
-def _titolo_da_frammento(frammento: str, numero: int) -> str:
-    raw = " ".join(frammento.split())
-    resto = _taglia_marcatore_sezione(raw)
+    testo = " ".join(riga.split())
+    resto = _dopo_marcatore(testo)
     if resto is not None:
         if len(resto) < 4:
-            # Solo l'etichetta ("Capitolo 1:"): il titolo e' la riga dopo.
+            # L'etichetta e' sola: il titolo sta nella riga successiva.
             return f"Slide {numero}"
-        raw = resto
-    # Il numero in testa e' quello di pagina SOLO se coincide con la slide:
-    # "1984 George Orwell" e' un titolo che comincia con un anno, non "slide 15".
-    prefix = re.match(r"^\s*(\d+)[.)]?\s+", raw)
-    # Un anno (1984, 1948) e' >999 e non e' mai un numero di pagina: le slide
-    # numerate stampano 1..N, anche quando l'indice della sequenza e' diverso
-    # (--skip-slides). Quindi si confronta con una soglia, non con l'indice.
-    if prefix:
-        n_prefix = int(prefix.group(1))
-        # Numero di pagina (anche >999 se e' la slide stessa), ma non un anno:
-        # "1984 George Orwell" resta intero.
-        if n_prefix == numero or n_prefix < 1000:
-            raw = raw[prefix.end():]
-    if " = " in raw[:40]:
-        raw = raw.split(" = ", 1)[1]  # "muss. e ion. = Il titolo"
-    parole_maiuscole = raw.split()
-    tutto_maiuscolo = bool(parole_maiuscole) and all(
-        p.isalpha() and p.isupper() for p in parole_maiuscole
-    )
-    if tutto_maiuscolo:
-        if len(parole_maiuscole) == 1:
-            parola = parole_maiuscole[0].lower()
-            if parola in _ACRONIMI_NOTI:
-                return raw
-            if parola in _RUMORI_NOTI or _sequenza_rumorosa(parola):
-                return f"Slide {numero}"
-            if len(parola) >= 3:
-                return raw
-        elif not any(_sequenza_rumorosa(p.lower()) for p in parole_maiuscole):
-            return raw
-        else:
-            return f"Slide {numero}"
+        testo = resto
+    testo = _senza_numero_pagina(testo, numero)
+    testo = _dopo_uguale(testo)
+    maiuscolo = _titolo_tutto_maiuscolo(testo, numero)
+    if maiuscolo is not None:
+        return maiuscolo
+    return _ripulisci_titolo(_taglia_al_confine(testo), numero)
 
+
+def _dopo_marcatore(testo: str) -> str | None:
+    """Il testo dopo l'etichetta di struttura, se c'e' un titolo da prendere.
+
+    None quando il testo non comincia con un'etichetta. Davanti all'etichetta
+    deve esserci solo rumore ("16 ", "LL ", "Lo "): con del testo vero e' la
+    prosa che nomina un capitolo, e non si tocca niente.
+    """
+    trovato = _MARCATORE_SEZIONE.search(testo[:32])
+    if not trovato:
+        return None
+    davanti = testo[: trovato.start()].split()
+    if davanti and not all(p.isdigit() or len(p) <= 3 for p in davanti):
+        return None
+    return testo[trovato.end() :].strip(_BORDO_PAROLA)
+
+
+def _senza_numero_pagina(testo: str, numero: int) -> str:
+    """Toglie il numero di pagina stampato in testa.
+
+    Le slide numerate stampano 1..N: un numero sopra 999 e' un anno, e un
+    titolo che comincia con una data va lasciato com'e'.
+    """
+    inizio = re.match(r"^\s*(\d+)[.)]?\s+", testo)
+    if not inizio:
+        return testo
+    if int(inizio.group(1)) == numero or int(inizio.group(1)) < 1000:
+        return testo[inizio.end() :]
+    return testo
+
+
+def _dopo_uguale(testo: str) -> str:
+    """Il testo dopo il primo "=": a sinistra c'e' rumore, a destra il titolo."""
+    if " = " in testo[:40]:
+        return testo.split(" = ", 1)[1]
+    return testo
+
+
+def _titolo_tutto_maiuscolo(testo: str, numero: int) -> str | None:
+    """Un titolo scritto tutto maiuscolo e' legittimo: si valida e si tiene.
+
+    None quando il testo non e' tutto maiuscolo: la catena normale continua.
+    """
+    parole = testo.split()
+    if not parole or not all(p.isalpha() and p.isupper() for p in parole):
+        return None
+    if len(parole) == 1:
+        parola = parole[0].lower()
+        if parola in _ACRONIMI_NOTI:
+            return testo
+        if parola in _RUMORI_NOTI or _sequenza_rumorosa(parola):
+            return f"Slide {numero}"
+        if len(parola) >= 3:
+            return testo
+        return None
+    if any(_sequenza_rumorosa(p.lower()) for p in parole):
+        return f"Slide {numero}"
+    return testo
+
+
+def _taglia_al_confine(testo: str) -> str:
+    """Il testo fino al primo confine che lo chiude.
+
+    Un confine e' un'intestazione di sezione seguita da ":" o "(" (quella
+    stessa parola in mezzo alla frase non lo e'), una punteggiatura forte o
+    un trattino lungo, una parola che apre una sezione nuova ("Lo stupro...")
+    e una riga divisoria del grafico.
+    """
     tagli: list[int] = []
-    # Il prefisso numerico ("15 ") e' gia' stato rimosso sopra: partire da 8
-    # saltava i primi caratteri del titolo vero ("Il Mito: la vendetta" non
-    # veniva mai tagliato al ": ").
-    sezione = _SEZIONI_TITOLO.search(raw)
-    # Solo l'INTESTAZIONE di sezione ("L'Esito: ...") e' un confine: la
-    # stessa parola in mezzo a una frase ("ha stabilito l'esito del ricorso")
-    # fa parte del titolo e non va tagliata.
-    # L'intestazione e' un confine solo se e' seguita da ":" o "(" (o e' a
-    # inizio riga): "ha stabilito l'esito del ricorso" e' normale prosa.
-    if (
-        sezione
-        and sezione.start() > 0
-        and raw[sezione.end():].lstrip()[:1] in (":", "(")
-    ):
+    sezione = _SEZIONI_TITOLO.search(testo)
+    if sezione and sezione.start() > 0 and testo[sezione.end() :].lstrip()[:1] in (":", "("):
         tagli.append(sezione.start())
     for separatore in (". ", ": ", "? ", "! ", " — ", " – ", " - ", "; "):
-        pos = raw.find(separatore)
-        # Il punto di "slide 2." non chiude la frase: e' il numero annunciato.
+        pos = testo.find(separatore)
+        # Il punto di "slide 2." o di "Art. 4" non chiude la frase.
         while (
             pos != -1
             and separatore == ". "
             and pos > 0
-            and (
-                raw[pos - 1].isdigit()
-                # "Art. 4" e' un titolo, non una frase chiusa dall'abbreviazione.
-                or (pos <= 5 and raw[:pos].strip().isalpha())
-            )
+            and (testo[pos - 1].isdigit() or (pos <= 5 and testo[:pos].strip().isalpha()))
         ):
-            pos = raw.find(separatore, pos + 2)
+            pos = testo.find(separatore, pos + 2)
         if pos != -1:
             tagli.append(pos + (1 if separatore[0] in ".?!" else 0))
-    # Solo una parola che apre una sezione ("Lo stupro...") e' un confine;
-    # un nome proprio ("dell’Alcol") non lo e'.
-    for m in re.finditer(r"\s+([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]{1,})", raw):
-        if m.start() >= 7 and m.group(1).lower() in _NUOVA_SEZIONE:
-            tagli.append(m.start())
+    for trovato in re.finditer(r"\s+([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]{1,})", testo):
+        if trovato.start() >= 7 and trovato.group(1).lower() in _NUOVA_SEZIONE:
+            tagli.append(trovato.start())
             break
-    # Un trattino lungo o un underscore ripetuto e' una riga divisoria del
-    # grafico, non testo: li' finisce il titolo.
-    divisore = re.search(r"[—–_]{2,}", raw)
+    divisore = re.search(r"[—–_]{2,}", testo)
     if divisore:
         tagli.append(divisore.start())
+    return testo[: min(tagli)] if tagli else testo
 
-    if tagli:
-        raw = raw[: min(tagli)]
 
-    parole = raw.split()
-    #Una sequenza tutta maiuscola in testa ("SPRING BOOT") e' un titolo
-    # tecnico, non rumore: si scarta solo se davanti a testo minuscolo.
+def _ripulisci_titolo(testo: str, numero: int) -> str:
+    """Toglie le briciole ai bordi e scarta cio' che non e' un titolo."""
+    parole = testo.split()
+    # Una sequenza tutta maiuscola in testa ("SPRING BOOT") e' un titolo
+    # tecnico: si scarta solo quando davanti c'e' del testo minuscolo, che la
+    # fa sembrare un tuono dell'OCR.
     ha_minuscole_dopo = any(any(c.islower() for c in p) for p in parole[1:])
     while parole:
         originale = parole[0]
         pulita = originale.lower().strip(".,;:!?\"'“”‘’")
-        # Un numero in testa e' testo (l'anno di "1984 George Orwell"): solo
-        # il numero di pagina uguale a `numero` e' stato tolto sopra.
+        # Un numero in testa e' testo (l'anno di "1984"): solo il numero di
+        # pagina uguale alla slide e' stato tolto prima. "isdecimal" e' il
+        # test giusto: "isdigit" dice si' anche per il "2" in apice, che non
+        # si converte.
         if (
             not any(c.isalpha() for c in pulita)
-            # `isdigit()` e' true anche per '²', che `int()` non accetta:
-            # `isdecimal()` e' il test affidabile prima della conversione.
             and not (pulita.isdecimal() and 1000 <= int(pulita) <= 2100)
         ) or pulita in _RUMORE_IN_TESTA:
             parole.pop(0)
@@ -849,11 +865,6 @@ def _titolo_da_frammento(frammento: str, numero: int) -> str:
             and originale.isalpha()
             and originale.isupper()
             and len(originale) >= 2
-            # La whitelist da sola butta via acronimi legittimi non ancora
-            # elencati ("DNA culturale"): la stessa regola di plausibilita'
-            # usata per il punteggio decide se e' un titolo o rumore OCR.
-            # I frammenti di due lettere ("LI", "TA") restano rumore: solo i
-            # acronimi noti di due lettere (AI, CD, TV) sono ammessi.
             and not (
                 pulita in _ACRONIMI_NOTI
                 or (len(originale) >= 3 and _acronimo_plausibile(originale))
@@ -870,18 +881,6 @@ def _titolo_da_frammento(frammento: str, numero: int) -> str:
     if _qualita_titolo(out) < QUALITA_MINIMA_TITOLO:
         return f"Slide {numero}"
     return _tronca_titolo(out, MAX_CARATTERI_CAPITOLO)
-
-
-def _titolo_capitolo(testo: str, numero: int) -> str:
-    """Titolo breve e leggibile per un capitolo.
-
-    Il testo arriva dall'OCR, che su una slide decorativa restituisce anche
-    simboli, lettere isolate e frammenti: un capitolo tipo "LI illusione del
-    Risotto - Menù degustazione stellare. -…" e' peggio di "Slide 1". Qui si
-    tiene la prima frase, si tolgono le briciole ai due estremi e, se non
-    resta testo vero, si ripiega sul numero della slide.
-    """
-    return _titolo_da_testo(testo, numero)
 
 
 def _titolo_unito(titoli: Sequence[str]) -> str:
@@ -1366,178 +1365,191 @@ def _titolo_riassuntivo(titolo: str, testo_slide: str) -> str:
     return f"{base}: {sintesi}"
 
 
+class _Segmento(NamedTuple):
+    """Un capitolo in potenza: quando comincia, quando finisce, che slide e'."""
+
+    inizio: float
+    fine: float
+    numero: int
+    testo: str
+
+
+def _secondi_sicuri(valore: object) -> float:
+    """Secondi da un valore di metadata: 0 quando non e' un numero."""
+    try:
+        t = float(valore)  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    return t if math.isfinite(t) else 0.0
+
+
+def _numero_sicuro(valore: object, ripiego: int) -> int:
+    """Numero di slide da un valore scritto a mano: "n/d" non e' un errore."""
+    try:
+        n = int(float(valore))  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError):
+        return ripiego
+    return n if n > 0 else ripiego
+
+
+def _segmenti(
+    timeline: Mapping[int, float],
+    slide_texts: Sequence[str],
+    numeri_slide: Sequence[int] | None,
+) -> list[_Segmento]:
+    """Un segmento per slide, con la fine uguale all'inizio della successiva.
+
+    Il primo inizio e' forzato a zero: YouTube pretende il primo capitolo a
+    0:00, e la timeline mette gia' la slide 1 a zero, ma un valore sporco
+    produrrebbe un file che il sito rifiuta. L'ultimo segmento non ha una
+    fine nota (dipende dalla durata del video) e vale infinito.
+
+    I numeri di slide servono quando la sequenza mostrata non e' 1..N (per
+    esempio dopo --skip-slides): le chiavi della timeline sono le POSIZIONI,
+    il numero vero e' quello li' indicato.
+    """
+    posizioni = sorted(timeline)
+    inizi = [_secondi_sicuri(timeline[p]) for p in posizioni]
+    if inizi:
+        inizi[0] = 0.0
+    segmenti: list[_Segmento] = []
+    for i, pos in enumerate(posizioni):
+        numero = (
+            _numero_sicuro(numeri_slide[i], pos)
+            if numeri_slide is not None and i < len(numeri_slide)
+            else pos
+        )
+        testo = slide_texts[pos - 1] if 0 <= pos - 1 < len(slide_texts) else ""
+        fine = inizi[i + 1] if i + 1 < len(inizi) else math.inf
+        segmenti.append(_Segmento(inizi[i], fine, numero, testo))
+    return segmenti
+
+
+def _titoli_detti(seg: _Segmento, words: Sequence[Mapping[str, Any]]) -> list[str]:
+    """I titoli che il parlato propone, dal piu' pulito al piu' grezzo.
+
+    L'annuncio ("passiamo alla slide N") e' una frase breve e gia' corretta
+    dal relatore; la frase intera del capitolo e' la riserva quando
+    l'annuncio non c'e'.
+    """
+    fine_parlato = _fine_parlato_capitolo(words, seg.inizio, seg.fine)
+    return [
+        _titolo_da_annuncio(words, seg.inizio, seg.fine, seg.numero),
+        _frase_completa_dal_parlato(words, seg.inizio, fine_parlato),
+    ]
+
+
+def _ocr_da_correggere(ocr: str, testo_slide: str, letti: Sequence[str]) -> bool:
+    """Vero quando il titolo scritto nella slide non e' affidabile.
+
+    Lo e' quando l'OCR ha letto un grafico, quando il titolo comincia a meta'
+    riga (minuscolo: e' la coda di una frase) o quando non c'e' affatto, e
+    quando una parola del parlato corregge l'OCR di una lettera sola (un
+    typo di lettura). Una parola DIVERSA non e' prova di niente: confrontare
+    tutte le parole faceva sostituire titoli ufficiali corretti.
+    """
+    prima = _prima_parola_contenuto(ocr)
+    coincide = any(
+        _simili(prima, parola)
+        for parola in (_prima_parola_contenuto(t) for t in letti)
+        if parola
+    )
+    rumoroso = _titolo_rumoroso(testo_slide) or _titolo_rumoroso(ocr)
+    frammento = bool(ocr and not (ocr[:1].isupper() or ocr[:1].isdigit()))
+    return rumoroso or frammento or ocr.startswith("Slide ") or coincide
+
+
+def _titolo_del_segmento(seg: _Segmento, words: Sequence[Mapping[str, Any]] | None) -> str:
+    """Titolo del capitolo, o stringa vuota se nessuna fonte lo merita.
+
+    Il titolo scritto nella slide ha la precedenza: e' gia' un sunto. Il
+    parlato entra solo quando la slide non offre niente di credibile, e in
+    quel caso prima l'annuncio e poi la prima frase intera. Quando nessuna
+    fonte e' leggibile il titolo resta vuoto: non si inventa, e il capitolo
+    viene assorbito dal successivo.
+    """
+    ocr = _titolo_capitolo(seg.testo, seg.numero)
+    titolo = ocr
+    if words is not None:
+        letti = _titoli_detti(seg, words)
+        if _ocr_da_correggere(ocr, seg.testo, letti):
+            titolo = next((t for t in letti if _leggibile(t)), "")
+    if not _leggibile(titolo):
+        return ""
+    # Il titolo deve RIASSUMERE il capitolo: la slide dice l'argomento, il
+    # corpo della pagina dice il caso o la sentenza che lo contraddistingue.
+    return _rifinisci_titolo(_titolo_riassuntivo(titolo, seg.testo))
+
+
+def _assorbi_senza_titolo(
+    capitoli: Sequence[tuple[float, str]],
+) -> list[tuple[float, str]]:
+    """Un capitolo senza titolo non si inventa: entra nel successivo.
+
+    Il gruppo tiene l'inizio del primo, cosi' il primo capitolo resta a
+    0:00. Una coda finale senza titolo non ha un successivo: la assorbe il
+    capitolo precedente, che arriva a fine video.
+    """
+    uniti: list[tuple[float, str]] = []
+    inizio_pendente: float | None = None
+    for inizio, titolo in capitoli:
+        if not titolo:
+            if inizio_pendente is None:
+                inizio_pendente = inizio
+            continue
+        uniti.append((inizio if inizio_pendente is None else inizio_pendente, titolo))
+        inizio_pendente = None
+    return uniti
+
+
+def _raggruppa_corti(
+    capitoli: Sequence[tuple[float, str]], minimo: float = MIN_SECONDI_CAPITOLO
+) -> list[list[tuple[float, str]]]:
+    """Gruppi di capitoli che durano almeno i secondi del minimo.
+
+    YouTube non mostra la lista dei capitoli sotto i 10 secondi a capitolo:
+    le slide corte si fondono con la successiva e il gruppo tiene il titolo
+    di tutte. L'ultimo capitolo non ha una fine nota e resta com'e'.
+    """
+    gruppi: list[list[tuple[float, str]]] = []
+    corrente: list[tuple[float, str]] = []
+    for i, capitolo in enumerate(capitoli):
+        corrente.append(capitolo)
+        durata = capitoli[i + 1][0] - capitolo[0] if i + 1 < len(capitoli) else None
+        if durata is None or durata >= minimo:
+            gruppi.append(corrente)
+            corrente = []
+    return gruppi
+
+
 def build_capitoli(
     timeline: Mapping[int, float],
     slide_texts: Sequence[str],
     numeri_slide: Sequence[int] | None = None,
     words: Sequence[Mapping[str, Any]] | None = None,
 ) -> str:
-    """Capitoli in formato YouTube: ``0:00 Titolo``, in ordine.
+    """Capitoli in formato YouTube: "0:00 Titolo", in ordine.
 
-    Il primo capitolo deve stare a 0:00 (lo pretende YouTube) e la timeline
-    mette sempre la slide 1 a zero: se cosi' non fosse, il primo viene
-    comunque ancorato a zero invece di produrre un file che il sito rifiuta.
+    Il lavoro e' diviso in quattro passi, uno per funzione: i segmenti
+    (funzione _segmenti), il titolo di ciascuno (funzione
+    _titolo_del_segmento), i capitoli senza titolo assorbiti dal successivo
+    (funzione _assorbi_senza_titolo) e i capitoli piu' corti di dieci
+    secondi fusi con il successivo (funzione _raggruppa_corti). Il file si
+    scrive solo se resta almeno un titolo: meglio nessun file che un file
+    con etichette inventate.
 
-    **Vincolo YouTube**: un capitolo dura almeno 10 secondi (e ne servono almeno
-    3 perche' la lista compaia). Una slide che resta 8s NON diventerebbe un
-    capitolo: verrebbe scartata insieme al suo titolo. I capitoli consecutivi
-    piu' corti di ``MIN_SECONDI_CAPITOLO`` si fondono quindi in uno solo, che
-    parte dal primo e tiene i titoli di tutti. L'ultimo capitolo non ha una
-    fine nota (dipende dalla durata del video) e resta cosi' com'e'.
-
-    ``numeri_slide`` serve quando la sequenza mostrata non e' 1..N (per esempio
-    dopo ``--skip-slides``): le chiavi della timeline sono le POSIZIONI, quindi
-    il fallback "Slide N" deve usare il numero vero della slide li' mostrata.
+    Il vincolo vero e' di YouTube: la lista compare con almeno tre capitoli,
+    ognuno lungo almeno dieci secondi.
     """
-    capitoli: list[tuple[float, str]] = []
-    def _inizio_sicuro(valore: object) -> float:
-        try:
-            t = float(valore)  # type: ignore[arg-type]
-        except (TypeError, ValueError, OverflowError):
-            return 0.0
-        return t if math.isfinite(t) else 0.0
-
-    def _numero_slide_sicuro(valore: object, ripiego: int) -> int:
-        # `numeri_slide` arriva dai metadata di --skip-slides e puo' essere
-        # scritto a mano ("n/d"): un int() grezzo faceva perdere SRT e capitoli
-        # gia' calcolati, per una sola voce sporca.
-        try:
-            n = int(float(valore))  # type: ignore[arg-type]
-        except (TypeError, ValueError, OverflowError):
-            return ripiego
-        return n if n > 0 else ripiego
-
-    inizi = [_inizio_sicuro(timeline[s]) for s in sorted(timeline)]
-    if inizi:
-        inizi[0] = 0.0
-    for pos, slide in enumerate(sorted(timeline)):
-        inizio = inizi[pos]
-        testo = slide_texts[slide - 1] if 0 <= slide - 1 < len(slide_texts) else ""
-        numero = (
-            _numero_slide_sicuro(numeri_slide[pos], slide)
-            if numeri_slide is not None and pos < len(numeri_slide)
-            else slide
-        )
-        titolo_ocr = _titolo_capitolo(testo, numero)
-        titolo = titolo_ocr
-        # Un titolo scritto male non e' "il titolo ufficiale della pagina":
-        # e' l'OCR che ha letto un grafico. Il titolo si prende dal parlato, ma
-        # la sintesi ("Il Caso: ...", "Sentenza ...") resta ancorata al testo
-        # della slide: un'etichetta strutturata si legge bene anche quando il
-        # resto della pagina e' illeggibile, e scartarla faceva perdere proprio
-        # "caso Castaldo/Matei" e "sentenza dei jeans": restava il solo titolo
-        # generico. I frammenti rumorosi li scarta _sintesi_da_slide.
-        ocr_rumoroso = _titolo_rumoroso(testo) or _titolo_rumoroso(titolo_ocr)
-        # Un titolo che comincia in minuscolo e' il resto di una riga
-        # letta a meta': «proposito di rischio tecnici», «dalla
-        # classificazione del rischio». Non riassume il capitolo, lo
-        # apre con la coda di una frase.
-        ocr_frammento = bool(
-            titolo_ocr
-            and not (titolo_ocr[:1].isupper() or titolo_ocr[:1].isdigit())
-        )
-        fonte_sintesi = testo
-        if words is not None:
-            # L'ultimo capitolo non ha una fine nota: si leggono le parole
-            # fino a fine trascrizione, altrimenti rimarrebbe il titolo OCR
-            # sbagliato proprio sull'ultima slide.
-            fine = inizi[pos + 1] if pos + 1 < len(inizi) else float("inf")
-            fine_parlato = _fine_parlato_capitolo(words, inizio, fine)
-            annuncio = _titolo_da_annuncio(words, inizio, fine, numero)
-            # Il titolo dal parlato e' una frase INTERA: le prime parole
-            # dette ("proposito di rischi tecnici") sono un frammento e non
-            # riassumono niente. Meglio nessun titolo che uno monco.
-            parlato = _frase_completa_dal_parlato(words, inizio, fine_parlato)
-            # La regola e' stretta: solo la PRIMA parola di contenuto puo'
-            # provare un errore OCR. Se si confrontano tutte le parole, due
-            # titoli corretti che condividono "problema" sembrano un typo e
-            # il titolo ufficiale viene sostituito dalla narrazione.
-            prima_ocr = _prima_parola_contenuto(titolo_ocr)
-            coincide = any(
-                _simili(prima_ocr, p)
-                for p in (
-                    _prima_parola_contenuto(parlato),
-                    _prima_parola_contenuto(annuncio),
-                )
-                if p
-            )
-            # Solo una PAROLA DIVERSA MA QUASI UGUALE e' prova di errore OCR.
-            # La condivisione di radici (o la ripetizione esatta del titolo
-            # da parte del relatore) NON giustifica la sostituzione: e' il
-            # caso normale, e faceva stravolgere titoli ufficiali.
-            if (
-                ocr_rumoroso
-                or ocr_frammento
-                or titolo_ocr.startswith("Slide ")
-                or coincide
-            ):
-                # L'annuncio e' la frase piu' pulita e contiene gia' la
-                # parola corretta dall'OCR: meglio di un'intera frase di
-                # narrazione.
-                if _leggibile(annuncio):
-                    titolo = annuncio
-                elif _leggibile(parlato):
-                    titolo = parlato
-                elif ocr_rumoroso or ocr_frammento or titolo_ocr.startswith(
-                    "Slide "
-                ):
-                    # La slide non offre un titolo: non se ne inventa uno.
-                    titolo = ""
-        # Basta che il testo sia leggibile: si scarta solo l'etichetta
-        # generica ("Slide N") e il rumore OCR. Un titolo corto ma vero
-        # ("Uno", "Altro") resta.
-        # Il titolo scritto nella pagina e' gia' un sunto: si scarta solo
-        # l'etichetta generica ("Slide N") e il rumore OCR. Non si
-        # inventa niente quando nessuna fonte e' leggibile.
-        if _leggibile(titolo):
-            # Il titolo deve RIASSUMERE il capitolo: la slide dice
-            # l'argomento, il corpo della pagina dice il caso/la sentenza
-            # che lo contraddistingue.
-            titolo = _titolo_riassuntivo(titolo, fonte_sintesi)
-            titolo = _rifinisci_titolo(titolo)
-        else:
-            # Nessuna fonte leggibile: il titolo non si inventa. Il
-            # capitolo resta vuoto e la fusione lo assorbe nel successivo.
-            titolo = ""
-        capitoli.append((inizio, titolo))
-
-    # Un capitolo senza un titolo leggibile non si inventa: si fonde con il
-    # successivo, e il gruppo tiene l'inizio del primo (cosi' il primo
-    # capitolo resta a 0:00). Una coda finale senza titolo non ha un
-    # successivo: la assorbe il capitolo precedente, che arriva a fine video.
-    uniti: list[tuple[float, str]] = []
-    inizio_pendente: float | None = None
-    for inizio_cap, titolo_cap in capitoli:
-        if not titolo_cap:
-            if inizio_pendente is None:
-                inizio_pendente = inizio_cap
-            continue
-        uniti.append(
-            (inizio_pendente if inizio_pendente is not None else inizio_cap, titolo_cap)
-        )
-        inizio_pendente = None
-    capitoli = uniti
+    segmenti = _segmenti(timeline, slide_texts, numeri_slide)
+    capitoli = _assorbi_senza_titolo(
+        [(seg.inizio, _titolo_del_segmento(seg, words)) for seg in segmenti]
+    )
     if not capitoli:
         log.info(" Nessun titolo di capitolo leggibile: capitoli non scritti.")
         return ""
-
-    # Unisce i gruppi di capitoli troppo corti: si chiude un gruppo solo quando
-    # il capitolo corrente ha raggiunto il minimo (o e' l'ultimo, la cui fine
-    # non si conosce). Tenere l'inizio del primo del gruppo e' fondamentale:
-    # il primo capitolo di YouTube deve restare ancorato a 0:00.
-    gruppi: list[list[tuple[float, str]]] = []
-    gruppo_corrente: list[tuple[float, str]] = []
-    fusi = 0
-    for i, capitolo in enumerate(capitoli):
-        gruppo_corrente.append(capitolo)
-        # Ultimo capitolo: la fine e' la durata del video (durata sconosciuta).
-        durata = capitoli[i + 1][0] - capitolo[0] if i + 1 < len(capitoli) else None
-        if durata is None or durata >= MIN_SECONDI_CAPITOLO:
-            if len(gruppo_corrente) > 1:
-                fusi += len(gruppo_corrente) - 1
-            gruppi.append(gruppo_corrente)
-            gruppo_corrente = []
-
+    gruppi = _raggruppa_corti(capitoli)
+    fusi = sum(len(gruppo) - 1 for gruppo in gruppi)
     if fusi:
         log.info("   Capitoli piu' corti di 10s assorbiti dai successivi (%d).", fusi)
     return "\n".join(

@@ -190,6 +190,22 @@ class TestRegoleStoricheNonRotte(unittest.TestCase):
             "illusione del Risotto",
         )
 
+    def test_seconda_frase_della_slide_non_entra_nel_titolo(self) -> None:
+        """L'OCR salta il punto: il titolo finisce dove comincia la frase dopo."""
+        self.assertEqual(
+            subtitles._titolo_capitolo(
+                "La privatizzazione del futuro Quando la politica diventa materia prima", 5
+            ),
+            "La privatizzazione del futuro",
+        )
+
+    def test_nome_proprio_prima_della_seconda_frase_resta(self) -> None:
+        """Il confine e' la parola che apre la frase, non una maiuscola qualsiasi."""
+        self.assertEqual(
+            subtitles._titolo_capitolo("Il caso Rossi Quando si chiude il ricorso", 4),
+            "Il caso Rossi",
+        )
+
     def test_titolo_tecnico_in_testa_non_rimosso(self) -> None:
         self.assertEqual(subtitles._titolo_capitolo("SPRING BOOT: cosa cambia", 3), "SPRING BOOT")
         self.assertEqual(subtitles._titolo_capitolo("STRUTTURE", 3), "STRUTTURE")
