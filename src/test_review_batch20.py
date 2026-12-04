@@ -138,7 +138,7 @@ class TestFileProdotti(unittest.TestCase):
                 video,
                 [{"word": "ciao", "start": 0.0}],
                 {1: 0.0},
-                ["Slide uno"],
+                ["La prima lezione"],
             )
             self.assertEqual(srt, Path(tmp) / "video.v2.srt")
             self.assertEqual(capitoli, Path(tmp) / "video.v2.capitoli.txt")

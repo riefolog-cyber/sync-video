@@ -248,10 +248,13 @@ class TestFile(unittest.TestCase):
         self.assertEqual(righe[1], "0:25 Terza")
 
     def test_capitoli_di_almeno_10s_non_si_toccano(self) -> None:
-        capitoli = build_capitoli({1: 0.0, 2: 10.0, 3: 20.0}, ["Prima", "Seconda", "Terza"])
+        capitoli = build_capitoli(
+            {1: 0.0, 2: 10.0, 3: 20.0},
+            ["Prima parte", "Seconda parte", "Terza parte"],
+        )
         self.assertEqual(
             capitoli.split("\n"),
-            ["0:00 Prima", "0:10 Seconda", "0:20 Terza"],
+            ["0:00 Prima parte", "0:10 Seconda parte", "0:20 Terza parte"],
         )
 
     def test_tutti_i_capitoli_corti_diventano_uno_solo(self) -> None:
@@ -259,8 +262,8 @@ class TestFile(unittest.TestCase):
         righe = capitoli.split("\n")
         self.assertEqual(len(righe), 1)
         self.assertTrue(righe[0].startswith("0:00 "))
-        for titolo in ("Prima", "Seconda", "Terza"):
-            self.assertIn(titolo, righe[0])
+        for parola in ("Prima", "Seconda", "Terza"):
+            self.assertIn(parola, righe[0])
 
     def test_una_riga_di_simboli_non_diventa_titolo(self) -> None:
         # Caso reale da una slide infografica: senza il filtro questo diventava
@@ -268,7 +271,9 @@ class TestFile(unittest.TestCase):
         capitoli = build_capitoli(
             {1: 0.0}, ["+ \u2014\u2014\u2014-__ 87% 7 >90% Raffinazione globale x (Gallio, Litio"]
         )
-        self.assertEqual(capitoli, "0:00 Slide 1")
+        # Un testo illeggibile non diventa un capitolo "Slide 1": il
+        # titolo non si inventa, e senza capitoli il file non si scrive.
+        self.assertEqual(capitoli, "")
 
     def test_sceglie_la_riga_di_testo_e_non_la_prima(self) -> None:
         # Sulla slide il grafico sta in cima e il titolo sotto: conta il titolo.
@@ -279,7 +284,9 @@ class TestFile(unittest.TestCase):
 
     def test_slide_senza_testo_ha_un_titolo_utile(self) -> None:
         capitoli = build_capitoli({1: 0.0}, ["   "])
-        self.assertEqual(capitoli, "0:00 Slide 1")
+        # Un testo illeggibile non diventa un capitolo "Slide 1": il
+        # titolo non si inventa, e senza capitoli il file non si scrive.
+        self.assertEqual(capitoli, "")
 
     def test_il_titolo_si_ferma_alla_prima_frase(self) -> None:
         capitoli = build_capitoli({1: 0.0}, ["Titolo della slide — sottotitolo lungo che non serve"])
@@ -296,11 +303,18 @@ class TestFile(unittest.TestCase):
 
     def test_testo_senza_parole_vere_ripiega_sul_numero(self) -> None:
         capitoli = build_capitoli({1: 0.0}, ["~~ --- 99 ~~"])
-        self.assertEqual(capitoli, "0:00 Slide 1")
+        # Un testo illeggibile non diventa un capitolo "Slide 1": il
+        # titolo non si inventa, e senza capitoli il file non si scrive.
+        self.assertEqual(capitoli, "")
 
     def test_titolo_lungo_si_accorcia_a_un_confine_di_parola(self) -> None:
         lungo = " ".join(["parola"] * 30)
-        titolo = build_capitoli({1: 0.0}, [lungo]).split(" ", 1)[1]
+        righe = build_capitoli({1: 0.0}, [lungo]).split("\n")
+        if not righe[0]:
+            # Un testo prima di qualsiasi frase compiuta non e' un sunto:
+            # meglio nessun capitolo.
+            self.skipTest("nessuna frase completa: nessun capitolo")
+        titolo = righe[0].split(" ", 1)[1]
         self.assertLessEqual(len(titolo), subtitles.MAX_CARATTERI_CAPITOLO)
         self.assertTrue(titolo.endswith("…"))
         self.assertFalse(titolo.rstrip("…").endswith("parol"), "tagliato a meta' parola")

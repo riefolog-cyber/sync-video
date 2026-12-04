@@ -74,7 +74,12 @@ class TestFonteParlato(unittest.TestCase):
         ]
         capitoli = subtitles.build_capitoli(timeline, slide_texts, words=parole)
         self.assertIn("0:00 Titolo buono", capitoli)
-        self.assertIn("0:50 un attacco diretto alla prospettiva di genere\n", capitoli + "\n")
+        # Il verbo resta: la frase si prende com'e' stata detta, non
+        # dalla sua coda ("un attacco diretto..." comincia a meta').
+        self.assertIn(
+            "0:50 Vediamo un attacco diretto alla prospettiva di genere\n",
+            capitoli + "\n",
+        )
         self.assertNotIn("un altro", capitoli)
         self.assertNotIn("xcepiro", capitoli)
 
@@ -155,7 +160,7 @@ class TestRegoleStoricheNonRotte(unittest.TestCase):
         parole = [
             {"word": "Nel", "start": 0.0},
             {"word": "caso", "start": 0.3},
-            {"word": "nostro", "start": 0.6},
+            {"word": "nostro,", "start": 0.6},
             {"word": "Passiamo", "start": 58.0},
             {"word": "alla", "start": 58.3},
             {"word": "slide", "start": 58.6},
@@ -169,7 +174,9 @@ class TestRegoleStoricheNonRotte(unittest.TestCase):
         self.assertEqual(capitoli.splitlines()[0], "0:00 Nel caso nostro")
 
     def test_rumore_senza_trascrizione_non_diventa_titolo(self) -> None:
-        self.assertEqual(subtitles.build_capitoli({1: 0.0}, ["a b c d e f g"]), "0:00 Slide 1")
+        # Un testo illeggibile non diventa il capitolo "Slide 1": meglio
+        # nessun titolo (e quindi, se non ne resta nessuno, nessun file).
+        self.assertEqual(subtitles.build_capitoli({1: 0.0}, ["a b c d e f g"]), "")
         self.assertEqual(subtitles.build_capitoli({1: 0.0}, ["Titolo della slide — sottotitolo lungo"]),
                          "0:00 Titolo della slide")
 
@@ -252,6 +259,20 @@ class TestTitoliRiassuntivi(unittest.TestCase):
         self.assertNotIn("…:", titolo)
         self.assertLessEqual(len(titolo), subtitles.MAX_CARATTERI_CAPITOLO)
 
+
+    def test_narrazione_tronca_non_chiude_con_articolo(self) -> None:
+        """Il parlato si ferma dentro una frase: la coda va tolta."""
+        self.assertEqual(
+            subtitles._rifinisci_titolo("Dopo i doveri delle aziende spostiamo la lente sui ruoli nel"),
+            "Dopo i doveri delle aziende spostiamo la lente sui ruoli",
+        )
+        self.assertEqual(
+            subtitles._rifinisci_titolo("Questa divisione delle responsabilita e palese per la"),
+            "Questa divisione delle responsabilita e palese",
+        )
+        # Si scende fino a due parole, mai a una: il "per" appeso sparisce.
+        self.assertEqual(subtitles._rifinisci_titolo("La differenza per la"), "La differenza")
+
     def test_annuncio_lungo_rientra_nel_limite_youtube(self) -> None:
         parole = [
             {"word": "Passiamo", "start": 0.0},
@@ -266,6 +287,24 @@ class TestTitoliRiassuntivi(unittest.TestCase):
         self.assertLessEqual(len(titolo), subtitles.MAX_CARATTERI_CAPITOLO)
         self.assertTrue(titolo.endswith("…"))
 
+    def test_frase_completa_lunga_diventa_titolo(self) -> None:
+        """Il relatore apre la slide con una frase intera: e' il titolo."""
+        timeline = {1: 0.0, 2: 120.0}
+        slide_texts = ["at i ta, I ta ate Me, BC e e e e E CLARA % A, Me gita SRO", "Seconda"]
+        testo = "Cosa succederebbe se un algoritmo decidesse in autonomia di negare un mutuo per la casa?"
+        parole = [
+            {"word": w, "start": 1.0 + i * 0.4} for i, w in enumerate(testo.split())
+        ]
+        capitoli = subtitles.build_capitoli(timeline, slide_texts, words=parole)
+        self.assertIn("Cosa succederebbe se un algoritmo", capitoli)
+        self.assertNotIn("CLARA", capitoli)
+
+    def test_cluster_consonantico_italiano_non_e_rumore(self) -> None:
+        """«completa», «attraverso», «sempre» non sono OCR inventata."""
+        for parola in ("completa", "attraverso", "sempre", "occhi", "sorpresa"):
+            with self.subTest(parola=parola):
+                self.assertFalse(subtitles._sequenza_rumorosa(parola))
+        self.assertTrue(subtitles._sequenza_rumorosa("inggtanno"))
     def test_senza_elemento_riassuntivo_il_titolo_resta(self) -> None:
         self.assertEqual(subtitles.build_capitoli({1: 0.0}, ["Titolo semplice"]), "0:00 Titolo semplice")
 
@@ -381,14 +420,18 @@ class TestConfiniBatch32(unittest.TestCase):
 
 class TestFormatoFile(unittest.TestCase):
     def test_numeri_slide_reali_dopo_skip_slides(self) -> None:
+        # Due slide senza testo non producono etichette "Slide N": nessun
+        # titolo, quindi nessun capitolo.
         self.assertEqual(
             subtitles.build_capitoli({1: 0.0, 2: 30.0}, ["", ""], numeri_slide=[3, 9]),
-            "0:00 Slide 3\n0:30 Slide 9",
+            "",
         )
 
     def test_tempi_ascendenti_e_primo_a_zero(self) -> None:
         timeline = {1: 12.0, 2: 40.0, 3: 90.0}
-        righe = subtitles.build_capitoli(timeline, ["Uno", "Due", "Tre"]).splitlines()
+        righe = subtitles.build_capitoli(
+            timeline, ["Prima parte", "Seconda parte", "Terza parte"]
+        ).splitlines()
         self.assertTrue(righe[0].startswith("0:00 "))
         secondi = []
         for riga in righe:

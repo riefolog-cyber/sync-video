@@ -52,9 +52,16 @@ QUALITA_MINIMA_TITOLO = 0.6
 _ONSET_ITALIANI = frozenset(
     {
         "str", "scr", "spr", "spl", "sfr", "sbr", "sgr", "scl", "tgl", "gli", "gnl",
+        "rch",  # "marchio", "girarchia": tre consonanti legittime
         # gruppi dopo una nasale: "conFLITTO", "conFRONTO", "istanZA"...
         "nfl", "nfr", "ntr", "nst", "nsp", "ncr", "ngr", "ncl", "npl", "nsf", "nsc",
         "sch", "sce", "sci", "nch", "ngh", "ngl",
+    # Gruppi che attraversano il confine di sillaba ("com-ple-ta",
+    # "at-tra-ver-so", "sem-pre", "o-cchi"): senza queste voci parole
+    # italiane comuni venivano dichiarate rumore OCR e il titolo
+    # "Cosa succederebbe..." risultava inaffidabile.
+    "mpl", "mpr", "mbr", "mpt", "ltr", "rpr", "cch", "ttr", "ppr", "ffr",
+    "bbr", "ccr", "sbl", "sdr",
     }
 )
 # Acronimi noti (anche senza vocali) e frammenti che l'OCR inventa sulle
@@ -64,9 +71,31 @@ _ACRONIMI_NOTI = frozenset(
     {
         "ai", "cd", "tv", "ux", "ui", "pdf", "sql", "xml", "css", "gif",
         "cpu", "gpu", "ram", "api", "html", "url", "ip", "faq", "nasa",
+        "gdpr", "ue",
     }
 )
 _RUMORI_NOTI = frozenset({"inte", "st", "rrar", "nere", "mme"})
+# L'ASR emette l'elisione in DUE token ("l" + "'Unione") o con l'apostrofo
+# attaccato al primo ("un'" + "azienda"). Senza ricomporli il SRT mostra
+# "l 'Unione" e "un' azienda": non e' italiano, e' un artefatto del decoder.
+_APOSTROFI = frozenset({"'", "’", "´"})
+_CLITICI = frozenset(
+    {
+        "l", "d", "c", "un", "gl", "sull", "all", "dall", "dell", "nell",
+        "coll", "sul", "nel", "dal", "del", "al", "col", "cos", "agl",
+        "dagl", "degl", "sugl", "po'",
+    }
+)
+# Riempitive che aprono il parlato ma non sono il titolo del capitolo.
+_RIEMPITIVE_PARLATO = frozenset(
+    {
+        "eh", "mmh", "mh", "ok", "bene", "ecco", "assolutamente", "esatto",
+        "cerissimo", "certissimo", "allora", "ora", "quindi", "cioe", "cioè",
+    }
+)
+# Filtri e simboli che non compaiono in un titolo scritto a mano: l'OCR li
+# inventa sulle slide decorative ("30T_ =I Chatbot", "teTeetTe=o=").
+_SIMBOLI_RUMORE = re.compile(r"[=_|<>{}\[\]\\#&]|\d+[A-Za-z_]|[A-Za-z]+\d+[A-Za-z_]")
 
 
 def _sequenza_rumorosa(parola: str) -> bool:
@@ -173,6 +202,137 @@ def _due_righe(testo: str, max_riga: int) -> str:
 def _fine_frase(parola: str) -> bool:
     """True se chiude una frase: la riga va chiusa qui, non a meta' periodo."""
     return parola.endswith((".", "!", "?", ":", ";"))
+
+
+def _inizio_parola(w: Mapping[str, Any]) -> float:
+    """Inizio della parola, o 0 se il timestamp e' sporco."""
+    try:
+        t = float(w.get("start", 0.0))
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    return t if math.isfinite(t) else 0.0
+
+
+def _e_clitico(testo: str) -> bool:
+    """Vero se `testo` puo' reggere un apostrofo eliso (l', c', un', dall'...)."""
+    basso = testo.lower().strip(" .,;:!?\"'“”‘’")
+    return basso in _CLITICI
+
+
+def _unisci_apostrofi(words: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Ricompose le elisioni che il decoder ASR spezza in piu' token.
+
+    Casi visti nella trascrizione reale: ``l`` + ``'Unione``, ``c`` + ``'è``,
+    ``un'`` + ``azienda`` e, piu' raro, ``l`` + ``'`` + ``Unione``. Il risultato
+    e' una parola sola con l'inizio della prima e la fine dell'ultima, cosi'
+    i tempi dei cue restano quelli di prima. Le virgolette vere non sono toccate:
+    si incollano solo apostrofi attaccati a una lettera.
+    """
+    uniti: list[dict[str, Any]] = []
+    for w in words:
+        testo = str(w.get("word", "")).strip()
+        if not testo:
+            continue
+        if uniti:
+            prec = uniti[-1]
+            prima = str(prec.get("word", ""))
+            # "l" + "'Unione" -> "l'Unione"
+            if testo[0] in _APOSTROFI and testo[1:2].isalpha() and _e_clitico(prima):
+                prec["word"] = prima + "'" + testo[1:]
+                prec["end"] = _fine_dichiarata(w) or prec.get("end", prec.get("start", 0.0))
+                continue
+            # "un'" + "azienda" -> "un'azienda"
+            if prima[-1:] in _APOSTROFI and testo[:1].isalpha():
+                prec["word"] = prima + testo
+                prec["end"] = _fine_dichiarata(w) or prec.get("end", prec.get("start", 0.0))
+                continue
+            # Un apostrofo da solo non e' una parola: si attacca alla precedente.
+            if testo in _APOSTROFI:
+                prec["word"] = prima + "'"
+                continue
+        nuovo = dict(w)
+        nuovo["word"] = testo
+        uniti.append(nuovo)
+    return uniti
+
+
+def _chiave_parola(testo: str) -> str:
+    """Chiave di confronto: minuscole, senza punteggiatura, apostrofo unificato."""
+    basso = testo.lower().replace("’", "'")
+    return "".join(c for c in basso if c.isalnum() or c == "'")
+
+
+def _parole_simili(a: str, b: str) -> bool:
+    """Vero se due token sono lo stesso, o una correzione di un carattere."""
+    if a == b:
+        return True
+    if len(a) < 4 or abs(len(a) - len(b)) > 1:
+        return False
+    return difflib.SequenceMatcher(None, a, b).ratio() >= 0.86
+
+
+def _blocco_ripetuto(a: Sequence[str], b: Sequence[str]) -> bool:
+    """Vero se due blocchi della stessa lunghezza dicono quasi la stessa cosa.
+
+    Il PRIMO token deve coincidere (o essere una correzione di un carattere):
+    senza questa ancora bastavano due parole comuni fuori posto per cancellare
+    una frase vera («costruisce Se un'azienda» scambiato per «fisico Se
+    un'azienda»). Con tre parole si esige il blocco intero, con quattro o piu'
+    si tollera una sola variante ("costruisce" / "costruisci").
+    """
+    if len(a) < 3 or not _parole_simili(a[0], b[0]):
+        return False
+    uguali = sum(_parole_simili(x, y) for x, y in zip(a, b, strict=True))
+    # L'ULTIMO token deve coincidere: la variante tollerata sta nel mezzo.
+    # Senza questa condizione un blocco di 4 con sole 3 parole uguali
+    # cancellava anche la prima parola NUOVA dopo la rilettura.
+    return _parole_simili(a[-1], b[-1]) and uguali >= (len(a) if len(a) == 3 else len(a) - 1)
+
+
+def _rimuovi_ripetizioni(
+    words: Sequence[Mapping[str, Any]],
+    *,
+    finestra: float = 2.0,
+    min_parole: int = 3,
+    max_parole: int = 12,
+) -> list[dict[str, Any]]:
+    """Toglie le riletture del decoder a batch (LA riga ripetuta 2-3 volte).
+
+    Il batch decoding puo' riascoltare un secondo di audio e riscrivere la
+    stessa frase con lievi varianti ("costruisce" / "costruisci"): il dedup
+    parola per parola di `transcription` non le riconosce, e nel SRT usciva
+    "Se un'azienda costruisce Se un'azienda costruisce Se un'azienda...".
+    Si confrontano blocchi di almeno 3 parole con distanza di edit 1 per
+    token, e solo se il secondo blocco comincia entro `finestra` dal primo:
+    una ripetizione voluta del relatore a distanza di secondi resta.
+    """
+    chiavi = [_chiave_parola(str(w.get("word", ""))) for w in words]
+    tempi = [_inizio_parola(w) for w in words]
+    pulite: list[dict[str, Any]] = []
+    i = 0
+    while i < len(words):
+        salta = 0
+        for j in range(max(0, i - max_parole), i - 1):
+            if tempi[i] - tempi[j] > finestra:
+                continue
+            massimo = min(max_parole, i - j, len(words) - i)
+            for lunghezza in range(massimo, min_parole - 1, -1):
+                if _blocco_ripetuto(chiavi[i : i + lunghezza], chiavi[j : j + lunghezza]):
+                    salta = lunghezza
+                    break
+            if salta:
+                break
+        if salta:
+            i += salta
+            continue
+        pulite.append(dict(words[i]))
+        i += 1
+    return pulite
+
+
+def prepara_parole(words: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Parole pulite per SRT e titoli: elisioni intere, nessuna rilettura."""
+    return _rimuovi_ripetizioni(_unisci_apostrofi(words))
 
 
 def costruisci_cue(
@@ -314,7 +474,10 @@ def build_srt(
     ``durata`` e' quella dell'audio: nessun sottotitolo deve restare a schermo
     dopo la fine del video.
     """
-    cue = _adegua_lettura(costruisci_cue(words))
+    # Le elisioni spezzate e le riletture del decoder si correggono QUI, non
+    # nelle parole della pipeline: i tempi delle ancore e della timeline devono
+    # restare quelli che la trascrizione ha prodotto.
+    cue = _adegua_lettura(costruisci_cue(prepara_parole(words)))
     righe: list[str] = []
     numero = 0
     for inizio, fine, testo in cue:
@@ -384,6 +547,38 @@ def _tronca_titolo(testo: str, limite: int) -> str:
         return testo
     tagliato = testo[: limite - 1].rsplit(" ", 1)[0].rstrip(" ,;:-–—")
     return (tagliato or testo[: limite - 1].rstrip()) + "…"
+
+
+# Parole funzione che non chiudono mai un titolo: "la casa per la" e
+# "...dei ruoli nel" sono troncamenti del parlato, non titoli.
+_PAROLE_NON_FINALI = frozenset(
+    {
+        "il", "lo", "la", "i", "gli", "le", "l'",
+        "un", "uno", "una", "un'",
+        "di", "a", "da", "in", "con", "su", "per", "tra", "fra",
+        "del", "dello", "della", "dei", "degli", "delle",
+        "al", "allo", "alla", "ai", "agli", "alle",
+        "dal", "dallo", "dalla", "dai", "dagli", "dalle",
+        "nel", "nello", "nella", "nei", "negli", "nelle",
+        "sul", "sullo", "sulla", "sui", "sugli", "sulle",
+        "col", "coi", "e", "ed", "o", "od", "ma", "che",
+        "non", "come", "anche", "piu", "più",
+    }
+)
+
+
+def _rifinisci_titolo(titolo: str) -> str:
+    """Toglie la coda tronca da un titolo di capitolo ("...per la", "...nel")."""
+    titolo = str(titolo or "").strip()
+    if not titolo:
+        return ""
+    parole = titolo.split()
+    # Si toglie una parola alla volta, ma mai scendendo sotto le due:
+    # "La differenza per la" diventa "La differenza" (togliere solo "la"
+    # lascerebbe appeso il "per").
+    while len(parole) > 2 and parole[-1].lower().strip(".,;:!?…") in _PAROLE_NON_FINALI:
+        parole.pop()
+    return " ".join(parole).strip(" ,;:-–—")
 
 
 def _qualita_titolo(riga: str) -> float:
@@ -686,38 +881,71 @@ def _a_una_lettera(a: str, b: str) -> bool:
     return True
 
 
-def _titolo_dal_parlato(
-    words: Sequence[Mapping[str, Any]], inizio: float, fine: float
+
+
+def _senza_riempitive_iniziali(parole: list[str]) -> list[str]:
+    """Toglie le riempitive d'apertura: «Eh, l'Unione Europea...» e' parlato."""
+    resto = list(parole)
+    while resto:
+        prima = resto[0].lower().strip(" .,;:!?\"'“”‘’")
+        if prima not in _RIEMPITIVE_PARLATO:
+            break
+        resto.pop(0)
+    return resto
+
+
+def _frase_completa_dal_parlato(
+    words: Sequence[Mapping[str, Any]],
+    inizio: float,
+    fine: float,
+    limite: int = MAX_CARATTERI_CAPITOLO,
 ) -> str:
-    """Titolo candidato dalle parole DETTE durante una slide.
+    """Prima frase INTERA detta nel capitolo, gia' pronta come titolo.
 
-    Il deck e' generato dal podcast: chi parla legge quasi sempre il titolo
-    della pagina. L'OCR di slide infografiche restituisce invece spesso
-    frammenti ("IEEARSI DIRLA", "SFFSITE", "lu F cunosita'"): la trascrizione
-    e' un controllo indipendente, non un altro passaggio della stessa catena
-    che ha gia' sbagliato.
+    Un capitolo che si apre a meta' frase ("... proposito di rischi
+    tecnici") non si riassume tagliando le prime parole: resta un
+    frammento. Si cerca la prima frase che si apre e si chiude DENTRO il
+    capitolo e la si prende solo se sta nel limite: meglio un titolo in
+    meno che uno monco.
     """
-    dette: list[str] = []
-    for w in words:
-        # Uno start sporco ("n/d", None) non deve far morire la pipeline
-        # dopo che l'SRT e' gia' stato scritto: `build_srt` lo scarta, qui
-        # si scarta allo stesso modo.
-        try:
-            t = float(w.get("start", -1.0))
-        except (TypeError, ValueError, OverflowError):
+    parole = prepara_parole(words)
+    # Una frase comincia in minuscolo quando l'ASR non capitalizza: a inizio
+    # trascrizione, o subito dopo un punto, il titolo puo' comunque partire
+    # in minuscolo senza essere la coda della frase precedente.
+    nuovo_inizio = True
+    for w in parole:
+        if _inizio_parola(w) >= inizio:
+            break
+        nuovo_inizio = not bool(re.search(r"[.!?][\"'»]?$", str(w.get("word", ""))))
+    corrente: list[str] = []
+    for w in parole:
+        t = _inizio_parola(w)
+        if not (inizio <= t < fine):
             continue
-        if math.isfinite(t) and inizio <= t < fine:
-            dette.append(str(w.get("word", "")))
-    return " ".join(dette)
-
-
-_VERBI_ANNUNCIO = frozenset(
-    {
-        "passiamo", "affrontiamo", "analizziamo", "arriviamo", "vediamo",
-        "entriamo", "parliamo", "esaminiamo", "guardiamo", "tocchiamo",
-        "ora", "bene", "ecco", "e", "è", "alla", "al", "alle", "a",
-    }
-)
+        parola = str(w.get("word", ""))
+        inizio_frase = parola[:1].isupper() or parola[:1].isdigit()
+        if not corrente and not (inizio_frase or nuovo_inizio):
+            # Coda della frase precedente, non l'inizio di una nuova.
+            continue
+        # La parola entra solo se la frase resta entro il limite.
+        prova = corrente + [parola]
+        if len(" ".join(prova)) > limite:
+            return ""
+        corrente = prova
+        # Vale come fine anche la virgola: "...alla prospettiva di genere,"
+        # e' una proposizione intera, non un troncamento a meta' parola.
+        if not re.search(r"[.!?,;:][\"'”»]?$", parola):
+            continue
+        testo = _titolo_capitolo(" ".join(_senza_riempitive_iniziali(corrente)), 1)
+        if 3 <= len(testo.split()) and len(testo) <= limite:
+            return testo
+        corrente = []
+    # Nessun punto fermo, ma qui il relatore si ferma (fine capitolo o
+    # silenzio): la frase raccolta e' comunque una proposizione intera.
+    testo = _titolo_capitolo(" ".join(_senza_riempitive_iniziali(corrente)), 1)
+    if 3 <= len(testo.split()) and len(testo) <= limite:
+        return testo
+    return ""
 
 
 def _fine_parlato_capitolo(
@@ -761,9 +989,17 @@ def _titolo_da_annuncio(
     Su una slide decorativa l'OCR non da' un titolo utilizzabile: la fonte
     indipendente e' cio' che il relatore dice aprendo il capitolo. Si prende
     la prima frase dopo il numero, non tutto il parlato della slide.
+
+    La frase si tiene INTERA, verbo compreso: "Entriamo nel dettaglio di
+    questa separazione" apre il capitolo, "nel dettaglio di questa
+    separazione" ne e' solo la coda e non dice che cosa si sta guardando.
     """
     sequenza: list[str] = []
-    for w in words:
+    # L'annuncio non passa dal dedup a blocchi: il relatore che apre il
+    # capitolo dice il titolo UNA volta, e togliere una parola ripetuta
+    # dentro l'annuncio accorciava il titolo invece di ripulirlo (il caso
+    # del titolo lungo da troncare con l'ellissi).
+    for w in _unisci_apostrofi(words):
         try:
             t = float(w.get("start", -1.0))
         except (TypeError, ValueError, OverflowError):
@@ -783,19 +1019,30 @@ def _titolo_da_annuncio(
             j += 1
         dette: list[str] = []
         for parte in sequenza[j:]:
-            fine_frase = bool(dette) and (
-                re.search(r"[.!?]", parte) or parte.rstrip().endswith(",")
+            # La virgola non chiude l'annuncio ("Nel caso nostro, vediamo
+            # che..."): chiude solo una frase che doveva finire.
+            termine = bool(re.search(r"[.!?]", parte)) or parte.rstrip().endswith(
+                ","
             )
             dette.append(parte.rstrip(",.;"))
-            if fine_frase or len(" ".join(dette).split()) >= 14:
+            if termine and len(" ".join(dette).split()) >= 3:
+                break
+            if len(" ".join(dette).split()) >= 14:
                 break
         testo = re.sub(r"\s+([,.;:'’])", r"\1", " ".join(dette))
         parole = testo.split()
-        while parole and parole[0].lower().strip(".,") in _VERBI_ANNUNCIO:
+        # Un numero pronunciato da solo davanti all'annuncio ("6 facciamo il
+        # salto...") e' un residuo del conteggio, non il titolo: si scarta.
+        while parole and re.fullmatch(r"\d+[.)]?", parole[0].strip()):
             parole.pop(0)
-        out = " ".join(parole).strip(" .,;:!?\"'“”‘’")
-        if len(out) >= 6 and _qualita_titolo(out) >= QUALITA_MINIMA_TITOLO:
-            return _pulisci_virgolette(_tronca_titolo(out, MAX_CARATTERI_CAPITOLO))
+        out = " ".join(parole).strip(" .,;:!?\"'")
+        # Su un confine e' il relatore a decidere che cosa apre il capitolo:
+        # non si applica il filtro di qualita', che boccia le frasi normali in
+        # favore di quelle scribacchiate. Resta il controllo sul rumore.
+        if _leggibile(out):
+            return _pulisci_virgolette(
+                _tronca_titolo(out, MAX_CARATTERI_CAPITOLO)
+            )
     return ""
 
 
@@ -808,21 +1055,113 @@ def _prima_parola_contenuto(titolo: str) -> str:
     return ""
 
 
-def _titolo_affidabile(titolo: str) -> bool:
-    """Un titolo di capitolo e' utilizzabile solo se e' un titolo, non un frammento."""
-    if not titolo or titolo.startswith("Slide ") or titolo.lower().strip("'’ ") in _ETICHETTE_GENERICHE:
-        return False
-    # "Int. xcepiro a ditto..." e' OCR di una slide decorativa: sigla con
-    # punto e parole che non esistono in italiano ("x..." a inizio parola).
-    # «Xenofobia» e' legittima; «xcepiro» e' OCR inventata.
-    if re.search(r"\bx[bcdfghjklmnpqrstvwxyz]", titolo.lower()):
-        return False
-    parole = [p.lower().strip(" .,;:'\"“”‘’") for p in titolo.split()]
+
+
+_VERBI_ANNUNCIO = frozenset(
+    {
+        "passiamo", "affrontiamo", "analizziamo", "arriviamo", "vediamo",
+        "entriamo", "parliamo", "esaminiamo", "guardiamo", "tocchiamo",
+        "ora", "bene", "ecco", "e", "è", "alla", "al", "alle", "a",
+    }
+)
+
+
+_BORDO_PAROLA = " \t.,;:!?\"«»“”…()[]{}()–—-/*"
+
+
+def _parola_nucleo(token: str) -> str:
+    """Il token senza punteggiatura ai bordi: e' quello che si classifica."""
+    return token.strip(_BORDO_PAROLA)
+
+
+def _titolo_rumoroso(testo: str, *, controlla_ripetizioni: bool = True) -> bool:
+    """Vero se il testo e' OCR inventata, non una frase che si puo' mostrare.
+
+    Il vecchio controllo di qualita' guardava soprattutto la proporzione di
+    lettere: «Lesa a SEI LIO YES IL Ri sile n nf» e' fatto di lettere, quindi
+    passava, ma non e' un titolo. Qui si contano i segnali che l'OCR ha letto
+    male una slide decorativa: simboli, maiuscole corte in mezzo alla frase,
+    parole a caso in maiuscolo/minuscolo, lettere isolate e battiture ripetute.
+
+    Il token si guarda RIPULITO dai bordi: «Sentenza», Jeans», L'Antecedente e
+    «Art.» sono testo vero con la punteggiatura attaccata. Contarli come rumore
+    faceva sembrare OCR inventata QUALSIASI slide con un titolo fra virgolette,
+    e il capitolo finiva per essere la narrazione, lunga e troncata con
+    l'ellissi: era esattamente il difetto del .capitoli.txt.
+    """
+    pulito = re.sub(r"\b(?:fm\s+)?gemini\s+notebook\b", " ", str(testo or ""), flags=re.I)
+    # Le percentuali ("il Fisiologico 10%", "87% dei casi") sono contenuto, non
+    # simboli: il "%" attaccato a una cifra non e' OCR inventata.
+    pulito = re.sub(r"(\d)\s*%", r"\1 percento", pulito)
+    # Le colonne spezzate dal "|" non sono token, e ogni pezzo si classifica
+    # senza virgolette ne' punto ai bordi.
+    # L'apostrofo NON e' bordo: toglierlo trasformerebbe L'80 in 80 e la
+    # regola sulle cifre attaccate lo dichiarerebbe simbolo della slide.
+    grezzi = [_parola_nucleo(p).strip("'’") for p in re.split(r"[\s|/]+", pulito)]
+    parole = [p for p in grezzi if p]
     if not parole:
-        return False
-    if any(_sequenza_rumorosa(p) and p not in _ACRONIMI_NOTI for p in parole):
-        return False
-    return _qualita_titolo(titolo) >= QUALITA_MINIMA_TITOLO
+        return True
+    strani = 0
+    buoni = 0
+    maiuscole_corte = 0
+    ripetute = 0
+    inverosimili = 0
+    lettere_sole = 0
+    precedente = ""
+    for i, p in enumerate(parole):
+        # Senza apostrofi: «L'Antecedente» e «l'IA» sono UNA parola sola.
+        nucleo = p.replace("'", "").replace("’", "")
+        basso = nucleo.lower()
+        strano = bool(_SIMBOLI_RUMORE.search(p))
+        if re.search(r"[bcdfghjklmnpqrstvwxyz]{4,}", basso):
+            # "inggtanno", "srvr": quattro consonanti di fila non sono
+                inverosimili += 1
+        if strano and re.fullmatch(r"[a-z]?'\d+", basso):
+            # «L'80», «l'80%»: l'apostrofo davanti a una cifra non e' virgoletta.
+            strano = False
+        if re.match(r"x[bcdfghjklmnpqrstvwxyz]", basso):
+            # «xcepiro»: due lettere lette al posto di una. In italiano
+            # nessuna parola comincia con la x seguita da consonante,
+            # mentre «Xenofobia» (x + vocale) resta leggibile.
+            inverosimili += 1
+        if nucleo.isalpha() and nucleo.isupper():
+            if len(nucleo) > 5:
+                # Un titolo SCRITTO tutto maiuscolo e' legittimo.
+                strano = _sequenza_rumorosa(basso)
+            elif i > 0 and basso not in _ACRONIMI_NOTI and not _acronimo_plausibile(p):
+                strano = True
+            if nucleo.isalpha() and 2 <= len(nucleo) <= 4 and i > 0:
+                maiuscole_corte += 1
+        elif len(nucleo) == 1 and nucleo.isalpha():
+            sola = nucleo.isupper() and basso not in {"e", "a", "o", "i", "l"}
+            strano = i > 0 and sola
+            if i > 0 and sola:
+                lettere_sole += 1
+        elif nucleo[:1].islower() and any(c.isupper() for c in nucleo[1:]):
+            strano = True  # «vETÀ»
+        elif nucleo.isalpha() and _sequenza_rumorosa(basso) and basso not in _ACRONIMI_NOTI:
+            strano = True
+        if p == precedente:
+            ripetute += 1
+        precedente = p
+        if strano:
+            strani += 1
+        elif (nucleo.isalpha() and len(nucleo) >= 2) or nucleo.isdecimal():
+            # Un numero (l'anno di "1984", il "4" di "Art. 4") e' contenuto.
+            buoni += 1
+    # Una lettera MAIUSCOLA isolata ("Integrità B Sicurezza") e' un simbolo
+    # della slide letto come carattere: e' il segnale piu' forte, ma da solo
+    # non decide. Un testo corto con una cifra ("L'80 dei casi") non ha
+    # abbastanza parole perche' gli altri conteggi scattino.
+    if (
+        (controlla_ripetizioni and ripetute >= 2)
+        or strani >= 2
+        or maiuscole_corte >= 3
+        or lettere_sole >= 1
+        or inverosimili >= 1
+    ):
+        return True
+    return buoni / len(parole) < 0.6
 
 
 # Il titolo della slide dice SOLO l'argomento. Perche' un capitolo sia
@@ -904,6 +1243,10 @@ def _sintesi_da_slide(testo: str, titolo: str) -> str:
         valore = " ".join(valore.split())
         valore = _taglia_sintesi(valore)
         valore = _pulisci_virgolette(valore)
+        # Un frammento che e' ancora OCR inventata non riassume niente:
+        # meglio nessuna sintesi che una sintesi illeggibile nel capitolo.
+        if _titolo_rumoroso(valore):
+            continue
         if len(valore) < 4:
             continue
         # Se il frammento e' per meta' il titolo ripetuto, non riassume nulla:
@@ -998,6 +1341,22 @@ def build_capitoli(
         )
         titolo_ocr = _titolo_capitolo(testo, numero)
         titolo = titolo_ocr
+        # Un titolo scritto male non e' "il titolo ufficiale della pagina":
+        # e' l'OCR che ha letto un grafico. Il titolo si prende dal parlato, ma
+        # la sintesi ("Il Caso: ...", "Sentenza ...") resta ancorata al testo
+        # della slide: un'etichetta strutturata si legge bene anche quando il
+        # resto della pagina e' illeggibile, e scartarla faceva perdere proprio
+        # "caso Castaldo/Matei" e "sentenza dei jeans": restava il solo titolo
+        # generico. I frammenti rumorosi li scarta _sintesi_da_slide.
+        ocr_rumoroso = _titolo_rumoroso(testo) or _titolo_rumoroso(titolo_ocr)
+        # Un titolo che comincia in minuscolo e' il resto di una riga
+        # letta a meta': «proposito di rischio tecnici», «dalla
+        # classificazione del rischio». Non riassume il capitolo, lo
+        # apre con la coda di una frase.
+        ocr_frammento = bool(
+            titolo_ocr
+            and not (titolo_ocr[:1].isupper() or titolo_ocr[:1].isdigit())
+        )
         fonte_sintesi = testo
         if words is not None:
             # L'ultimo capitolo non ha una fine nota: si leggono le parole
@@ -1005,24 +1364,11 @@ def build_capitoli(
             # sbagliato proprio sull'ultima slide.
             fine = inizi[pos + 1] if pos + 1 < len(inizi) else float("inf")
             fine_parlato = _fine_parlato_capitolo(words, inizio, fine)
-            parlato = _titolo_capitolo(
-                _titolo_dal_parlato(words, inizio, fine_parlato), numero
-            )
-            # Il deck nasce dal podcast: quando l'OCR e' palesemente rumoroso
-            # (o ha rinunciato a "Slide N") ma il parlato e' leggibile, il
-            # titolo detTO e' la fonte affidabile. Con OCR buono si lascia
-            # quello, che e' il titolo ufficiale della pagina.
-            q_parlato = _qualita_titolo(parlato)
-            # Preferire il parlato quando e' leggibile: l'OCR di slide
-            # infografiche produce testo "plausibile" (tutte lettere) ma
-            # sbagliato, quindi un confronto solo numerico non basta.
-            # La radice comune NON basta: "cunosita'" e "curiosita'" non
-            # condividono i primi 4 caratteri. Si confrontano le parole con
-            # distanza di edit 1: se una parola dell'OCR e' quasi uguale a
-            # una detta, l'OCR ha sbagliato e la trascrizione e' autorevole.
-            # Un titolo OCR breve e' comunque affidabile SE non c'e' questo
-            # confronto (non si sostituisce "Prima" con la narrazione).
             annuncio = _titolo_da_annuncio(words, inizio, fine, numero)
+            # Il titolo dal parlato e' una frase INTERA: le prime parole
+            # dette ("proposito di rischi tecnici") sono un frammento e non
+            # riassumono niente. Meglio nessun titolo che uno monco.
+            parlato = _frase_completa_dal_parlato(words, inizio, fine_parlato)
             # La regola e' stretta: solo la PRIMA parola di contenuto puo'
             # provare un errore OCR. Se si confrontano tutte le parole, due
             # titoli corretti che condividono "problema" sembrano un typo e
@@ -1040,33 +1386,61 @@ def build_capitoli(
             # La condivisione di radici (o la ripetizione esatta del titolo
             # da parte del relatore) NON giustifica la sostituzione: e' il
             # caso normale, e faceva stravolgere titoli ufficiali.
-            parlato_breve = len(parlato.split()) <= 20 and _titolo_affidabile(parlato)
-            # La frase intera e' quasi sempre NARRAZIONE ("Benvenuti...",
-            # "marito accoltella..."): puo' correggere un typo OCR solo quando
-            # e' breve e non c'e' un annuncio piu' affidabile a disposizione.
-            if (titolo_ocr.startswith("Slide ") or coincide) and q_parlato >= 0.5:
-                # L'annuncio e' la frase piu' pulita e contiene gia' la parola
-                # corretta dall'OCR: meglio di un'intera frase di narrazione.
-                candidato = annuncio if _titolo_affidabile(annuncio) else ""
-                if not candidato and parlato_breve:
-                    candidato = parlato
-                if candidato and not candidato.startswith("Slide "):
-                    titolo = candidato
-            # Ultima istanza: l'OCR puo' produrre un testo "plausibile" ma
-            # inutilizzabile (lungo frammento, etichetta generica). In quel
-            # caso la frase aperta dal relatore e' la fonte affidabile.
-            if not _titolo_affidabile(titolo):
-                if _titolo_affidabile(annuncio):
+            if (
+                ocr_rumoroso
+                or ocr_frammento
+                or titolo_ocr.startswith("Slide ")
+                or coincide
+            ):
+                # L'annuncio e' la frase piu' pulita e contiene gia' la
+                # parola corretta dall'OCR: meglio di un'intera frase di
+                # narrazione.
+                if _leggibile(annuncio):
                     titolo = annuncio
-                elif parlato_breve:
+                elif _leggibile(parlato):
                     titolo = parlato
-            # Con OCR inaffidabile il titolo arriva dal parlato, ma il CORPO
-            # della slide puo' ancora contenere un "Il Caso" valido: e' una
-            # fonte diversa dalla narrazione, e va tenuta.
-        # Il titolo deve RIASSUMERE il capitolo: la slide dice l'argomento,
-        # il corpo della pagina dice il caso/la sentenza che lo contraddistingue.
-        titolo = _titolo_riassuntivo(titolo, fonte_sintesi)
+                elif ocr_rumoroso or ocr_frammento or titolo_ocr.startswith(
+                    "Slide "
+                ):
+                    # La slide non offre un titolo: non se ne inventa uno.
+                    titolo = ""
+        # Basta che il testo sia leggibile: si scarta solo l'etichetta
+        # generica ("Slide N") e il rumore OCR. Un titolo corto ma vero
+        # ("Uno", "Altro") resta.
+        # Il titolo scritto nella pagina e' gia' un sunto: si scarta solo
+        # l'etichetta generica ("Slide N") e il rumore OCR. Non si
+        # inventa niente quando nessuna fonte e' leggibile.
+        if _leggibile(titolo):
+            # Il titolo deve RIASSUMERE il capitolo: la slide dice
+            # l'argomento, il corpo della pagina dice il caso/la sentenza
+            # che lo contraddistingue.
+            titolo = _titolo_riassuntivo(titolo, fonte_sintesi)
+            titolo = _rifinisci_titolo(titolo)
+        else:
+            # Nessuna fonte leggibile: il titolo non si inventa. Il
+            # capitolo resta vuoto e la fusione lo assorbe nel successivo.
+            titolo = ""
         capitoli.append((inizio, titolo))
+
+    # Un capitolo senza un titolo leggibile non si inventa: si fonde con il
+    # successivo, e il gruppo tiene l'inizio del primo (cosi' il primo
+    # capitolo resta a 0:00). Una coda finale senza titolo non ha un
+    # successivo: la assorbe il capitolo precedente, che arriva a fine video.
+    uniti: list[tuple[float, str]] = []
+    inizio_pendente: float | None = None
+    for inizio_cap, titolo_cap in capitoli:
+        if not titolo_cap:
+            if inizio_pendente is None:
+                inizio_pendente = inizio_cap
+            continue
+        uniti.append(
+            (inizio_pendente if inizio_pendente is not None else inizio_cap, titolo_cap)
+        )
+        inizio_pendente = None
+    capitoli = uniti
+    if not capitoli:
+        log.info(" Nessun titolo di capitolo leggibile: capitoli non scritti.")
+        return ""
 
     # Unisce i gruppi di capitoli troppo corti: si chiude un gruppo solo quando
     # il capitolo corrente ha raggiunto il minimo (o e' l'ultimo, la cui fine
@@ -1134,7 +1508,9 @@ def scrivi_sottotitoli(
             destinazione = base.with_name(base.name + ".srt")
             atomic_write_text(destinazione, contenuto_srt)
             srt = destinazione  # solo DOPO la scrittura riuscita
-        if contenuto_capitoli is not None:
+        # Un TXT col solo "\n" (nessun titolo leggibile) non si scrive: niente
+        # file e' meglio di un file vuoto.
+        if contenuto_capitoli is not None and contenuto_capitoli.strip():
             destinazione = base.with_name(base.name + ".capitoli.txt")
             atomic_write_text(destinazione, contenuto_capitoli)
             capitoli = destinazione
@@ -1150,3 +1526,13 @@ def scrivi_sottotitoli(
     if not srt and not capitoli:
         log.debug("   Nessun sottotitolo da scrivere (trascrizione o timeline vuote).")
     return srt, capitoli
+
+def _leggibile(testo: str) -> bool:
+    """Vero se un testo generato da noi si puo' mostrare come titolo."""
+    return bool(
+        testo
+        and testo.strip()
+        and not testo.startswith("Slide ")
+        and testo.lower().strip("'\u2019 ") not in _ETICHETTE_GENERICHE
+        and not _titolo_rumoroso(testo, controlla_ripetizioni=False)
+    )

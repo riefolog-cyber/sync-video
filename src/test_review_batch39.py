@@ -358,22 +358,26 @@ class TestTitoliESintesi(unittest.TestCase):
             subtitles._titolo_capitolo("LI illusione del Risotto", 1), "illusione del Risotto"
         )
 
-    def test_numeri_slide_sporchi_non_cancellano_i_file(self) -> None:
+    def test_numeri_slide_sporchi_non_finiscono_nei_titoli(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "lezione.mp4"
             srt, cap = subtitles.scrivi_sottotitoli(
                 out,
                 [{"word": "ciao", "start": 0.0}],
                 {1: 0.0, 2: 30.0},
-                ["", ""],
+                ["La prima lezione", "La seconda lezione"],
                 60.0,
                 numeri_slide=["n/d", 9],  # type: ignore[list-item]
             )
             self.assertIsNotNone(srt)
             self.assertIsNotNone(cap)
-            capitoli = (Path(tmp) / "lezione.capitoli.txt").read_text(encoding="utf-8")
-            self.assertIn("Slide 1", capitoli)  # "n/d" sporco -> ripiego sulla posizione
-            self.assertIn("Slide 9", capitoli)  # il valore valido resta usato
+            assert cap is not None
+            capitoli = cap.read_text(encoding="utf-8")
+            # Un numero sporco non deve mai diventare il titolo del capitolo:
+            # il testo leggibile della slide basta e rende il titolo utile.
+            self.assertNotIn("Slide", capitoli)
+            self.assertIn("La prima lezione", capitoli)
+
 
     def test_review_non_muore_su_parola_senza_word(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
