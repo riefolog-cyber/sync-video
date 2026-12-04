@@ -928,7 +928,7 @@ def _frase_completa_dal_parlato(
             # Coda della frase precedente, non l'inizio di una nuova.
             continue
         # La parola entra solo se la frase resta entro il limite.
-        prova = corrente + [parola]
+        prova = [*corrente, parola]
         if len(" ".join(prova)) > limite:
             return ""
         corrente = prova
@@ -937,13 +937,13 @@ def _frase_completa_dal_parlato(
         if not re.search(r"[.!?,;:][\"'”»]?$", parola):
             continue
         testo = _titolo_capitolo(" ".join(_senza_riempitive_iniziali(corrente)), 1)
-        if 3 <= len(testo.split()) and len(testo) <= limite:
+        if len(testo.split()) >= 3 and len(testo) <= limite:
             return testo
         corrente = []
     # Nessun punto fermo, ma qui il relatore si ferma (fine capitolo o
     # silenzio): la frase raccolta e' comunque una proposizione intera.
     testo = _titolo_capitolo(" ".join(_senza_riempitive_iniziali(corrente)), 1)
-    if 3 <= len(testo.split()) and len(testo) <= limite:
+    if len(testo.split()) >= 3 and len(testo) <= limite:
         return testo
     return ""
 

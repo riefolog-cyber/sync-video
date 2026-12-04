@@ -1,0 +1,22 @@
+{
+  "ab": {
+    "greedy": {
+      "avg_sim": 0.83,
+      "avg_z": 0.7,
+      "concordance": 0.62,
+      "confusability": 1.0,
+      "blocks": 263.0
+    },
+    "accurate": {
+      "avg_sim": 0.83,
+      "avg_z": 0.75,
+      "concordance": 0.62,
+      "confusability": 1.0,
+      "blocks": 263.0
+    },
+    "delta_avg_z": 0.05,
+    "would_have_won": "accurate",
+    "seconds": 0.0,
+    "from_cache": false
+  }
+}
