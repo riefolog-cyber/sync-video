@@ -154,6 +154,43 @@ class TestCue(unittest.TestCase):
         self.assertEqual(len(cue), 1)
         self.assertEqual(cue[0][2], "ok")
 
+    def test_riga_che_non_si_bilancia_si_spezza_lo_stesso(self) -> None:
+        # 84 caratteri: nessun taglio lascia due righe entro i 42 (il confine
+        # cade a 39/44), e prima il testo restava su una riga sola di 84
+        # caratteri, illeggibile a schermo.
+        testo = ("Questa trasformazione dell'architettura aziendale crea un vero "
+                 "e proprio baratro per")
+        self.assertEqual(len(testo), 84)
+        righe = subtitles._due_righe(testo, subtitles.MAX_CARATTERI_RIGA).split(chr(10))
+        self.assertEqual(len(righe), 2, righe)
+        for riga in righe:
+            self.assertLess(len(riga), len(testo), riga)
+            self.assertLessEqual(len(riga), subtitles.MAX_CARATTERI_RIGA + 4, riga)
+
+    def test_una_parola_lunghissima_resta_su_una_riga(self) -> None:
+        # Senza un confine di parola non c'e' niente da tagliare: una riga
+        # sola lunga si legge meglio di uno spezzamento inventato.
+        parola = "x" * 60
+        self.assertEqual(subtitles._due_righe(parola, 42), parola)
+
+    def test_il_lampo_in_coda_si_unisce_al_cue_precedente(self) -> None:
+        # Il caso reale: una riga gia' piena, poi "industriale." per 0,16s.
+        # Il lampo arriva DOPO una riga visibile da due secondi: guardando
+        # solo la durata della riga precedente non si univa mai, e la parola
+        # restava a schermo un istante.
+        cue = subtitles._adegua_lettura(
+            [(0.0, 2.0, "una riga gia' visibile"), (2.0, 2.16, "industriale.")]
+        )
+        self.assertEqual(len(cue), 1, cue)
+        self.assertIn("industriale.", cue[0][2])
+        self.assertAlmostEqual(cue[0][1], 2.16)
+
+    def test_il_lampo_non_sfora_il_limite_del_cue(self) -> None:
+        # Se il testo unito supererebbe il limite, meglio il lampo che un
+        # sottotitolo troppo lungo.
+        lunga = "parola " * 12
+        cue = subtitles._adegua_lettura([(0.0, 2.0, lunga), (2.0, 2.16, "industriale.")])
+        self.assertEqual(len(cue), 2, cue)
     def test_senza_parole_non_ci_sono_sottotitoli(self) -> None:
         self.assertEqual(costruisci_cue([]), [])
         self.assertEqual(build_srt([]), "")

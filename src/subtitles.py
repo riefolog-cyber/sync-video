@@ -183,19 +183,25 @@ def _due_righe(testo: str, max_riga: int) -> str:
         return testo
     parole = testo.split()
     migliore: tuple[int, int] | None = None
+    ripiego: tuple[int, int] | None = None
     for i in range(1, len(parole)):
         sinistra = " ".join(parole[:i])
         destra = " ".join(parole[i:])
-        if len(sinistra) > max_riga or len(destra) > max_riga:
-            continue
-        sbilancio = abs(len(sinistra) - len(destra))
-        if migliore is None or sbilancio < migliore[0]:
-            migliore = (sbilancio, i)
-    if migliore is None:
-        # Nessun taglio sta nelle due righe (parola lunghissima): una riga
-        # sola lunga si legge meglio di uno spezzamento inventato.
+        lungo = max(len(sinistra), len(destra))
+        if lungo <= max_riga:
+            sbilancio = abs(len(sinistra) - len(destra))
+            if migliore is None or sbilancio < migliore[0]:
+                migliore = (sbilancio, i)
+        # Nessun taglio sta nel limite: si tiene quello che sborda meno. Due
+        # righe da 43 e 41 si leggono meglio di una riga sola da 84, che era
+        # il caso dei sottotitoli lunghi rimasti interi a schermo.
+        if ripiego is None or lungo < ripiego[0]:
+            ripiego = (lungo, i)
+    scelta = migliore or ripiego
+    if scelta is None:
+        # Una parola sola: non c'e' nessun confine dove tagliare.
         return testo
-    i = migliore[1]
+    i = scelta[1]
     return " ".join(parole[:i]) + "\n" + " ".join(parole[i:])
 
 
@@ -445,8 +451,8 @@ def _adegua_lettura(
     La densita' (caratteri al secondo) non si puo' correggere qui: dipende da
     quanto parla il relatore, e spezzare un cue in proporzione lascia il
     rapporto identico (meta' testo per meta' tempo). Quello che si puo' fare e'
-    togliere i lampi: un cue sotto il secondo si unisce al successivo, ma solo
-    se il testo unito resta in un cue e non supera ``cps_max``.
+    togliere i lampi: un cue sotto il secondo si unisce al vicino (prima o
+    dopo), ma solo se il testo unito resta in un cue e non supera ``cps_max``.
     """
     uniti: list[tuple[float, float, str]] = []
     for inizio, fine, testo in cue:
@@ -454,8 +460,14 @@ def _adegua_lettura(
             p_inizio, p_fine, p_testo = uniti[-1]
             unito = _testo_piatto(p_testo) + " " + _testo_piatto(testo)
             durata = fine - p_inizio
+            # Il lampo puo' essere il cue che arriva (una parola isolata dopo
+            # una riga gia' piena: "industriale." a 0,16s) oppure quello
+            # prima. Si guardano tutte e due le durate: controllando solo la
+            # precedente il caso frequente, il lampo in coda, non si correggeva
+            # mai.
+            lampo = fine - inizio < min_secondi or p_fine - p_inizio < min_secondi
             if (
-                p_fine - p_inizio < min_secondi
+                lampo
                 and len(unito) <= max_caratteri
                 and durata <= max_secondi
                 and len(unito) / max(durata, 1e-9) <= cps_max
