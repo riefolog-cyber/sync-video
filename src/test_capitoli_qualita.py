@@ -147,6 +147,34 @@ class TestFraseOltreIlConfine(unittest.TestCase):
             subtitles.build_capitoli({1: 0.0}, ["xcepiro rumore"], words=parole), ""
         )
 
+class TestEtichetteDiStruttura(unittest.TestCase):
+    """Il titolo non e' l'intestazione "Capitolo N" del documento."""
+
+    def test_etichetta_con_il_titolo_dopo_i_due_punti(self) -> None:
+        testo = (
+            "Capitolo 1: Il privilegio di conoscere il futuro "
+            "Il valore finanziario di un anticipo di 15 minuti"
+        )
+        self.assertEqual(subtitles._titolo_capitolo(testo, 3), "Il privilegio di conoscere il futuro")
+
+    def test_introduzione_non_e_il_titolo(self) -> None:
+        testo = "Introduzione: La ricchezza e il potere Le domande centrali dell'economia del futuro"
+        self.assertEqual(subtitles._titolo_capitolo(testo, 2), "La ricchezza e il potere")
+
+    def test_etichetta_da_sola_lascia_il_posto_alla_riga_dopo(self) -> None:
+        testo = "10 Capitolo 8:\nChi potra' permettersi di lavorare? L'accesso negato"
+        self.assertEqual(subtitles._titolo_capitolo(testo, 10), "Chi potra' permettersi di lavorare?")
+
+    def test_divisore_del_grafico_chiude_il_titolo(self) -> None:
+        testo = "Capitolo 4: La ricchezza degli altri ———._ Economia Reale Aspettativa Finanziaria"
+        self.assertEqual(subtitles._titolo_capitolo(testo, 6), "La ricchezza degli altri")
+
+    def test_prosa_che_nomina_un_capitolo_non_viene_tagliata(self) -> None:
+        testo = "Gli attrezzi del Capitolo 3: il martello e la livella"
+        titolo = subtitles._titolo_capitolo(testo, 1)
+        self.assertIn("attrezzi", titolo)
+        self.assertNotEqual(titolo, "il martello e la livella")
+
 class TestRegoleStoricheNonRotte(unittest.TestCase):
     def test_titolo_breve_reale_non_diventa_slide(self) -> None:
         self.assertEqual(subtitles._titolo_capitolo("Prima", 1), "Prima")

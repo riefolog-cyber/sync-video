@@ -578,7 +578,12 @@ def _rifinisci_titolo(titolo: str) -> str:
     # lascerebbe appeso il "per").
     while len(parole) > 2 and parole[-1].lower().strip(".,;:!?…") in _PAROLE_NON_FINALI:
         parole.pop()
-    return " ".join(parole).strip(" ,;:-–—")
+    titolo = " ".join(parole).strip(" ,;:-–—")
+    # L'ASR scrive spesso in minuscolo l'inizio di una frase: in un
+    # elenco di capitoli "e arriviamo cosi ad affrontare..." sembra un errore.
+    if titolo[:1].islower():
+        titolo = titolo[:1].upper() + titolo[1:]
+    return titolo
 
 
 def _qualita_titolo(riga: str) -> float:
@@ -656,6 +661,17 @@ _ETICHETTE_GENERICHE = frozenset(
     {"il caso", "l'esito", "il fatto", "il problema", "la soluzione", "l'antecedente", "la lettura"}
 )
 
+# "Capitolo 1:", "Introduzione:", "Parte II:" sono etichette di struttura,
+# non titoli: il titolo vero viene dopo i due punti ("Capitolo 1: Il
+# privilegio di conoscere il futuro"). Senza questo taglio i capitoli si
+# chiamavano "Capitolo 5", che al lettore non dice niente.
+_MARCATORE_SEZIONE = re.compile(
+    r"\b(?:capitolo|cap\.|parte|sezione|paragrafo|lezione|introduzione|"
+    r"prefazione|premessa|conclusioni?|epilogo|prologo)\b"
+    r"\s*(?:(?:[ivxlcdm]+|\d{1,3})\s*)?[:–—-]\s*",
+    re.IGNORECASE,
+)
+
 
 def _titolo_da_testo(testo: str, numero: int) -> str:
     """Titolo preso dall'INIZIO del testo OCR, non dalla riga "migliore".
@@ -687,8 +703,37 @@ def _titolo_da_testo(testo: str, numero: int) -> str:
     return f"Slide {numero}"
 
 
+def _taglia_marcatore_sezione(raw: str) -> str | None:
+    """Parte del testo dopo l'etichetta di struttura, se c'e' un titolo.
+
+    Restituisce None quando il testo non comincia con un'etichetta, un
+    frammento quando l'etichetta e' sola e il titolo sta nella riga
+    successiva (chi chiama passa alla riga dopo). Davanti all'etichetta ci
+    deve essere solo rumore ("16 ", "LL ", "Lo "): con del testo vero e' prosa,
+    non un'intestazione, e non si tocca niente.
+    """
+    match = _MARCATORE_SEZIONE.search(raw[:32])
+    if not match:
+        return None
+    # Davanti all'etichetta c'e' solo rumore ("16 ", "LL ", "Lo "),
+    # non il titolo: se invece li' c'e' testo vero e' prosa, non una
+    # intestazione, e non si tocca niente.
+    rumore = all(
+        parola.isdigit() or len(parola) <= 3 for parola in raw[: match.start()].split()
+    )
+    if not rumore:
+        return None
+    return raw[match.end() :].strip(_BORDO_PAROLA)
+
+
 def _titolo_da_frammento(frammento: str, numero: int) -> str:
     raw = " ".join(frammento.split())
+    resto = _taglia_marcatore_sezione(raw)
+    if resto is not None:
+        if len(resto) < 4:
+            # Solo l'etichetta ("Capitolo 1:"): il titolo e' la riga dopo.
+            return f"Slide {numero}"
+        raw = resto
     # Il numero in testa e' quello di pagina SOLO se coincide con la slide:
     # "1984 George Orwell" e' un titolo che comincia con un anno, non "slide 15".
     prefix = re.match(r"^\s*(\d+)[.)]?\s+", raw)
@@ -759,6 +804,12 @@ def _titolo_da_frammento(frammento: str, numero: int) -> str:
         if m.start() >= 7 and m.group(1).lower() in _NUOVA_SEZIONE:
             tagli.append(m.start())
             break
+    # Un trattino lungo o un underscore ripetuto e' una riga divisoria del
+    # grafico, non testo: li' finisce il titolo.
+    divisore = re.search(r"[—–_]{2,}", raw)
+    if divisore:
+        tagli.append(divisore.start())
+
     if tagli:
         raw = raw[: min(tagli)]
 
@@ -909,14 +960,18 @@ def _frase_completa_dal_parlato(
     meno che uno monco.
     """
     parole = prepara_parole(words)
-    # Una frase comincia in minuscolo quando l'ASR non capitalizza: a inizio
-    # trascrizione, o subito dopo un punto, il titolo puo' comunque partire
-    # in minuscolo senza essere la coda della frase precedente.
+    # L'ASR capitalizza? Se parla tutto minuscolo, un inizio in minuscolo
+    # non dice niente sulla frase: li' il minuscolo si accetta.
+    maiuscole = any(str(w.get("word", ""))[:1].isupper() for w in parole)
+    # Con le maiuscole, una parola in minuscolo apre una frase nuova solo a
+    # inizio trascrizione o subito dopo un punto. Altrove e' la coda della
+    # frase precedente: era il frammento che finiva nel titolo ("set per
+    # garantire che nessuno varchi questa linea rossa").
     nuovo_inizio = True
     for w in parole:
         if _inizio_parola(w) >= inizio:
             break
-        nuovo_inizio = not bool(re.search(r"[.!?][\"'»]?$", str(w.get("word", ""))))
+        nuovo_inizio = bool(re.search(r"[.!?][\"'»]?$", str(w.get("word", ""))))
     corrente: list[str] = []
     for w in parole:
         t = _inizio_parola(w)
@@ -934,7 +989,7 @@ def _frase_completa_dal_parlato(
             # non allunga questa frase. Il raccolto finisce qui, intero.
             break
         inizio_frase = parola[:1].isupper() or parola[:1].isdigit()
-        if not corrente and not (inizio_frase or nuovo_inizio):
+        if not corrente and not inizio_frase and maiuscole and not nuovo_inizio:
             # Coda della frase precedente, non l'inizio di una nuova.
             continue
         # La parola entra solo se la frase resta entro il limite.

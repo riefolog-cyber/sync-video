@@ -295,7 +295,7 @@ class TestFile(unittest.TestCase):
     def test_le_briciole_dell_ocr_non_entrano_nel_titolo(self) -> None:
         # Il caso reale: OCR di una slide decorativa.
         capitoli = build_capitoli({1: 0.0}, ["LI illusione del Risotto - Menù degustazione stellare. -…"])
-        self.assertEqual(capitoli, "0:00 illusione del Risotto")
+        self.assertEqual(capitoli, "0:00 Illusione del Risotto")
 
     def test_articolo_in_testa_non_viene_scambiato_per_una_briciola(self) -> None:
         capitoli = build_capitoli({1: 0.0}, ["Il Fisiologico 10%: la mappa della complessità"])
