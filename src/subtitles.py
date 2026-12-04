@@ -920,9 +920,19 @@ def _frase_completa_dal_parlato(
     corrente: list[str] = []
     for w in parole:
         t = _inizio_parola(w)
-        if not (inizio <= t < fine):
+        if t < inizio:
             continue
+        oltre = t >= fine
+        if oltre and not corrente:
+            # Entro il confine non si e' aperta nessuna frase: non c'e'
+            # nulla da completare.
+            break
         parola = str(w.get("word", ""))
+        nucleo = parola.lower().strip(_BORDO_PAROLA)
+        if oltre and (nucleo == "slide" or nucleo in _VERBI_ANNUNCIO):
+            # "Passiamo alla slide 3": l'annuncio apre il capitolo dopo e
+            # non allunga questa frase. Il raccolto finisce qui, intero.
+            break
         inizio_frase = parola[:1].isupper() or parola[:1].isdigit()
         if not corrente and not (inizio_frase or nuovo_inizio):
             # Coda della frase precedente, non l'inizio di una nuova.
@@ -940,8 +950,10 @@ def _frase_completa_dal_parlato(
         if len(testo.split()) >= 3 and len(testo) <= limite:
             return testo
         corrente = []
-    # Nessun punto fermo, ma qui il relatore si ferma (fine capitolo o
-    # silenzio): la frase raccolta e' comunque una proposizione intera.
+    # Nessun punto fermo entro il capitolo: si e' continuato a leggere oltre
+    # il confine proprio per NON troncare la frase. Si arriva qui solo se la
+    # frase e' finita davvero (annuncio della slide dopo, oppure fine
+    # trascrizione): il caso "parlato che riprende" esce prima per limite.
     testo = _titolo_capitolo(" ".join(_senza_riempitive_iniziali(corrente)), 1)
     if len(testo.split()) >= 3 and len(testo) <= limite:
         return testo

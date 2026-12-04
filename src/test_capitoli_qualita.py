@@ -105,6 +105,48 @@ class TestFonteParlato(unittest.TestCase):
         self.assertNotIn("Benvenuti", capitoli)
 
 
+class TestFraseOltreIlConfine(unittest.TestCase):
+    """Il titolo non si taglia a meta' frase sul cambio di slide."""
+
+    def test_frase_che_continua_oltre_il_confine_si_completa(self) -> None:
+        timeline = {1: 0.0, 2: 6.0}
+        slide_texts = ["xcepiro rumore", "xcepiro rumore"]
+        parole = [
+            {"word": "Ogni", "start": 0.0},
+            {"word": "volta", "start": 0.4},
+            {"word": "che", "start": 0.8},
+            {"word": "si", "start": 1.2},
+            {"word": "preme", "start": 1.6},
+            {"word": "quel", "start": 2.0},
+            {"word": "bottone", "start": 2.4},
+            {"word": "o", "start": 5.6},
+            {"word": "che", "start": 6.4},
+            {"word": "un", "start": 6.8},
+            {"word": "professore", "start": 7.2},
+            {"word": "apre", "start": 7.6},
+            {"word": "il", "start": 8.0},
+            {"word": "registro.", "start": 8.4},
+        ]
+        capitoli = subtitles.build_capitoli(timeline, slide_texts, words=parole)
+        # Fermarsi al confine (6s) lascerebbe "Ogni volta che si preme quel
+        # bottone o": monco. La frase si legge fino al punto.
+        self.assertIn("0:00 Ogni volta che si preme quel bottone o che un professore apre il registro", capitoli)
+
+    def test_frase_senza_fine_entro_il_limite_non_diventa_titolo(self) -> None:
+        testo = (
+            "questa frase continua ancora e ancora senza mai chiudersi e "
+            "supera di molto il limite dei cento caratteri"
+        )
+        parole = [
+            {"word": parola, "start": i * 0.4}
+            for i, parola in enumerate(testo.split())
+        ]
+        # Nessun punto entro i 100 caratteri: meglio nessun capitolo che
+        # uno tagliato a meta. Senza titoli il file non si scrive.
+        self.assertEqual(
+            subtitles.build_capitoli({1: 0.0}, ["xcepiro rumore"], words=parole), ""
+        )
+
 class TestRegoleStoricheNonRotte(unittest.TestCase):
     def test_titolo_breve_reale_non_diventa_slide(self) -> None:
         self.assertEqual(subtitles._titolo_capitolo("Prima", 1), "Prima")
