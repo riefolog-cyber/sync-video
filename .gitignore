@@ -14,6 +14,10 @@ __pycache__/
 .ruff_cache/
 temp_slides/
 temp_vosk_audio.wav
+# Se la cartella temporanea di sistema non e' scrivibile (sandbox, permessi),
+# tempfile.gettempdir() ripiega sulla cwd: i test lasciano cartelle tmp* qui.
+/tmp*/
+run.lock
 
 # Segreti
 .env
