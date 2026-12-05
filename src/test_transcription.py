@@ -1696,6 +1696,10 @@ class TestFallbackPydub8Bit(unittest.TestCase):
                 wav.writeframes(b"\x80" * 160)
             with mock.patch("shutil.which", return_value=None):
                 samples, sr = transcription._load_audio_16k(audio)
+            # pydub apre il file e non lo chiude: il wav restava "in uso" fino
+            # alla garbage collection, e su Windows il rename qui sotto (come
+            # la pulizia della cartella temporanea) falliva con PermissionError.
+            audio.rename(audio.with_name("spostato.wav"))
         self.assertEqual(sr, 16000)
         self.assertLess(float(np.max(np.abs(samples))), 0.01)
 

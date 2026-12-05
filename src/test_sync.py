@@ -6401,7 +6401,13 @@ class TestFlussoAssunto(unittest.TestCase):
     def test_require_flow_interrompe(self):
         import main
 
-        with self.assertRaises(SystemExit):
+        # L'abort scrive la pagina leggibile accanto all'output dell'ULTIMA run
+        # (stato di processo): senza isolarlo finiva in una cartella temporanea
+        # gia' cancellata, che veniva ricreata per un riepilogo finto.
+        with (
+            mock.patch.object(main._STATO_RUN, "output_path", None, create=True),
+            self.assertRaises(SystemExit),
+        ):
             main._resolve_flow(self._args(require_flow=True), "una chiacchierata", None)
 
     def test_la_soglia_non_ferma_il_flusso_assunto(self):

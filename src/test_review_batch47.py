@@ -190,7 +190,13 @@ class TestOrchestrazione(unittest.TestCase):
             }
             rapporto = cache / "sync_report.json"
             rapporto.write_text(json.dumps(vecchio), encoding="utf-8")
-            with mock.patch.object(main, "CACHE_DIR", cache):
+            # L'abort aggiorna anche la pagina leggibile accanto all'output
+            # dell'ULTIMA run (stato di processo): senza isolarlo finiva in una
+            # cartella temporanea gia' cancellata da un altro test, che veniva
+            # ricreata solo per contenere un riepilogo finto.
+            with mock.patch.object(main, "CACHE_DIR", cache), mock.patch.object(
+                main._STATO_RUN, "output_path", None, create=True
+            ):
                 main._invalida_artefatti_run("interrotto", report_corrente=False)
             dati = json.loads(rapporto.read_text(encoding="utf-8"))
             self.assertNotIn("segments", dati)
@@ -198,7 +204,13 @@ class TestOrchestrazione(unittest.TestCase):
             self.assertTrue(dati["da_run_precedente"])
 
             rapporto.write_text(json.dumps(vecchio), encoding="utf-8")
-            with mock.patch.object(main, "CACHE_DIR", cache):
+            # L'abort aggiorna anche la pagina leggibile accanto all'output
+            # dell'ULTIMA run (stato di processo): senza isolarlo finiva in una
+            # cartella temporanea gia' cancellata da un altro test, che veniva
+            # ricreata solo per contenere un riepilogo finto.
+            with mock.patch.object(main, "CACHE_DIR", cache), mock.patch.object(
+                main._STATO_RUN, "output_path", None, create=True
+            ):
                 main._invalida_artefatti_run("interrotto", report_corrente=True)
             dati = json.loads(rapporto.read_text(encoding="utf-8"))
             self.assertIn("segments", dati)
@@ -216,6 +228,27 @@ class TestOrchestrazione(unittest.TestCase):
         ):
             main._invalida_artefatti_run("motivo", report_corrente=False)
         self.assertEqual(scrivi.call_args.kwargs["data"], "01/01/2030")
+
+    def test_abort_non_risuscita_la_cartella_cancellata(self) -> None:
+        """Un output in una cartella sparita non deve ricrearla.
+
+        `atomic_write_text` fa `mkdir(parents=True)`: l'abort risuscitava la
+        cartella di un output cancellato nel frattempo solo per lasciarci
+        dentro un riepilogo che nessuno avrebbe letto.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            cache = base / "cache"
+            cache.mkdir()
+            sparita = base / "sparita"
+            with (
+                mock.patch.object(main, "CACHE_DIR", cache),
+                mock.patch.object(
+                    main._STATO_RUN, "output_path", sparita / "video_finale.mp4", create=True
+                ),
+            ):
+                main._invalida_artefatti_run("interrotto", report_corrente=False)
+            self.assertFalse(sparita.exists())
 
 
 if __name__ == "__main__":

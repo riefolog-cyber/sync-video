@@ -447,7 +447,18 @@ def _invalida_artefatti_run(
     # anche negli abort DOPO il rendering (--strict-sync), senza aspettare un
     # --solo-riepilogo che l'utente non sa di dover lanciare.
     output = getattr(_STATO_RUN, "output_path", None)
-    if output is not None and isinstance(dati, dict) and scritto_report:
+    # La cartella dell'output deve esistere GIA': `atomic_write_text` la ricrea
+    # (`mkdir(parents=True)`), e con un output che punta a una cartella
+    # cancellata nel frattempo - capita rilanciando piu' run da script -
+    # l'abort risuscitava la cartella solo per lasciarci dentro un riepilogo
+    # che nessuno leggera'. Se il video non puo' nascere li', la pagina accanto
+    # non serve.
+    if (
+        output is not None
+        and Path(output).parent.is_dir()
+        and isinstance(dati, dict)
+        and scritto_report
+    ):
         try:
             from riepilogo import scrivi_riepilogo
 

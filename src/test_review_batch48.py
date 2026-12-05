@@ -67,6 +67,9 @@ class TestOrchestrazione(unittest.TestCase):
             with (
                 mock.patch.object(main, "CACHE_DIR", cache),
                 mock.patch.object(main._STATO_RUN, "report_generato", True, create=True),
+                # Anche l'output va isolato: l'abort scrive la pagina leggibile
+                # accanto all'output di un ALTRO test, ricreandone la cartella.
+                mock.patch.object(main._STATO_RUN, "output_path", None, create=True),
                 self.assertRaises(SystemExit),
             ):
                 main._abort(
@@ -104,7 +107,12 @@ class TestOrchestrazione(unittest.TestCase):
             cache = Path(tmp)
             rapporto = cache / "sync_report.json"
             rapporto.write_text("{ JSON corrotto", encoding="utf-8")
-            with mock.patch.object(main, "CACHE_DIR", cache):
+            # L'abort aggiorna anche la pagina leggibile accanto all'output
+            # dell'ULTIMA run (stato di processo): senza isolarlo finiva in una
+            # cartella temporanea gia' cancellata, ricreandola.
+            with mock.patch.object(main, "CACHE_DIR", cache), mock.patch.object(
+                main._STATO_RUN, "output_path", None, create=True
+            ):
                 main._invalida_artefatti_run("sync fallita", motivo="json_corrotto")
             dati = json.loads(rapporto.read_text(encoding="utf-8"))
         self.assertEqual(dati["motivo_interruzione"], "json_corrotto")

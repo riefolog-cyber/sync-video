@@ -631,7 +631,19 @@ def _load_audio_16k(audio_path: Path) -> tuple[Any, int]:
     # Fallback (ffmpeg assente): pydub, che carica tutto in RAM.
     from pydub import AudioSegment
 
-    seg = AudioSegment.from_file(str(audio_path)).set_frame_rate(16000).set_channels(1)
+    # `AudioSegment.from_file(<percorso>)` apre il file dell'utente e NON lo
+    # chiude: il descrittore resta aperto fino alla garbage collection, quindi
+    # su Windows il podcast resta "in uso" (rinominarlo o cancellarlo dopo la
+    # run da' errore) e le cartelle temporanee non si cancellano. Il file si
+    # apre e si chiude qui; il formato viene dall'estensione perche' con un
+    # file gia' aperto pydub non puo' interrogare ffprobe.
+    formato = audio_path.suffix.lower().lstrip(".") or None
+    with open(audio_path, "rb") as sorgente:
+        seg = (
+            AudioSegment.from_file(sorgente, format=formato)
+            .set_frame_rate(16000)
+            .set_channels(1)
+        )
     if seg.sample_width == 1:
         # pydub restituisce gia' il byte 8 bit CENTRATO (0x80 -> 0): 128 e' il
         # centro del file WAV, non del suo array. Sottrarre 128 (o passare per
