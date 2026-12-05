@@ -166,7 +166,10 @@ def _nomi_file_visti(directory: Path, limite: int = _MATERIALI_VISTI_LIMITE) -> 
         except OSError:
             continue
     nomi.sort()
-    return nomi[:limite], max(0, len(nomi) - len(nomi[:limite]))
+    visti = nomi[:limite]
+    # `max(0, ...)` suggeriva un caso impossibile (visti non e' mai piu'
+    # lungo di nomi) e tagliava la lista due volte: la differenza basta.
+    return visti, len(nomi) - len(visti)
 
 
 def _materiali_nei_sottocartelle(directory: Path, limite: int = 4) -> list[str]:

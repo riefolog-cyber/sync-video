@@ -464,6 +464,12 @@ def _motivo_non_cancellabile(model_dir: Path) -> str | None:
     """
     if model_dir.is_symlink():
         return "e' un collegamento simbolico"
+    if not model_dir.is_dir():
+        # Un file al posto della cartella: senza questo ramo `iterdir` piu'
+        # sotto solleva OSError e il messaggio diventava "non e' leggibile",
+        # che manda a cercare permessi o antivirus invece di far vedere il
+        # refuso nel percorso.
+        return "e' un file, non una cartella"
     risolto = model_dir.resolve()
     progetto = BASE_DIR.resolve()
     if risolto == progetto or risolto in progetto.parents:
@@ -539,8 +545,16 @@ def download_openvino_model(model_dir: Path, model_id: str = DEFAULT_OPENVINO_MO
             raise RuntimeError(f"Impossibile rimuovere il modello OpenVINO incompleto in {model_dir}: {e}") from e
     from huggingface_hub import snapshot_download
 
-    model_dir.parent.mkdir(parents=True, exist_ok=True)
-    tmp = Path(tempfile.mkdtemp(prefix=model_dir.name + ".tmp-", dir=model_dir.parent))
+    try:
+        model_dir.parent.mkdir(parents=True, exist_ok=True)
+        tmp = Path(tempfile.mkdtemp(prefix=model_dir.name + ".tmp-", dir=model_dir.parent))
+    except OSError as e:
+        # Un pezzo del percorso che e' un file ("C:\\modelli\\x.bin\\nuovo")
+        # faceva uscire un traceback da mkdir: qui diventa lo stesso messaggio
+        # degli altri casi, che il chiamante sa mostrare.
+        raise RuntimeError(
+            f"Impossibile preparare la cartella del modello OpenVINO in {model_dir.parent}: {e}"
+        ) from e
     log.info("   ⏳ Download modello OpenVINO %s (una tantum)...", model_id)
     try:
         # `revision` esplicito: senza, si scarica il "main" di oggi, e se chi

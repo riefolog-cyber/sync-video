@@ -1733,6 +1733,28 @@ class TestCartellaModelloNonCancellabile(unittest.TestCase):
             self.assertIn('non la elimino', str(ctx.exception))
             self.assertTrue((cartella / 'tesi.docx').exists())
 
+    def test_file_al_posto_della_cartella_non_si_cancella(self):
+        with tempfile.TemporaryDirectory() as td:
+            percorso = Path(td) / 'modello.bin'
+            percorso.write_bytes(b'pesi')
+            motivo = transcription._motivo_non_cancellabile(percorso)
+            self.assertIn('non una cartella', motivo or '')
+            with self.assertRaises(RuntimeError) as ctx:
+                transcription.download_openvino_model(percorso, 'un/modello')
+            self.assertIn('non una cartella', str(ctx.exception))
+            self.assertTrue(percorso.exists())
+
+    def test_percorso_con_un_file_in_mezzo_diventa_un_messaggio(self):
+        with tempfile.TemporaryDirectory() as td:
+            blocco = Path(td) / 'blocco'
+            blocco.write_bytes(b'non una cartella')
+            destinazione = blocco / 'modello'
+            with self.assertRaises(RuntimeError) as ctx:
+                transcription.download_openvino_model(destinazione, 'un/modello')
+            messaggio = str(ctx.exception)
+            self.assertIn('Impossibile preparare la cartella', messaggio)
+            self.assertTrue(blocco.is_file())
+
     def test_repository_git_non_si_cancella(self):
         with tempfile.TemporaryDirectory() as td:
             (Path(td) / '.git').mkdir()
