@@ -230,11 +230,12 @@ class TestBackupVideo(unittest.TestCase):
             self.assertTrue(vecchio_padrona.exists())
 
     def test_blocco_non_supportato_non_dice_occupato(self) -> None:
-        lock = blocco_run.BloccoRun(Path(tempfile.gettempdir()))
-        modulo = blocco_run.msvcrt if blocco_run.msvcrt is not None else blocco_run.fcntl
-        metodo = "locking" if blocco_run.msvcrt is not None else "flock"
-        with mock.patch.object(modulo, metodo, side_effect=OSError(50, "non supportata")):
-            esito = lock.tenta(0)
+        with tempfile.TemporaryDirectory() as tmp:
+            lock = blocco_run.BloccoRun(Path(tmp))
+            modulo = blocco_run.msvcrt if blocco_run.msvcrt is not None else blocco_run.fcntl
+            metodo = "locking" if blocco_run.msvcrt is not None else "flock"
+            with mock.patch.object(modulo, metodo, side_effect=OSError(50, "non supportata")):
+                esito = lock.tenta(0)
         self.assertEqual(esito, blocco_run.NON_DISPONIBILE)
 
 

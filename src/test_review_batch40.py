@@ -226,17 +226,18 @@ class TestVideoELock(unittest.TestCase):
             def fileno(self) -> int:
                 return 1
 
-        blocco = blocco_run.BloccoRun(Path(tempfile.gettempdir()) / "blocco-test.lock")
-        with (
-            mock.patch("builtins.open", return_value=_File()),
-            mock.patch.object(
-                blocco_run,
-                "msvcrt",
-                SimpleNamespace(locking=mock.Mock(side_effect=OSError(13, "lock")), LK_NBLCK=2),
-            ),
-            mock.patch.object(blocco_run, "fcntl", None),
-        ):
-            esito = blocco._prova()
+        with tempfile.TemporaryDirectory() as tmp:
+            blocco = blocco_run.BloccoRun(Path(tmp))
+            with (
+                mock.patch("builtins.open", return_value=_File()),
+                mock.patch.object(
+                    blocco_run,
+                    "msvcrt",
+                    SimpleNamespace(locking=mock.Mock(side_effect=OSError(13, "lock")), LK_NBLCK=2),
+                ),
+                mock.patch.object(blocco_run, "fcntl", None),
+            ):
+                esito = blocco._prova()
         self.assertEqual(esito, blocco_run.OCCUPATO)
 
 

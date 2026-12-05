@@ -60,7 +60,7 @@ echo.
 echo Verranno cancellati, se presenti:
 echo   cache .cache, .mypy_cache, .ruff_cache, __pycache__, *.pyc
 echo   PNG delle slide in temp_slides
-echo   video_finale.mp4 / .srt / .capitoli.txt, riepilogo.md,
+echo   video_finale.mp4, riepilogo.md,
 echo   transcript_raw.txt, temp_vosk_audio.wav, *.log,
 echo   diagnostica-*.zip, .analysis_frames, .analysis_refs
 echo.
@@ -128,7 +128,7 @@ rem Elenco chiuso, niente wildcard sui nomi: un file dell'utente che per
 rem caso si chiama video_finale* e' comunque un prodotto nostro, ma gli
 rem input (podcast.m4a, presentazione.pdf) non rientrano mai in questi
 rem pattern e restano al loro posto.
-for %%F in ("video_finale.mp4" "video_finale.srt" "video_finale.capitoli.txt" "riepilogo.md" "transcript_raw.txt" "temp_vosk_audio.wav") do (
+for %%F in ("video_finale.mp4" "riepilogo.md" "transcript_raw.txt" "temp_vosk_audio.wav") do (
     if exist "%%~F" (
         del /q /f "%%~F" 2>NUL
         if errorlevel 1 (

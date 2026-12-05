@@ -6054,8 +6054,8 @@ def _main_impl(argv: list | None = None) -> None:
                     )["segments"]
                     # Anche i dubbi annuncio/confine vanno ricalcolati: prima
                     # restavano quelli del video VECCHIO in report, riepilogo e
-                    # anteprime, mentre sottotitoli e capitoli usavano il nuovo
-                    # confine. Il report si contraddiceva da solo.
+                    # anteprime, mentre la timeline usava gia' il nuovo confine.
+                    # Il report si contraddiceva da solo.
                     if isinstance(sync_notes.get("anchors"), dict):
                         cast("dict[str, object]", sync_notes["anchors"])["mentions_off"] = (
                             _dubbi_annunci()

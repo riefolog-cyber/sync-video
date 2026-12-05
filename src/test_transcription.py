@@ -775,7 +775,12 @@ class TestSpiegaTrascrizioneRifatta(unittest.TestCase):
 
         self._main = main
         self._old_cache_dir = main.CACHE_DIR
-        main.CACHE_DIR = self._tmpdir = Path(tempfile.mkdtemp())
+        # Una cartella temporanea vera: con mkdtemp la cartella restava li'
+        # (su questa macchina %TEMP% e' la radice del progetto, quindi ogni
+        # suite lasciava una decina di tmp* fra i file del progetto).
+        self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(self._tmp.cleanup)
+        main.CACHE_DIR = self._tmpdir = Path(self._tmp.name)
         self.addCleanup(self._restore_cache_dir)
 
     def _restore_cache_dir(self):
@@ -890,7 +895,12 @@ class TestAccurateBeamEscalation(unittest.TestCase):
 
         self._main = main
         self._old_cache_dir = main.CACHE_DIR
-        main.CACHE_DIR = self._tmpdir = Path(tempfile.mkdtemp())
+        # Una cartella temporanea vera: con mkdtemp la cartella restava li'
+        # (su questa macchina %TEMP% e' la radice del progetto, quindi ogni
+        # suite lasciava una decina di tmp* fra i file del progetto).
+        self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(self._tmp.cleanup)
+        main.CACHE_DIR = self._tmpdir = Path(self._tmp.name)
         self.addCleanup(self._restore_cache_dir)
 
     def _restore_cache_dir(self):
@@ -966,7 +976,12 @@ class TestBeamAbReport(unittest.TestCase):
 
         self._main = main
         self._old_cache_dir = main.CACHE_DIR
-        main.CACHE_DIR = self._tmpdir = Path(tempfile.mkdtemp())
+        # Una cartella temporanea vera: con mkdtemp la cartella restava li'
+        # (su questa macchina %TEMP% e' la radice del progetto, quindi ogni
+        # suite lasciava una decina di tmp* fra i file del progetto).
+        self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(self._tmp.cleanup)
+        main.CACHE_DIR = self._tmpdir = Path(self._tmp.name)
         self.addCleanup(self._restore_cache_dir)
 
     def _restore_cache_dir(self):

@@ -42,8 +42,9 @@ class _EmbedOneHot:
 class TestPercorsoOutput(unittest.TestCase):
     """config.parse_args risolve args.output in BASE_DIR / args.output.
 
-    Usare il valore grezzo nei punti che scrivono file manda .srt, capitoli e
-    timeline_override.json nella cartella da cui e' stato lanciato il comando.
+    Usare il valore grezzo nei punti che scrivono file mandava .srt e capitoli
+    (e manda timeline_override.json) nella cartella da cui e' stato lanciato
+    il comando.
     """
 
     def test_override_sta_accanto_al_video(self) -> None:

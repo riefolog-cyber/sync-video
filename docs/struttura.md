@@ -79,7 +79,7 @@ fallback OCR, bootstrap).
 | `video_finale.mp4` | Output video |
 | `transcript_raw.txt` | Trascrizione completa (debug) |
 | `riepilogo.md` | Riepilogo della lezione, accanto al video (`--solo-riepilogo` lo rigenera) |
-| `temp_slides/` | Slide renderizzate |
+| `temp_slides/` | Slide renderizzate, tenute finché la cache le trova (le cancella `pulisci.bat`) |
 | `.cache/embedding_cache/` | Vettori embedding content-addressed (`.npz`); potatura per **byte** (300 MB) e per **età** (30 giorni) |
 | `.cache/` | Cache OCR, trascrizione, embedding |
 
