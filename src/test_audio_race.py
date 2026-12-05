@@ -24,6 +24,7 @@ import pipeline_cache
 import pipeline_review
 import riepilogo
 import transcription
+from aiuti_test import isola_cache_di_main
 from chunks import Word
 
 
@@ -231,6 +232,7 @@ class TestParzialeContenuto(unittest.TestCase):
 
 class TestMotivoInterruzione(unittest.TestCase):
     def test_abort_registra_il_motivo(self) -> None:
+        isola_cache_di_main(self)
         report: dict[str, object] = {"segments": []}
         with (
             mock.patch.object(main, "_save_sync_report") as salvataggio,
@@ -242,6 +244,7 @@ class TestMotivoInterruzione(unittest.TestCase):
         salvataggio.assert_called_once_with(report)
 
     def test_abort_aggiorna_la_pagina_vecchia(self) -> None:
+        isola_cache_di_main(self)
         report: dict[str, object] = {
             "segments": [{"slide": 1, "start": 0.0, "end": 60.0, "duration": 60.0}],
         }
@@ -290,6 +293,7 @@ class TestMotivoInterruzione(unittest.TestCase):
             self.assertIs(pagina.call_args.kwargs["video_presente"], True)
 
     def test_pagina_di_abort_usa_la_data_di_oggi(self) -> None:
+        isola_cache_di_main(self)
         with tempfile.TemporaryDirectory() as tmp:
             video = Path(tmp) / "video_finale.mp4"
             video.write_bytes(b"video")

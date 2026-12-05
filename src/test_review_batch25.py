@@ -20,6 +20,7 @@ from unittest import mock
 import numpy as np
 
 import main
+from aiuti_test import isola_cache_di_main
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "src" / "scripts"
@@ -52,6 +53,7 @@ class TestReportEBlocco(unittest.TestCase):
         )
 
     def test_abort_prima_render_marca_report(self) -> None:
+        isola_cache_di_main(self)
         # Il controllo sul testo sorgente non provava nulla: si esercita la
         # funzione, che deve salvare il report marcato prima di uscire.
         report: dict[str, object] = {"segments": []}

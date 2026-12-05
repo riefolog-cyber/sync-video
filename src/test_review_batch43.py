@@ -175,14 +175,17 @@ class TestReportEVideo(unittest.TestCase):
 
     def test_video_riusato_con_encoder_non_dice_gpu(self) -> None:
         output: list[str] = []
-        with mock.patch.object(
+        # `print_timing` scrive lo storico in cache: senza `cache_dir` i valori
+        # finti di questo test finivano in .cache/timing_history.jsonl della
+        # macchina, in mezzo alle run vere.
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
             pipeline_report.log,
             "info",
             side_effect=lambda msg, *a, **k: output.append(" ".join([str(msg), *(str(x) for x in a)])),
         ):
             pipeline_report.print_timing(
                 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 4.0,
-                video_encoder="h264_nvenc", video_presente=True,
+                video_encoder="h264_nvenc", video_presente=True, cache_dir=Path(tmp),
             )
         testo = " ".join(output)
         self.assertIn("riusato", testo)

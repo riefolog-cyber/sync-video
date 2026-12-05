@@ -30,6 +30,7 @@ import timeline
 import timeline_override
 import video
 import video_riuso
+from aiuti_test import isola_cache_di_main
 from chunks import Word
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -217,6 +218,7 @@ class TestOrchestrazione(unittest.TestCase):
             self.assertNotIn("da_run_precedente", dati)
 
     def test_preview_usa_data_corrente(self) -> None:
+        isola_cache_di_main(self)
         # Non contare le occorrenze della stringa nel sorgente: verificare la
         # data passata a `scrivi_riepilogo` durante una vera invalidazione.
         with (

@@ -11,6 +11,7 @@ file finisce nella cache reale del progetto.
 
 from __future__ import annotations
 
+import ast
 import json
 import tempfile
 import unittest
@@ -264,6 +265,96 @@ class TestShimMainCompatibile(_CacheTemp):
             "_slide_list_text",
         ):
             self.assertTrue(hasattr(main, nome), f"main.{nome} mancante: i test lo importano")
+
+
+class TestITestIsolanoLaCache(unittest.TestCase):
+    """Nessun test deve toccare la .cache del progetto.
+
+    main._abort / _invalida_artefatti_run scrivono sync_report.json e
+    cancellano timeline_finale.json nella main.CACHE_DIR vera, senza chiedere
+    permesso: un test che li chiama senza spostarla distrugge lo stato di una
+    run vera, e i file che scrive restano indistinguibili da quelli della
+    pipeline. E' successo: la suite ha cancellato la timeline e sovrascritto
+    il report di una run appena finita.
+
+    Il controllo guarda la SORGENTE dei test, cosi' il buco non si riapre
+    quando se ne aggiunge uno. Un test e' a posto se la sua classe sposta
+    main.CACHE_DIR (isola_cache_di_main, vedi aiuti_test), oppure se passa
+    cache_dir= alla chiamata, oppure se prende di mira lo scrittore con un
+    mock per nome.
+    """
+
+    SCRITTORI = frozenset((
+        "_abort",
+        "_abort_senza_video",
+        "_elimina_timeline_invalida",
+        "_invalida_artefatti_run",
+        "_resolve_flow",
+        "_save_sync_report",
+        "_verifica_audio_invariato",
+        "append_timing_history",
+        "print_timing",
+        "salva_sync_report",
+        "salva_timeline_finale",
+    ))
+
+    @staticmethod
+    def _nome_chiamato(func: object) -> str:
+        if isinstance(func, ast.Name):
+            return func.id
+        if isinstance(func, ast.Attribute):
+            return func.attr
+        return ""
+
+    def test_chi_chiama_gli_scrittori_isola_la_cache(self) -> None:
+        problemi: list[str] = []
+        for percorso in sorted(Path(__file__).parent.glob("test_*.py")):
+            testo = percorso.read_text(encoding="utf-8")
+            # Il primo filtro e' testuale: analizzare l'albero di cento file
+            # per niente costava cinque secondi di suite.
+            if not any(nome in testo for nome in self.SCRITTORI):
+                continue
+            for classe in (n for n in ast.walk(ast.parse(testo)) if isinstance(n, ast.ClassDef)):
+                sorgente_classe = ast.get_source_segment(testo, classe) or ""
+                if "CACHE_DIR" in sorgente_classe or "isola_cache_di_main" in sorgente_classe:
+                    continue
+                for metodo in (n for n in classe.body if isinstance(n, ast.FunctionDef)):
+                    if not metodo.name.startswith("test_"):
+                        continue
+                    chiamate = {
+                        self._nome_chiamato(nodo.func)
+                        for nodo in ast.walk(metodo)
+                        if isinstance(nodo, ast.Call)
+                    }
+                    colpevoli = chiamate.intersection(self.SCRITTORI)
+                    if not colpevoli:
+                        continue
+                    sorgente = ast.get_source_segment(testo, metodo) or ""
+                    # `_resolve_flow` scrive solo quando l'utente chiede
+                    # `--require-flow`: senza quel flag degrada e basta.
+                    if colpevoli == {"_resolve_flow"} and "require_flow=True" not in sorgente:
+                        continue
+                    if "cache_dir=" in sorgente:
+                        continue
+                    costanti = {
+                        nodo.value
+                        for nodo in ast.walk(metodo)
+                        if isinstance(nodo, ast.Constant) and isinstance(nodo.value, str)
+                    }
+                    # Un nome in forma di stringa qui e' un mock per nome:
+                    # lo scrittore non viene eseguito, e con lui gli abort che
+                    # chiama da dentro (es. _verifica_audio_invariato).
+                    if self.SCRITTORI.intersection(costanti):
+                        continue
+                    problemi.append(
+                        f"{percorso.name}::{classe.name}::{metodo.name} -> {sorted(colpevoli)}"
+                    )
+        self.assertEqual(
+            problemi,
+            [],
+            "questi test scrivono nella cache vera: usa aiuti_test.isola_cache_di_main(self) "
+            "oppure passa cache_dir= a una cartella temporanea",
+        )
 
 
 if __name__ == "__main__":

@@ -19,6 +19,7 @@ from unittest import mock
 
 import numpy as np
 
+from aiuti_test import isola_cache_di_main
 from config import DEFAULT_RECOVERY_MAX_ZONE_SHARE
 from semantic_sync import (
     SemanticOptions,
@@ -6464,13 +6465,11 @@ class TestFlussoAssunto(unittest.TestCase):
     def test_require_flow_interrompe(self):
         import main
 
-        # L'abort scrive la pagina leggibile accanto all'output dell'ULTIMA run
-        # (stato di processo): senza isolarlo finiva in una cartella temporanea
-        # gia' cancellata, che veniva ricreata per un riepilogo finto.
-        with (
-            mock.patch.object(main._STATO_RUN, "output_path", None, create=True),
-            self.assertRaises(SystemExit),
-        ):
+        # L'abort scrive il report e cancella la timeline nella CACHE_DIR vera:
+        # senza isolarla il test distrugge lo stato di una run vera (e in effetti
+        # lo ha fatto: ha cancellato la timeline della run appena finita).
+        isola_cache_di_main(self)
+        with self.assertRaises(SystemExit):
             main._resolve_flow(self._args(require_flow=True), "una chiacchierata", None)
 
     def test_la_soglia_non_ferma_il_flusso_assunto(self):
