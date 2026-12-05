@@ -108,7 +108,7 @@ class TestSaveSyncReport(_CacheTemp):
         save_sync_report({"ok": True}, cache_dir=profonda)
         self.assertTrue((profonda / "sync_report.json").exists())
 
-    def test_errore_scrittura_non_pha_esplodere(self) -> None:
+    def test_errore_scrittura_non_deve_esplodere(self) -> None:
         # sync_report.json è diagnostico: un file non scrivibile (cache in
         # sola lettura, disco pieno) non deve mai fermare la pipeline.
         occupato = self.base / "sync_report.json"

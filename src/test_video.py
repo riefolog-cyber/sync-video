@@ -59,6 +59,23 @@ def _fake_popen(returncode: int, lines: list[str]) -> MagicMock:
     return proc
 
 
+def _righe_encoding(finto_log: MagicMock) -> list[str]:
+    """Quello che l'utente legge in console: le righe `Encoding: N%` loggate.
+
+    `_run_ffmpeg` logga i passi del progresso con
+    ``log.info("   Encoding: %d%%", pct)`` e il 100% con un argomento solo:
+    qui si normalizzano le due forme, altrimenti l'asserzione dovrebbe
+    conoscere la forma del formato invece del testo prodotto.
+    """
+    righe = []
+    for chiamata in finto_log.info.call_args_list:
+        testo = str(chiamata.args[0])
+        if len(chiamata.args) > 1:
+            testo = testo % chiamata.args[1:]
+        righe.append(testo)
+    return righe
+
+
 class TestConcatQuote(unittest.TestCase):
     def test_windows_path_converted_to_slashes(self):
         quoted = _concat_quote(Path(r"C:\tmp\slide 1.png"))
@@ -251,13 +268,20 @@ class TestExtractFrame(unittest.TestCase):
 
 class TestRunFfmpeg(unittest.TestCase):
     def test_success_with_progress(self):
+        """Il progresso arriva a passi interi e il 100% solo a fine corsa."""
         lines = [
             "out_time=00:00:05.000000",
             "out_time=00:00:10.000000",
             "progress=end",
         ]
-        with patch("video.subprocess.Popen", return_value=_fake_popen(0, lines)):
-            _run_ffmpeg(["ffmpeg"], 10.0)  # non deve sollevare
+        with (
+            patch("video.subprocess.Popen", return_value=_fake_popen(0, lines)),
+            patch("video.log") as finto_log,
+        ):
+            _run_ffmpeg(["ffmpeg"], 10.0)
+        # 5s su 10 = 50%; il 100% non si stampa durante il loop (ffmpeg puo'
+        # morire nel muxing): compare solo dopo l'uscita pulita del processo.
+        self.assertEqual(_righe_encoding(finto_log), ["   Encoding: 50%", "   Encoding: 100%"])
 
     def test_failure_raises_runtime_error_with_output(self):
         lines = ["out_time=00:00:01.000000", "Conversion failed!"]
@@ -270,9 +294,15 @@ class TestRunFfmpeg(unittest.TestCase):
         self.assertIn("Conversion failed!", str(ctx.exception))
 
     def test_malformed_time_line_ignored(self):
+        """Un `out_time` illeggibile non deve produrre percentuali inventate."""
         lines = ["out_time=not-a-time", "progress=end"]
-        with patch("video.subprocess.Popen", return_value=_fake_popen(0, lines)):
-            _run_ffmpeg(["ffmpeg"], 10.0)  # non deve sollevare
+        with (
+            patch("video.subprocess.Popen", return_value=_fake_popen(0, lines)),
+            patch("video.log") as finto_log,
+        ):
+            _run_ffmpeg(["ffmpeg"], 10.0)
+        # Nessun passo intermedio: resta solo il 100% dell'uscita pulita.
+        self.assertEqual(_righe_encoding(finto_log), ["   Encoding: 100%"])
 
     def test_progress_lines_non_mascherano_l_errore(self):
         """Le righe key=value del progresso non devono invadere la coda d'errore."""
