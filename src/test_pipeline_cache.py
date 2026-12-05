@@ -293,6 +293,7 @@ class TestITestIsolanoLaCache(unittest.TestCase):
         "_save_sync_report",
         "_verifica_audio_invariato",
         "append_timing_history",
+        "check_updates",
         "print_timing",
         "salva_sync_report",
         "salva_timeline_finale",
@@ -314,9 +315,29 @@ class TestITestIsolanoLaCache(unittest.TestCase):
             # per niente costava cinque secondi di suite.
             if not any(nome in testo for nome in self.SCRITTORI):
                 continue
-            for classe in (n for n in ast.walk(ast.parse(testo)) if isinstance(n, ast.ClassDef)):
-                sorgente_classe = ast.get_source_segment(testo, classe) or ""
-                if "CACHE_DIR" in sorgente_classe or "isola_cache_di_main" in sorgente_classe:
+            albero = ast.parse(testo)
+            classi = [n for n in ast.walk(albero) if isinstance(n, ast.ClassDef)]
+            marcate = {
+                c.name
+                for c in classi
+                if any(
+                    segnale in (ast.get_source_segment(testo, c) or "")
+                    for segnale in ("CACHE_DIR", "UPDATES_CACHE", "isola_cache_di_main")
+                )
+            }
+            # Chi eredita da una classe che sposta le cache e' a posto: la base
+            # patcha in setUp (es. la classe base di test_updates).
+            cresciuto = True
+            while cresciuto:
+                cresciuto = False
+                for classe in classi:
+                    if classe.name in marcate:
+                        continue
+                    if any(isinstance(b, ast.Name) and b.id in marcate for b in classe.bases):
+                        marcate.add(classe.name)
+                        cresciuto = True
+            for classe in classi:
+                if classe.name in marcate:
                     continue
                 for metodo in (n for n in classe.body if isinstance(n, ast.FunctionDef)):
                     if not metodo.name.startswith("test_"):
@@ -334,7 +355,7 @@ class TestITestIsolanoLaCache(unittest.TestCase):
                     # `--require-flow`: senza quel flag degrada e basta.
                     if colpevoli == {"_resolve_flow"} and "require_flow=True" not in sorgente:
                         continue
-                    if "cache_dir=" in sorgente:
+                    if "cache_dir=" in sorgente or "UPDATES_CACHE" in sorgente:
                         continue
                     costanti = {
                         nodo.value

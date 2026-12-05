@@ -36,6 +36,18 @@ import video
 
 
 class TestCacheAggiornamenti(unittest.TestCase):
+    def setUp(self) -> None:
+        # `check_updates` riscrive la cache alla fine: senza spostarla i
+        # risultati di questi test finivano in .cache/updates_check.json della
+        # macchina, dove il programma li avrebbe creduti buoni.
+        temporanea = tempfile.TemporaryDirectory()
+        self.addCleanup(temporanea.cleanup)
+        patch = mock.patch.object(
+            updates, "UPDATES_CACHE", Path(temporanea.name) / "updates_check.json"
+        )
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def test_cache_vuota_non_certifica_tutti_aggiornati_dopo_downgrade(self) -> None:
         cache = {
             "ts": time.time(),
