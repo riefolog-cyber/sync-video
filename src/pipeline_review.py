@@ -23,25 +23,12 @@ from config import log
 from pipeline_cache import latest_transcript_words, load_sync_report, save_sync_report
 from pipeline_report import format_time as _format_time
 from pipeline_report import slide_list_text as _slide_list_text
-from riepilogo import scrivi_riepilogo
+
+# `_intero_sicuro`/`_float_sicuro` sono un'unica difesa scritta una volta
+# sola: qui ne esistevano copie identiche, e due copie della stessa difesa
+# divergono (una delle due non spiegava perche' `Infinity` va scartato).
+from riepilogo import _float_sicuro, _intero_sicuro, scrivi_riepilogo
 from timeline import _is_page_word, announcements_off_timeline
-
-
-def _intero_sicuro(valore: object) -> int:
-    """Intero da un report sporco: mai un traceback in `--review`."""
-    try:
-        return int(cast("str | int | float", valore))
-    except (TypeError, ValueError, OverflowError):
-        return 0
-
-
-def _numero_sicuro(valore: object) -> float:
-    """Float finito da un report sporco (JSON accetta ``Infinity``)."""
-    try:
-        numero = float(cast("str | int | float", valore))
-    except (TypeError, ValueError, OverflowError):
-        return 0.0
-    return numero if math.isfinite(numero) else 0.0
 
 
 def _json_sanitizzato(obj: object, _in_corso: set[int] | None = None) -> object:
@@ -187,8 +174,8 @@ def _boundary_preview_moments(item: dict[str, object]) -> list[tuple[str, float]
     comparire.
     """
     slide = _intero_sicuro(item.get("slide"))
-    mention = _numero_sicuro(item.get("mention"))
-    declared = _numero_sicuro(item.get("declared"))
+    mention = _float_sicuro(item.get("mention"))
+    declared = _float_sicuro(item.get("declared"))
     parola = str(item.get("parola") or "slide")
     return [
         (f"parlato: annuncio '{parola} {slide}' a {_format_time(mention)}", mention),
@@ -264,8 +251,8 @@ def _boundary_doubt_text(item: dict[str, object]) -> str:
     e la revisione deve ripetere esattamente quello che ha detto la run.
     """
     slide = _intero_sicuro(item.get("slide"))
-    mention = _numero_sicuro(item.get("mention"))
-    declared = _numero_sicuro(item.get("declared"))
+    mention = _float_sicuro(item.get("mention"))
+    declared = _float_sicuro(item.get("declared"))
     parola = str(item.get("parola") or "slide")
     preview = f" (anteprima: {item.get('preview')})" if item.get("preview") else ""
     return (
@@ -344,7 +331,7 @@ def _review_boundary_doubts(video_path: Path, *, cache_dir: Path) -> int:
         # Le occorrenze precedenti restano come alternative: se l'annuncio
         # combacia con una di esse non e' un dubbio (tipico: pagina saltata e
         # sostituita dalla slide precedente, mai annunciata).
-        inizio = _numero_sicuro(seg.get("start"))
+        inizio = _float_sicuro(seg.get("start"))
         starts[slide] = inizio
         tutte.setdefault(slide, []).append(inizio)
     starts_alternativi = {s: ts for s, ts in tutte.items() if len(ts) > 1}
@@ -475,7 +462,7 @@ def _review_boundary_doubts(video_path: Path, *, cache_dir: Path) -> int:
     log.info(
         "   %d slide, %s di parlato.",
         len(segments),
-        _format_time(max((_numero_sicuro(seg.get("end")) for seg in segments), default=0.0)),
+        _format_time(max((_float_sicuro(seg.get("end")) for seg in segments), default=0.0)),
     )
     transitions = _intero_sicuro(anchors.get("transitions"))
     if transitions:
@@ -536,7 +523,7 @@ def _review_boundary_doubts(video_path: Path, *, cache_dir: Path) -> int:
         for item in items:
             if not item.get("parola"):
                 item["parola"] = _parola_annuncio(
-                    parole_cache, _numero_sicuro(item.get("mention"))
+                    parole_cache, _float_sicuro(item.get("mention"))
                 )
     if not items:
         log.info(

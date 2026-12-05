@@ -151,6 +151,13 @@ class TestSenzaMateriali(unittest.TestCase):
         return prefetch
 
     def test_assenza_materiali_prepara_il_pc_e_non_e_errore(self) -> None:
+        """Nessun materiale = download dei modelli, non un errore.
+
+        `main.main()` che ritorna senza eccezioni e' exit code 0 lato script
+        (`if __name__ == "__main__": main()`): l'assenza dei materiali e' un
+        avvio, non un errore. Il ramo di errore e' `--pdf` esplicito e
+        inesistente, che solleva SystemExit(1).
+        """
         prefetch = self._esegui_senza_materiali([])
         prefetch.assert_called_once()
 
@@ -164,16 +171,6 @@ class TestSenzaMateriali(unittest.TestCase):
             prefetch = self._esegui_senza_materiali(["--pdf", str(self.radice / "refuso.pptx")])
             prefetch.assert_not_called()
         self.assertEqual(ctx.exception.code, 1)
-
-    def test_esce_normalmente_perche_e_un_avvio_e_non_un_errore(self) -> None:
-        """Ritorno pulito, nessuna SystemExit: il programma ha fatto il suo lavoro.
-
-        `main.main()` che ritorna senza eccezioni = exit code 0 lato script
-        (`if __name__ == "__main__": main()`). E' la differenza rispetto al
-        ramo di errore sopra, che solleva SystemExit(1).
-        """
-        prefetch = self._esegui_senza_materiali([])
-        prefetch.assert_called_once()
 
 
 class TestRicercaLiberaPresentazione(unittest.TestCase):

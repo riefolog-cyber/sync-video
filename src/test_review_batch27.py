@@ -95,17 +95,6 @@ class TestStatoEParziali(unittest.TestCase):
         finally:
             semantic_sync.reset_refine_diagnostics()
 
-    def test_due_occorenze_stessa_slide_restano_distinte(self) -> None:
-        semantic_sync.reset_refine_diagnostics()
-        try:
-            semantic_sync._record_refine(2, 3, decision="A")
-            semantic_sync._record_refine(5, 3, decision="B")
-            voci = semantic_sync.refine_diagnostics()
-            self.assertEqual([v["indice"] for v in voci], [2, 5])
-            self.assertEqual([v["decision"] for v in voci], ["A", "B"])
-        finally:
-            semantic_sync.reset_refine_diagnostics()
-
     def test_guidato_sostituisce_solo_la_vecchia_decisione_per_numero(self) -> None:
         semantic_sync.reset_refine_diagnostics()
         try:

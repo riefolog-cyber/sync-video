@@ -118,14 +118,6 @@ class TestSpazioNecessario(unittest.TestCase):
             got = config._spazio_modelli_necessario(Path(d) / "emb", "small", "altro/modello")
         self.assertIsNone(got)
 
-    def test_semantic_model_alterno_ignora_ritorna_none(self) -> None:
-        with (
-            tempfile.TemporaryDirectory() as d,
-            patch.object(config, "_cache_whisper_faster", return_value=None),
-        ):
-            got = config._spazio_modelli_necessario(Path(d) / "emb", "small", "altro/modello")
-        self.assertIsNone(got)
-
     def test_già_scaricati_ritorna_zero(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             emb = Path(d) / "emb"
