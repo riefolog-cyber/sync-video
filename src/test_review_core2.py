@@ -58,49 +58,6 @@ class TestPercorsoOutput(unittest.TestCase):
                 )
 
 
-class TestSottotitoliDopoSkipSlides(unittest.TestCase):
-    """I capitoli devono descrivere le slide che il video mostra davvero."""
-
-    def test_scrittura_sulla_sequenza_mostrata(self) -> None:
-        """L'helper usa la slide mostrata in ogni posizione, non la posizione.
-
-        Prima della correzione i capitoli venivano scritti prima di
-        ``--skip-slides`` e descrivevano slide che nel video non compaiono.
-        Qui si verifica il comportamento dell'helper, non la forma del sorgente.
-        """
-        import main
-
-        slide_ids = [1, 2, 2, 4, 5]  # la 3 e' saltata: la 2 viene mostrata due volte
-        slide_texts = ["Prima", "Seconda", "Terza saltata", "Quarta", "Quinta"]
-        with tempfile.TemporaryDirectory() as tmp:
-            video = Path(tmp) / "video.mp4"
-            main._scrivi_sottotitoli_mostrati(
-                video,
-                [],
-                [10.0] * len(slide_ids),
-                slide_ids,
-                slide_texts,
-                total_duration=50.0,
-            )
-            capitoli = (Path(tmp) / "video.capitoli.txt").read_text(encoding="utf-8")
-
-        self.assertNotIn("Terza saltata", capitoli)
-        self.assertIn("Seconda", capitoli)
-        self.assertIn("0:20 Seconda", capitoli)
-
-    def test_capitoli_escludono_la_slide_saltata(self) -> None:
-        from subtitles import build_capitoli
-
-        slide_ids = [1, 2, 2, 4, 5]  # la 3 e' saltata: la 2 viene mostrata due volte
-        slide_texts = ["Prima", "Seconda", "Terza saltata", "Quarta", "Quinta"]
-        durations = [10.0] * len(slide_ids)
-        timeline_mostrata = {
-            pos: sum(durations[: pos - 1]) for pos in range(1, len(slide_ids) + 1)
-        }
-        testi_mostrati = [slide_texts[s - 1] for s in slide_ids]
-        capitoli = build_capitoli(timeline_mostrata, testi_mostrati).splitlines()
-        self.assertNotIn("Terza saltata", "\n".join(capitoli))
-        self.assertEqual(capitoli[2], "0:20 Seconda")
 
 
 class TestRiparazioneSlideRipetute(unittest.TestCase):

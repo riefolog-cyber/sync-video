@@ -20,53 +20,11 @@ from unittest import mock
 import numpy as np
 
 import main
-import subtitles
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "src" / "scripts"
 
 
-class TestCapitoliRegressioni(unittest.TestCase):
-    def test_rumore_maiuscolo_non_e_titolo(self) -> None:
-        parlato = [
-            {"word": "buongiorno", "start": 0.0},
-            {"word": "a", "start": 1.0},
-            {"word": "tutti", "start": 2.0},
-        ]
-        for ocr in ("SFFSITE", "IEEARSI DIRLA", "ST", "RRAR"):
-            with self.subTest(ocr=ocr):
-                capitoli = subtitles.build_capitoli({1: 0.0}, [ocr], words=parlato)
-                self.assertNotIn(ocr, capitoli)
-
-    def test_titolo_ufficiale_non_sostituito_se_ripetuto(self) -> None:
-        for titolo, parlato in (
-            ("NASA", ["nasa", "oggi", "parliamo"]),
-            ("BISOGNI PRIMARI", ["bisogni", "primari", "oggi"]),
-            ("Prima", ["prima", "parliamo", "oggi"]),
-        ):
-            with self.subTest(titolo=titolo):
-                parole = [
-                    {"word": p, "start": float(i)} for i, p in enumerate(parlato)
-                ]
-                capitoli = subtitles.build_capitoli(
-                    {1: 0.0}, [titolo], words=parole
-                )
-                self.assertIn(titolo.lower(), capitoli.lower())
-                self.assertNotIn("oggi", capitoli)
-
-    def test_typo_minuscolo_usato_dal_parlato(self) -> None:
-        capitoli = subtitles.build_capitoli(
-            {1: 0.0},
-            ["La cunosita senza fine"],
-            words=[
-                {"word": "la", "start": 0.0},
-                {"word": "curiosita", "start": 1.0},
-                {"word": "senza", "start": 2.0},
-                {"word": "fine", "start": 3.0},
-            ],
-        )
-        self.assertIn("curiosita", capitoli)
-        self.assertNotIn("cunosita", capitoli)
 
 
 class TestReportEBlocco(unittest.TestCase):

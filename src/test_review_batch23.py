@@ -20,7 +20,6 @@ from unittest import mock
 import diagnostica
 import main
 import pipeline_review
-import subtitles
 import transcription
 from chunks import Word
 from timeline import extract_slide_anchors
@@ -44,44 +43,6 @@ class _Args:
             setattr(self, chiave, valore)
 
 
-class TestCapitoliLeggibili(unittest.TestCase):
-    def test_ocr_rumoroso_non_diventa_titolo_di_capitolo(self) -> None:
-        ocr = [
-            "L'inggtanno del piacere senza fine",
-            "L'outoerotismo blocca lu F cunosità e la pazienza",
-        ]
-        parlato = [
-            {"word": "L'inganno", "start": 0.0},
-            {"word": "del", "start": 1.0},
-            {"word": "piacere", "start": 2.0},
-            {"word": "L'autoerotismo", "start": 30.0},
-            {"word": "blocca", "start": 31.0},
-            {"word": "la", "start": 32.0},
-            {"word": "curiosità", "start": 33.0},
-        ]
-        testo = subtitles.build_capitoli(
-            {1: 0.0, 2: 30.0}, ocr, words=parlato
-        )
-        self.assertNotIn("inggtanno", testo)
-        self.assertNotIn("cunosità", testo)
-        self.assertIn("inganno", testo)
-        self.assertIn("curiosità", testo)
-
-    def test_ocr_buono_non_viene_sostituito(self) -> None:
-        ocr = ["Bisogni Primari: Fame, Sete, Sonno."]
-        parlato = [
-            {"word": "ciao", "start": 0.0},
-            {"word": "a", "start": 1.0},
-            {"word": "tutti", "start": 2.0},
-        ]
-        testo = subtitles.build_capitoli({1: 0.0}, ocr, words=parlato)
-        self.assertIn("Bisogni Primari", testo)
-
-    def test_tuoni_maiuscoli_hanno_qualita_bassa(self) -> None:
-        self.assertLess(
-            subtitles._qualita_titolo("IEEARSI DIRLA SFFSITE"),
-            subtitles._qualita_titolo("Bisogni primari e desideri"),
-        )
 
 
 class TestRegressioniBatch22(unittest.TestCase):

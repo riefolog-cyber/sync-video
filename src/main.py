@@ -216,7 +216,6 @@ from semantic_sync import (
     verify_anchor_mapping_embedding,
     weak_signal_seen,
 )
-from subtitles import scrivi_sottotitoli
 from timeline import (
     anchor_gaps,
     announcements_off_timeline,
@@ -705,7 +704,7 @@ def _percorso_override(indicato: str, output: Path) -> Path:
     """Dove stanno le correzioni manuali, e cosa fare se il file non c'e'.
 
     Un percorso indicato vince. Senza flag si cerca ``timeline_override.json``
-    accanto al video (dove finiscono anche .srt e capitoli) e poi nella radice
+    accanto al video (dove finisce anche il riepilogo) e poi nella radice
     del progetto; se non c'e' si restituisce comunque il posto accanto al
     video, perche' e' li' che ``--fix-slide`` lo creera'.
     """
@@ -3686,40 +3685,6 @@ def _cache_key_slides(pdf_hash: str, dpi: int, lang: str) -> str:
     return f"slides_{pdf_hash[:12]}_{dpi}_{lang}_{_SLIDE_CACHE_VERSION}"
 
 
-def _scrivi_sottotitoli_mostrati(
-    output_path: Path,
-    words_raw: Sequence[Word],
-    durations: Sequence[float],
-    slide_ids: Sequence[int],
-    slide_texts: Sequence[str],
-    total_duration: float,
-) -> None:
-    """Scrive sottotitoli e capitoli sulla sequenza che il video MOSTRA.
-
-    Timeline e testi vengono ricalcati sulle POSIZIONI del video (una slide puo'
-    comparire piu' volte con --skip-slides, quindi il numero di slide non basta
-    come chiave). Richiamabile due volte: la seconda dopo un'auto-riparazione
-    che ha spostato i confini, per non lasciare capitoli con gli orari vecchi.
-    """
-    _timeline_mostrata: dict[int, float] = {}
-    _testi_mostrati: list[str] = []
-    _inizio_mostrato = 0.0
-    for _pos, (_slide_mostrato, _dur_mostrata) in enumerate(
-        zip(slide_ids, durations, strict=True), start=1
-    ):
-        _timeline_mostrata[_pos] = _inizio_mostrato
-        _testi_mostrati.append(slide_texts[int(_slide_mostrato) - 1])
-        _inizio_mostrato += float(_dur_mostrata)
-    scrivi_sottotitoli(
-        output_path,
-        words_raw,
-        _timeline_mostrata,
-        _testi_mostrati,
-        durata=total_duration,
-        numeri_slide=[int(s) for s in slide_ids],
-    )
-
-
 def _risolvi_encoder_video(args: Any) -> str:
     """Risolve "auto" anche quando l'auto-setup e' disattivato.
 
@@ -5763,21 +5728,6 @@ def _main_impl(argv: list | None = None) -> None:
                         durations, slide_ids, total_duration, verdicts
                     )["segments"]
 
-        # --- Sottotitoli e capitoli ---
-        # Due file che il lavoro gia' fatto permette senza analisi nuova: la
-        # trascrizione ha i tempi delle parole, la timeline sa quando entra
-        # ogni slide. Si scrivono anche in --dry-run, perche' sono il modo piu'
-        # economico di controllare i confini senza guardare il video.
-        #
-        # Vanno scritti QUI, dopo --skip-slides: prima di quel blocco la
-        # sequenza mostrata non e' ancora quella definitiva, e i capitoli
-        # descrivevano slide che nel video non compaiono. Timeline e testi
-        # vengono ricalcati sulla sequenza EFFETTIVAMENTE mostrata dall'helper.
-        # Se in seguito l'auto-riparazione sposta i confini, la stessa helper
-        # viene richiamata per riscrivere capitoli con gli orari nuovi.
-        _scrivi_sottotitoli_mostrati(
-            Path(args.output_video), words_raw, durations, slide_ids, slide_texts, total_duration
-        )
         durations_prima_riparazione = list(durations)
 
         def _dubbi_annunci() -> list[dict[str, object]]:
@@ -6186,20 +6136,12 @@ def _main_impl(argv: list | None = None) -> None:
                 sync_notes["refine"] = refine_refresh
                 sync_report["refine"] = refine_refresh
             _save_sync_report(sync_report)
-            # Riscrivere SOVRATITOLI/capitoli/riepilogo PRIMA di un eventuale
-            # abort --strict-sync: se la riparazione ha spostato i confini e
-            # la verifica resta incompleta, i tre file devono comunque
-            # descrivere la timeline del video appena rigenerato, non quella
-            # vecchia che l'utente leggerebbe dopo l'errore.
+            # Riscrivere il riepilogo PRIMA di un eventuale abort
+            # --strict-sync: se la riparazione ha spostato i confini e la
+            # verifica resta incompleta, il file deve comunque descrivere la
+            # timeline del video appena rigenerato, non quella vecchia che
+            # l'utente leggerebbe dopo l'errore.
             if repairs and durations != durations_prima_riparazione:
-                _scrivi_sottotitoli_mostrati(
-                    Path(args.output_video),
-                    words_raw,
-                    durations,
-                    slide_ids,
-                    slide_texts,
-                    total_duration,
-                )
                 # La data NON puo' venire dall'mtime del video: su un rilancio il
                 # vecchio e' ancora li' quando si scrive il riepilogo.
                 scrivi_riepilogo(
@@ -6304,8 +6246,8 @@ def _main_impl(argv: list | None = None) -> None:
         # Il report in memoria e' stato ricostruito piu' volte (skip-slides,
         # dubbi, offset effettivo, riparazioni). Senza questa scrittura
         # incondizionata, nei run normali senza dubbi quello su disco restava
-        # quello del deck intero scritto a inizio pipeline: SRT, capitoli e
-        # riepilogo parlavano della sequenza mostrata, il JSON no.
+        # quello del deck intero scritto a inizio pipeline: il riepilogo
+        # parlava della sequenza mostrata, il JSON no.
         _save_sync_report(sync_report)
         # La timeline su disco deve descrivere la sequenza MOSTRATA, non il
         # deck iniziale: --skip-slides e le riparazioni frame cambiano sia i

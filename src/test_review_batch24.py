@@ -19,43 +19,11 @@ from unittest import mock
 import numpy as np
 
 import semantic_sync
-import subtitles
 import transcription
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
-class TestCapitoli(unittest.TestCase):
-    def test_typo_minuscolo_viene_correetto_dal_parlato(self) -> None:
-        capitoli = subtitles.build_capitoli(
-            {1: 0.0},
-            ["cunosita'"],
-            words=[
-                {"word": "la", "start": 0.0},
-                {"word": "curiosita", "start": 1.0},
-                {"word": "e", "start": 2.0},
-                {"word": "pazienza", "start": 3.0},
-            ],
-        )
-        self.assertNotIn("cunosita", capitoli)
-        self.assertIn("curiosita", capitoli)
-
-    def test_titolo_tutto_maiuscolo_non_viene_sostituito(self) -> None:
-        parlato = [
-            {"word": "buongiorno", "start": 0.0},
-            {"word": "a", "start": 1.0},
-            {"word": "tutti", "start": 2.0},
-        ]
-        for titolo in ("NASA", "FAQ", "BISOGNI PRIMARI"):
-            with self.subTest(titolo=titolo):
-                capitoli = subtitles.build_capitoli({1: 0.0}, [titolo], words=parlato)
-                self.assertIn(titolo, capitoli)
-                self.assertNotIn("buongiorno", capitoli)
-
-    def test_similitudine_typo(self) -> None:
-        self.assertTrue(subtitles._simili("cunosita", "curiosita"))
-        self.assertTrue(subtitles._a_una_lettera("cunosita", "cunosite"))
-        self.assertFalse(subtitles._a_una_lettera("abc", "xyz"))
 
 
 class TestSegnaleGpu(unittest.TestCase):

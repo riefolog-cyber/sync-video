@@ -28,7 +28,6 @@ import cache_maintenance
 import config
 import pipeline_inputs
 import riepilogo
-import subtitles
 import updates
 import video_riuso
 
@@ -131,30 +130,7 @@ class TestAggiornamentiVeritieri(unittest.TestCase):
 
 
 class TestFileProdotti(unittest.TestCase):
-    def test_srt_e_capitoli_con_nome_puntato(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            video = Path(tmp) / "video.v2.mp4"
-            srt, capitoli = subtitles.scrivi_sottotitoli(
-                video,
-                [{"word": "ciao", "start": 0.0}],
-                {1: 0.0},
-                ["La prima lezione"],
-            )
-            self.assertEqual(srt, Path(tmp) / "video.v2.srt")
-            self.assertEqual(capitoli, Path(tmp) / "video.v2.capitoli.txt")
-            self.assertIsNotNone(srt)
-            assert srt is not None
-            self.assertTrue(srt.exists())
 
-    def test_parole_fuori_ordine_non_azzerrano_i_sottotitoli(self) -> None:
-        parole = [
-            {"word": "prima", "start": 5.1},
-            {"word": "dopo", "start": 5.0},
-        ]
-        for inizio, fine, _testo in subtitles.costruisci_cue(parole):
-            self.assertLessEqual(inizio, fine)
-        # Ordinati per tempo: "dopo" a 5.0 viene prima di "prima" a 5.1.
-        self.assertIn("dopo prima", subtitles.build_srt(parole))
 
     def test_valore_sporco_non_cancella_riepilogo(self) -> None:
         report: dict[str, object] = {

@@ -22,30 +22,12 @@ import numpy as np
 
 import pipeline_review
 import semantic_sync
-import subtitles
 import transcription
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "src" / "scripts"
 
 
-class TestTitoliMaiuscoli(unittest.TestCase):
-    def test_rumore_tre_lettere_non_diventa_titolo(self) -> None:
-        for frammento in ("RRR", "SFF", "MMM"):
-            with self.subTest(frammento=frammento):
-                self.assertEqual(subtitles._titolo_capitolo(frammento, 7), "Slide 7")
-
-    def test_rumore_multi_parola_non_diventa_titolo(self) -> None:
-        self.assertEqual(subtitles._titolo_capitolo("SFFSITE QQQ", 7), "Slide 7")
-        self.assertEqual(subtitles._titolo_capitolo("IEEARSI DIRLA", 7), "Slide 7")
-
-    def test_acronimi_e_titoli_tecnici_sopravvivono(self) -> None:
-        for titolo in (
-            "PDF", "SQL", "XML", "CSS", "AI", "CD", "TV",
-            "NASA", "FAQ", "SPRING BOOT", "SCRUM", "STRUTTURE",
-        ):
-            with self.subTest(titolo=titolo):
-                self.assertEqual(subtitles._titolo_capitolo(titolo, 3), titolo)
 
 
 class TestReviewRobusta(unittest.TestCase):

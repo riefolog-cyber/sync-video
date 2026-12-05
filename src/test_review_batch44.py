@@ -28,7 +28,6 @@ import config
 import machine_setup
 import main
 import semantic_sync
-import subtitles
 import timeline
 import transcription
 import verifica_pc
@@ -102,13 +101,6 @@ class TestHardwareECache(unittest.TestCase):
 
 
 class TestTimelineETrascrizione(unittest.TestCase):
-    def test_anno_non_scambiato_per_numero_slide(self) -> None:
-        self.assertEqual(
-            subtitles._titolo_capitolo("1984 George Orwell", 3), "1984 George Orwell"
-        )
-        self.assertEqual(
-            subtitles._titolo_capitolo("15 La via della pace", 15), "La via della pace"
-        )
 
     def test_pero_interrompe_la_frase(self) -> None:
         parole: list[Word] = [

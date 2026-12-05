@@ -18,14 +18,13 @@ import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 from unittest import mock
 
 import config
 import diagnostica
 import pipeline_review
 import riepilogo
-import subtitles
 import transcription
 from chunks import Word
 from transcription import _collect_words, _compress_words, ultima_ripresa
@@ -281,11 +280,6 @@ class TestReportDiagnostica(unittest.TestCase):
         self.assertNotIn("pagine senza annuncio", testo)
 
 
-class TestTimestampCapitolo(unittest.TestCase):
-    def test_tempo_non_finito_non_esplode(self) -> None:
-        self.assertEqual(subtitles.timestamp_capitolo(float("nan")), "0:00")
-        self.assertEqual(subtitles.timestamp_capitolo(float("inf")), "0:00")
-        self.assertEqual(subtitles.timestamp_capitolo(cast("float", "boh")), "0:00")
 
 
 if __name__ == "__main__":

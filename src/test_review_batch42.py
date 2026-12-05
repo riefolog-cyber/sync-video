@@ -26,7 +26,6 @@ import chunks
 import config
 import main
 import semantic_sync
-import subtitles
 import timeline_override
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -56,10 +55,6 @@ class TestFinestreETimestamp(unittest.TestCase):
         )
         self.assertEqual(indice.window(0, 2), ["y"])
 
-    def test_srt_con_timestamp_intero_gigante_non_muore(self) -> None:
-        parole = [{"word": "ciao", "start": 0.0, "end": 10**400}]
-        srt = subtitles.build_srt(parole)
-        self.assertIn("ciao", srt)
 
     def test_override_con_timeline_buchi_dice_i_numeri_veri(self) -> None:
         with self.assertRaises(ValueError) as esito:
@@ -70,8 +65,6 @@ class TestFinestreETimestamp(unittest.TestCase):
         self.assertIn("1, 3, 5", testo)
         self.assertNotIn("1-5", testo)
 
-    def test_titolo_con_due_punti_all_inizio_non_perde_la_prima_parola(self) -> None:
-        self.assertEqual(subtitles._titolo_capitolo("Il Mito: la vendetta", 5), "Il Mito")
 
 
 class TestOcrEConfig(unittest.TestCase):

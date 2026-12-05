@@ -20,44 +20,11 @@ import pipeline_cache
 import pipeline_review
 import riepilogo
 import semantic_sync
-import subtitles
 import transcription
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
-class TestCapitoliAcronimi(unittest.TestCase):
-    def test_acronimi_senza_vocale_sopravvive(self) -> None:
-        for acronimo in ("PDF", "SQL", "XML", "CSS", "NASA", "FAQ"):
-            with self.subTest(acronimo=acronimo):
-                self.assertEqual(subtitles._titolo_capitolo(acronimo, 3), acronimo)
-
-    def test_titoli_tecnici_maiuscoli_sopravvivono(self) -> None:
-        for titolo in ("SPRING BOOT", "SCRUM", "STRUTTURE", "BISOGNI PRIMARI"):
-            with self.subTest(titolo=titolo):
-                self.assertEqual(subtitles._titolo_capitolo(titolo, 3), titolo)
-
-    def test_rumore_maiuscolo_non_diventa_titolo(self) -> None:
-        self.assertEqual(subtitles._titolo_capitolo("IEEARSI DIRLA", 3), "Slide 3")
-        self.assertEqual(subtitles._titolo_capitolo("SFFSITE", 3), "Slide 3")
-        self.assertEqual(subtitles._titolo_capitolo("RRAR", 3), "Slide 3")
-
-    def test_timestamp_sporco_non_rompe_capitoli(self) -> None:
-        capitoli = subtitles.build_capitoli(
-            {1: 0.0}, ["Titolo"], words=[{"word": "ciao", "start": "n/d"}]
-        )
-        self.assertEqual(capitoli, "0:00 Titolo")
-
-    def test_srt_fallito_non_riporta_file_vecchio(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            (base / "video.srt").write_text("vecchio", encoding="utf-8")
-            with mock.patch.object(subtitles, "atomic_write_text", side_effect=OSError("ro")):
-                srt, cap = subtitles.scrivi_sottotitoli(
-                    base / "video.mp4", [{"word": "ciao", "start": 0.0}], {1: 0.0}, ["T"]
-                )
-            self.assertIsNone(srt)
-            self.assertIsNone(cap)
 
 
 class TestReviewCoerente(unittest.TestCase):

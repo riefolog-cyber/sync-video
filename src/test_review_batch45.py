@@ -26,7 +26,6 @@ import pymupdf as fitz
 import config
 import machine_setup
 import ocr
-import subtitles
 import timeline
 import timeline_override
 import transcription
@@ -167,17 +166,7 @@ class TestOcrEVideo(unittest.TestCase):
 
 
 class TestTitoliETrascrizione(unittest.TestCase):
-    def test_carattere_quadrato_non_distrugge_i_capitoli(self) -> None:
-        testo = subtitles.build_capitoli({1: 0.0}, ["² Nota a piede pagina"])
-        self.assertIn("0:00", testo)
 
-    def test_anno_resta_e_numero_pagina_via(self) -> None:
-        self.assertEqual(
-            subtitles._titolo_capitolo("1984 George Orwell", 3), "1984 George Orwell"
-        )
-        self.assertEqual(
-            subtitles._titolo_capitolo("1004 La via della pace", 1004), "La via della pace"
-        )
 
     def test_ripetizione_legittima_dopo_il_taglio_sopravvive(self) -> None:
         segmento = SimpleNamespace(

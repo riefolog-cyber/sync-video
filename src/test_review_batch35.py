@@ -27,7 +27,6 @@ import pipeline_inputs
 import pipeline_report
 import riepilogo
 import semantic_sync
-import subtitles
 import transcription
 from pipeline_review import _review_boundary_doubts
 from timeline import announcements_off_timeline, repetition_loops
@@ -360,28 +359,6 @@ class TestDiagnosticaRefineIndicizzata(unittest.TestCase):
             semantic_sync.reset_refine_diagnostics()
 
 
-class TestSottotitoliRobusti(unittest.TestCase):
-    def test_tempo_non_finito_non_fa_perdere_srt_e_capitoli(self) -> None:
-        parole: list[dict[str, object]] = [
-            {"word": "ciao", "start": 0.0},
-            {"word": "mondo", "start": float("nan")},
-            {"word": "fine", "start": float("inf")},
-        ]
-        srt = subtitles.build_srt(cast("Any", parole), durata=10.0)
-        self.assertIn("ciao", srt)
-        self.assertEqual(subtitles.timestamp_srt(float("nan")), "00:00:00,000")
-
-    def test_errore_nei_capitoli_non_lascia_un_srt_dichiarato_non_scritto(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            video = Path(tmp) / "video_finale.mp4"
-            parole = [{"word": "ciao", "start": 0.0}]
-            with mock.patch.object(subtitles, "build_capitoli", side_effect=ValueError("BAD")):
-                srt, cap = subtitles.scrivi_sottotitoli(
-                    video, parole, {1: 0.0}, ["slide 1"], durata=10.0
-                )
-            self.assertIsNone(srt)
-            self.assertIsNone(cap)
-            self.assertFalse((Path(tmp) / "video_finale.srt").exists())
 
 
 class TestRiepilogoAbort(unittest.TestCase):

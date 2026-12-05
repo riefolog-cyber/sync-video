@@ -35,7 +35,6 @@ import main
 import pipeline_review
 import riepilogo
 import semantic_sync
-import subtitles
 import updates
 import verifica_pc
 from chunks import Word
@@ -344,39 +343,9 @@ class TestOrchestrazione(unittest.TestCase):
 
 
 class TestTitoliESintesi(unittest.TestCase):
-    def test_acronimi_in_titoli_brevi_misti(self) -> None:
-        for titolo in ("SQL database", "PDF guidato", "XML parser", "API pubblica"):
-            with self.subTest(titolo=titolo):
-                self.assertEqual(subtitles._titolo_capitolo(titolo, 1), titolo)
 
-    def test_acronimo_in_testa_non_e_rumore(self) -> None:
-        titolo = "DNA culturale del problema"
-        self.assertEqual(subtitles._titolo_capitolo(titolo, 1), titolo)
 
-    def test_briciole_di_due_lettere_restano_rumore(self) -> None:
-        self.assertEqual(
-            subtitles._titolo_capitolo("LI illusione del Risotto", 1), "illusione del Risotto"
-        )
 
-    def test_numeri_slide_sporchi_non_finiscono_nei_titoli(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "lezione.mp4"
-            srt, cap = subtitles.scrivi_sottotitoli(
-                out,
-                [{"word": "ciao", "start": 0.0}],
-                {1: 0.0, 2: 30.0},
-                ["La prima lezione", "La seconda lezione"],
-                60.0,
-                numeri_slide=["n/d", 9],  # type: ignore[list-item]
-            )
-            self.assertIsNotNone(srt)
-            self.assertIsNotNone(cap)
-            assert cap is not None
-            capitoli = cap.read_text(encoding="utf-8")
-            # Un numero sporco non deve mai diventare il titolo del capitolo:
-            # il testo leggibile della slide basta e rende il titolo utile.
-            self.assertNotIn("Slide", capitoli)
-            self.assertIn("La prima lezione", capitoli)
 
 
     def test_review_non_muore_su_parola_senza_word(self) -> None:

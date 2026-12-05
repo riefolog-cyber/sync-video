@@ -748,7 +748,7 @@ for _nome_pin, _versione_override in _pin_overrides().items():
 # installano: se restassero tra i "richiesti", il bootstrap fallirebbe e il
 # programma uscirebbe prima di arrivare alla trascrizione. Qui vengono quindi
 # tolti dai pacchetti da controllare/installare, restando opzionali: senza
-# motore di trascrizione il progetto non produce sottotitoli, ma su ARM non
+# motore di trascrizione il progetto non ha i tempi delle parole, ma su ARM non
 # c'e alternative pronta (CTranslate2 non esiste per questa CPU).
 #
 # Nota: `_REQUIRED_PACKAGES` resta invariato di proposito, perche' i test e
