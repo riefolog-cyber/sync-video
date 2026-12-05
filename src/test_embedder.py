@@ -32,13 +32,15 @@ class TestProtocol(unittest.TestCase):
     def test_fastembed_backend_soddisfa_il_protocol(self) -> None:
         from semantic_sync import _make_embed_fn
 
-        emb = _FastEmbedEmbedder(_FakeModel(), _make_embed_fn(_FakeModel()))
+        modello = _FakeModel()
+        emb = _FastEmbedEmbedder(_make_embed_fn(modello))
         self.assertIsInstance(emb, Embedder)
 
     def test_embed_restituisce_matrice_normalizzata(self) -> None:
         from semantic_sync import _make_embed_fn
 
-        emb = _FastEmbedEmbedder(_FakeModel(), _make_embed_fn(_FakeModel()))
+        modello = _FakeModel()
+        emb = _FastEmbedEmbedder(_make_embed_fn(modello))
         out = emb.embed(["uno", "due", "tre"])
         self.assertEqual(out.shape, (3, 4))
         norms = np.linalg.norm(out, axis=1)
@@ -47,7 +49,8 @@ class TestProtocol(unittest.TestCase):
     def test_embed_id_passa_dalla_config(self) -> None:
         from semantic_sync import _make_embed_fn
 
-        emb = _FastEmbedEmbedder(_FakeModel(), _make_embed_fn(_FakeModel()))
+        modello = _FakeModel()
+        emb = _FastEmbedEmbedder(_make_embed_fn(modello))
         self.assertIn("fake-e5-small", emb.embed_id)
 
     def test_embed_normalizza_vettori_non_normalizzati(self) -> None:
@@ -60,7 +63,7 @@ class TestProtocol(unittest.TestCase):
             def __call__(self, texts: Sequence[str]) -> np.ndarray:
                 return np.array([[3.0, 4.0], [0.0, 0.0], [1.0, 0.0]], dtype=np.float32)
 
-        emb = _FastEmbedEmbedder(object(), FakeFn())
+        emb = _FastEmbedEmbedder(FakeFn())
         out = emb.embed(["a", "b", "c"])
         np.testing.assert_allclose(out[0], [0.6, 0.8], rtol=1e-6)
         np.testing.assert_allclose(np.linalg.norm(out, axis=1), [1.0, 0.0, 1.0], rtol=1e-6)

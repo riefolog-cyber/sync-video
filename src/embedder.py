@@ -52,7 +52,11 @@ class Embedder(Protocol):
 class _FastEmbedEmbedder:
     """Backend fastembed: wrappa i due passi di semantic_sync senza duplicarli."""
 
-    def __init__(self, _model_obj: object, embed_fn: Callable[[Sequence[str]], np.ndarray]) -> None:
+    def __init__(self, embed_fn: Callable[[Sequence[str]], np.ndarray]) -> None:
+        # Il modello non si trattiene qui: `embed_fn` lo chiude nella propria
+        # closure (`_make_embed_fn` lo usa dentro `_embed`), quindi resta vivo
+        # finche' vive l'embedder. Il parametro che lo riceveva non veniva
+        # letto da nessuno: un riferimento in piu' che nessuno usava.
         self._fn = embed_fn
 
     def embed(self, texts: Sequence[str]) -> np.ndarray:
@@ -99,7 +103,7 @@ def load_embedder(
     model_obj = _load_embed_model(model_name, cache_dir, alternate_name=alternate_name)
     if model_obj is None:
         return None
-    embedder = _FastEmbedEmbedder(model_obj, _make_embed_fn(model_obj))
+    embedder = _FastEmbedEmbedder(_make_embed_fn(model_obj))
     if not embedder.embed_id:
         # Senza identita' la cache content-addressed non distingue i vettori
         # di questo modello da quelli di un altro: meglio non avere un

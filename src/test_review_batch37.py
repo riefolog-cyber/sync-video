@@ -74,7 +74,7 @@ class TestEmbedder(unittest.TestCase):
         def fn(_testi: Any) -> np.ndarray:
             return np.array([[np.inf, 0.0], [3.0, 4.0]], dtype=np.float32)
 
-        out = embedder._FastEmbedEmbedder(object(), fn).embed(["a", "b"])
+        out = embedder._FastEmbedEmbedder(fn).embed(["a", "b"])
         self.assertTrue(np.isfinite(out).all())
         np.testing.assert_allclose(out[0], np.zeros(2))
         self.assertAlmostEqual(float(np.linalg.norm(out[1])), 1.0, places=5)

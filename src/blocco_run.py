@@ -86,7 +86,8 @@ class BloccoRun:
         # Percorso normalizzato: relativo e assoluto sono la stessa cartella,
         # quindi lo stesso blocco.
         self._chiave = self.path.resolve()
-        self._file: IO[str] | None = None
+        # Il file del lock NON si tiene qui: vive in `_BloccoCondiviso`, che e'
+        # condiviso fra gli oggetti dello stesso processo (vedi `_proprietari`).
         self._stato: _BloccoCondiviso | None = None
 
     def acquired(self, attesa_secondi: float = 0.0) -> bool:
@@ -190,7 +191,6 @@ class BloccoRun:
                 return OCCUPATO
             log.debug("   Blocco run non disponibile (%s): proseguo senza blocco.", e)
             return NON_DISPONIBILE
-        self._file = fh
         stato = _BloccoCondiviso(fh)
         self._stato = stato
         _proprietari[self._chiave] = stato
@@ -204,7 +204,6 @@ class BloccoRun:
                 # Questo oggetto non ha mai preso (o ha gia' rilasciato) il blocco.
                 return
             self._stato = None
-            self._file = None
             stato.utenti -= 1
             if stato.utenti > 0:
                 # Un altro oggetto crede ancora di tenere il blocco: il file
