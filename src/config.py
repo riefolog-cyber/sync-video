@@ -1213,30 +1213,6 @@ def _modelli_mancanti(
     )]
 
 
-def _spazio_modelli_necessario(
-    embedding_cache: Path,
-    whisper_model: str = "small",
-    embedding_model: str = "",
-) -> int | None:
-    """Byte che i modelli mancanti occupano, o None se una dimensione ignota.
-
-    None se anche solo un modello non ha una dimensione misurata: preferisce
-    non controllare lo spazio a controllarlo con una cifra inventata (che
-    darebbe un falso senso di sicurezza peggio di nessun avviso).
-
-    Eccezione voluta: una taglia whisper STANDARD senza misura (es. turbo)
-    usa il caso peggiore tra quelli misurati, invece di saltare il controllo.
-    Resta None solo cio' che non si puo' nemmeno stimare (modello embedding
-    custom): li' non esiste un "peggior caso" attendibile.
-    """
-    totale = 0
-    for _, _, byte in _modelli_mancanti_dettagliati(embedding_cache, whisper_model, embedding_model):
-        if byte is None:
-            return None
-        totale += byte
-    return totale
-
-
 # Suffissi con cui huggingface_hub e fastembed marcano un file ancora in
 # scaricamento. Finche' uno di questi file e' presente, la cache NON e'
 # completa: vedi _gia_scaricato.

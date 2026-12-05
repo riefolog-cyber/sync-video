@@ -68,26 +68,30 @@ class TestSpazioNecessario(unittest.TestCase):
         )
 
     def test_somma_di_embedding_e_whisper(self) -> None:
+        # Sullo stesso disco ogni destinazione deve reggere il totale dei due
+        # modelli: e' la stessa cifra che il controllo spazio usa davvero.
         with (
             tempfile.TemporaryDirectory() as d,
             patch.object(config, "_cache_whisper_faster", return_value=Path(d) / "hf"),
         ):
-            totale = config._spazio_modelli_necessario(
+            destinazioni = config._destinazioni_spazio_modelli(
                 Path(d) / "emb", "small", config.DEFAULT_EMBEDDING_MODEL
             )
-        assert totale is not None
-        self.assertAlmostEqual(totale / GB, 6.88, delta=0.05)
+        assert destinazioni is not None
+        richiesti = destinazioni[0][2] - config._MARGINE_DISCO
+        self.assertAlmostEqual(richiesti / GB, 6.88, delta=0.05)
+        self.assertEqual({c[2] for c in destinazioni}, {destinazioni[0][2]})
 
     def test_il_modello_piu_piccolo_occupa_meno(self) -> None:
         importanti: dict[str, int] = {}
         with tempfile.TemporaryDirectory() as d:
             for modello in ("tiny", "base", "small"):
                 with patch.object(config, "_cache_whisper_faster", return_value=Path(d) / "hf"):
-                    got = config._spazio_modelli_necessario(
+                    got = config._destinazioni_spazio_modelli(
                         Path(d) / f"e_{modello}", modello, config.DEFAULT_EMBEDDING_MODEL
                     )
                 assert got is not None, modello
-                importanti[modello] = got
+                importanti[modello] = got[0][2]
         self.assertLess(importanti["tiny"], importanti["base"])
         self.assertLess(importanti["base"], importanti["small"])
 
@@ -98,15 +102,17 @@ class TestSpazioNecessario(unittest.TestCase):
             tempfile.TemporaryDirectory() as d,
             patch.object(config, "_cache_whisper_faster", return_value=Path(d) / "hf"),
         ):
-            peggiore = config._spazio_modelli_necessario(
+            peggiore = config._destinazioni_spazio_modelli(
                 Path(d) / "emb1", "turbo", config.DEFAULT_EMBEDDING_MODEL
             )
-            grande = config._spazio_modelli_necessario(
+            grande = config._destinazioni_spazio_modelli(
                 Path(d) / "emb2", "large", config.DEFAULT_EMBEDDING_MODEL
             )
         assert peggiore is not None and grande is not None
-        self.assertEqual(peggiore, grande)
-        self.assertGreater(peggiore, config._BYTES_CACHE_EMBEDDING)
+        self.assertEqual(peggiore[0][2], grande[0][2])
+        self.assertGreater(
+            peggiore[0][2] - config._MARGINE_DISCO, config._BYTES_CACHE_EMBEDDING
+        )
 
     def test_dimensione_ignora_ritorna_none(self) -> None:
         # Un embedding custom non ha un "peggior caso" attendibile: qui non si
@@ -115,7 +121,9 @@ class TestSpazioNecessario(unittest.TestCase):
             tempfile.TemporaryDirectory() as d,
             patch.object(config, "_cache_whisper_faster", return_value=None),
         ):
-            got = config._spazio_modelli_necessario(Path(d) / "emb", "small", "altro/modello")
+            got = config._destinazioni_spazio_modelli(
+                Path(d) / "emb", "small", "altro/modello"
+            )
         self.assertIsNone(got)
 
     def test_già_scaricati_ritorna_zero(self) -> None:
@@ -124,10 +132,11 @@ class TestSpazioNecessario(unittest.TestCase):
             emb.mkdir()
             (emb / "modello.bin").write_bytes(b"x" * 10)
             with patch.object(config, "_cache_whisper_faster", return_value=None):
-                got = config._spazio_modelli_necessario(
+                got = config._destinazioni_spazio_modelli(
                     emb, "small", config.DEFAULT_EMBEDDING_MODEL
                 )
-        self.assertEqual(got, 0)
+        # Tutto in cache: NESSUNA destinazione da controllare (lista vuota, non 0).
+        self.assertEqual(got, [])
 
 
 class TestDownloadIncompleto(unittest.TestCase):

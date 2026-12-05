@@ -5,8 +5,7 @@ rem
 rem  Cancella solo cose che il programma ricrea da solo:
 rem    - cache: .cache, .mypy_cache, .ruff_cache, __pycache__, *.pyc
 rem    - temp_slides (i PNG delle slide estratti durante la run)
-rem    - prodotti della run: video_finale.*, riepilogo.md,
-rem      transcript_raw.txt, temp_vosk_audio.wav, *.log,
+rem    - prodotti della run: video_finale.*, riepilogo.md, *.log,
 rem      diagnostica-*.zip, .analysis_frames, .analysis_refs
 rem
 rem  NON tocca, per scelta esplicita:
@@ -60,8 +59,7 @@ echo.
 echo Verranno cancellati, se presenti:
 echo   cache .cache, .mypy_cache, .ruff_cache, __pycache__, *.pyc
 echo   PNG delle slide in temp_slides
-echo   video_finale.mp4, riepilogo.md,
-echo   transcript_raw.txt, temp_vosk_audio.wav, *.log,
+echo   video_finale.mp4, riepilogo.md, *.log,
 echo   diagnostica-* (zip e cartelle rimaste), .analysis_frames, .analysis_refs
 echo.
 echo NON verranno toccati: .venv, tessdata, gli input.
@@ -128,6 +126,10 @@ rem Elenco chiuso, niente wildcard sui nomi: un file dell'utente che per
 rem caso si chiama video_finale* e' comunque un prodotto nostro, ma gli
 rem input (podcast.m4a, presentazione.pdf) non rientrano mai in questi
 rem pattern e restano al loro posto.
+rem I due nomi vecchi (transcript_raw.txt nella radice, temp_vosk_audio.wav
+rem dell'ex motore Vosk) non li scrive piu' nessuno, ma una cartella
+rem aggiornata puo' averne ancora uno: si cancellano come prima, senza
+rem pubblicizzarli fra i prodotti della run.
 for %%F in ("video_finale.mp4" "riepilogo.md" "transcript_raw.txt" "temp_vosk_audio.wav") do (
     if exist "%%~F" (
         del /q /f "%%~F" 2>NUL

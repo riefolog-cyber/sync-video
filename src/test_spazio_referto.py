@@ -14,7 +14,8 @@ La causa era in `_modelli_mancanti_dettagliati`: il nome del modello veniva
 risolto dal default anche con il parametro vuoto (`embedding_model or
 DEFAULT_...`), ma la dimensione no (`embedding_model == DEFAULT_...`). Quindi
 la stessa funzione diceva "multilingual-e5-large" e "dimensione sconosciuta".
-`_spazio_modelli_necessario` restituiva None, e `if not necessario` leggeva
+il totale dei modelli (allora `_spazio_modelli_necessario`, oggi
+`_destinazioni_spazio_modelli`) restituiva None, e `if not necessario` leggeva
 quel None come "zero byte necessari", cioe' "tutto in cache".
 
 Qui si verifica l'invariante alla fonte: nome e dimensione devono stare nella
@@ -73,11 +74,12 @@ class TestDimensioneCoerenteColNome(unittest.TestCase):
     def test_spazio_necessario_coerente(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             vuota = Path(d) / "cache_inesistente"
-            a = config._spazio_modelli_necessario(vuota, "small")
-            b = config._spazio_modelli_necessario(vuota, "small", config.DEFAULT_EMBEDDING_MODEL)
+            a = config._destinazioni_spazio_modelli(vuota, "small", "")
+            b = config._destinazioni_spazio_modelli(vuota, "small", config.DEFAULT_EMBEDDING_MODEL)
         self.assertIsNotNone(a)
         self.assertEqual(a, b)
-        self.assertGreater(a or 0, 6 * GB)
+        assert a is not None
+        self.assertGreater(a[0][2] - config._MARGINE_DISCO, 6 * GB)
 
 
 class TestSpazioZeroNonEIgnoto(unittest.TestCase):

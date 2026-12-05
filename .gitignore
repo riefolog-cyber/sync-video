@@ -13,7 +13,6 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 temp_slides/
-temp_vosk_audio.wav
 # Se la cartella temporanea di sistema non e' scrivibile (sandbox, permessi),
 # tempfile.gettempdir() ripiega sulla cwd: i test lasciano cartelle tmp* qui.
 /tmp*/
@@ -28,7 +27,6 @@ run.lock
 # Output generati
 video_finale.mp4
 video_finale (precedente).mp4
-transcript_raw.txt
 # Riepilogo della lezione (rigenerabile con --solo-riepilogo)
 riepilogo.md
 diagnostica-*.zip
@@ -40,9 +38,11 @@ diagnostica-*.zip
 # rigenerate a ogni esecuzione, non sono un artefatto da conservare.
 .analysis_refs/
 
-# Modelli Vosk e Tesseract (troppo grandi per git)
-vosk-model-*/
+# Modelli scaricati (troppo grandi per git). `vosk-model-*/` e' un residuo:
+# il motore Vosk non c'e' piu', ma la cartella di un modello vecchio non deve
+# comparire come centinaia di MB non tracciati in un `git status`.
 tessdata/
+vosk-model-*/
 
 # File audio/video progetto (sostituisci con i tuoi).
 # `Audio` e' un file vuoto che compare nella cartella del progetto e non e'
@@ -81,7 +81,3 @@ SETUP_ARM.md
 # OS
 .DS_Store
 Thumbs.db
-
-# Prodotti di una run (come video_finale.mp4)
-video_finale.srt
-video_finale.capitoli.txt
