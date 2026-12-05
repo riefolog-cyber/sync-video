@@ -73,8 +73,8 @@ class _BloccoCondiviso:
 _proprietari: dict[Path, _BloccoCondiviso] = {}
 # Il controllo su `_proprietari` e la presa del lock del SO devono essere
 # atomici fra thread dello stesso processo: senza, due thread potevano
-# entrambi non trovare la chiave, creare due lock distinti e finish per
-# aspettare 15 minuti uno contro l'altro.
+# entrambi non trovare la chiave, creare due lock distinti e finire per
+# aspettarsi 15 minuti uno contro l'altro.
 _proprietari_lock = threading.Lock()
 
 

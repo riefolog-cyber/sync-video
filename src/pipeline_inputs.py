@@ -90,7 +90,7 @@ def find_presentation_file(directory: Path) -> Path | None:
 
 
 def _parse_transcript_raw(raw_path: Path) -> list[Word] | None:
-    """Legge transcript_raw.txt e ricostruisce la lista di parole Whisper.
+    """Legge il transcript RAW (`transcript_raw_<hash>.txt`) e ricostruisce le parole.
     Formato atteso: 'parola [X.Xs]' per riga."""
     if not raw_path.exists():
         return None

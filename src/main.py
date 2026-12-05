@@ -328,7 +328,7 @@ def _save_cache(key: str, data: dict) -> None:
 
 
 # =====================================================================
-# UTILITY: Parse transcript_raw.txt come fallback per words_raw
+# UTILITY: Parse transcript_raw (in cache, uno per audio) come fallback per words_raw
 # (corpo in pipeline_inputs._parse_transcript_raw, re-esportato sopra)
 # =====================================================================
 
@@ -3918,7 +3918,7 @@ def _main_impl(argv: list | None = None) -> None:
                     # La run vera converte PRIMA e fa l'hash del PDF convertito:
                     # hashare il .pptx dava una chiave che non esiste, e la
                     # cache OCR viva veniva cancellata come orfana. La
-                    # conversione e' cache herself, quindi costa poco.
+                    # conversione e' gia' in cache, quindi costa poco.
                     try:
                         pdf_qui = convert_presentation_to_pdf(
                             pdf_qui,

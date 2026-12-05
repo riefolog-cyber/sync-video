@@ -134,12 +134,14 @@ recupero salti.
 
 1. Genera la **presentazione** con NotebookLM (Studio → Slide Deck) usando il prompt dedicato nel file, e mettila nelle fonti come **UNICA fonte (rimuovi le altre)**.
 2. Genera il **podcast** con il prompt del file: segue l'ordine della presentazione, con le ancore.
-3. Verifica le ancore prima di lanciare il pipeline:
+3. `python src/main.py` → auto-detection `slide-audio`, ancore deterministiche, allineamento embedding locale.
+4. Controlla le ancore nel transcript RAW della run appena fatta:
    ```bash
-   grep -c "slide" transcript_raw.txt   # deve essere ≥ N-1 (una per transizione)
+   grep -c "slide" .cache/transcript_raw_*.txt   # deve essere ≥ N-1 (una per transizione)
    ```
-   Se è 0 il prompt non è stato seguito: rigenera il podcast.
-4. `python src/main.py` → auto-detection `slide-audio`, ancore deterministiche, allineamento embedding locale.
+   Se è 0 il prompt non è stato seguito: rigenera il podcast e rilancia. Il file sta in
+   `.cache/` (non più accanto all'audio) e prende il nome dall'hash del percorso
+   dell'audio: prima della run non esiste, quindi il controllo va fatto dopo.
 
 **Se il podcast non pronuncia le ancore** (dibattito libero): il pipeline
 **procede comunque**, in modalità stimata — flusso assunto `slide-audio`, zero
