@@ -279,11 +279,15 @@ def _clean_slide_text(text: str, max_chars: int = 2000) -> str:
 # EMBEDDING (fastembed / ONNX)
 # =====================================================================
 def _dimensione_modello(candidate: str) -> str:
-    """' (circa 2,2 GB)' secondo fastembed, o '' se il modello non e' in elenco.
+    """' (2,2 GB da scaricare)' secondo fastembed, o '' se non e' in elenco.
 
     La cifra arriva dalla libreria, non da una costante scritta qui: con
     `--semantic-model` diverso il download pesa un altro tanto, e un numero
     inventato sarebbe peggio di nessun numero.
+
+    Dice "da scaricare" perche' il primo avvio annuncia un'altra cifra, i
+    6,4 GB che il modello occupa IN CACHE (fastembed tiene due copie): due
+    numeri diversi nello stesso log, senza l'etichetta, sembrano un errore.
     """
     try:
         for voce in TextEmbedding.list_supported_models():
@@ -291,7 +295,7 @@ def _dimensione_modello(candidate: str) -> str:
                 continue
             gb = voce.get("size_in_GB")
             if isinstance(gb, (int, float)) and gb > 0:
-                return f" (circa {gb:.1f} GB)".replace(".", ",")
+                return f" ({gb:.1f} GB da scaricare)".replace(".", ",")
     except Exception:  # noqa: BLE001 - l'elenco non e' indispensabile
         return ""
     return ""
@@ -309,9 +313,13 @@ def _annuncia_download_modello(candidate: str, cache_dir: str) -> None:
     """
     if _gia_scaricato(Path(cache_dir)):
         return
+    # "Qualche minuto" era una promessa che i fatti hanno smentito: 2,1 GB
+    # a 1,5 MB/s sono venti minuti di log fermo. Chi legge "qualche minuto"
+    # chiude la finestra al decimo, e la run muore a meta' download.
     log.info(
         "   [Semantico] Primo uso: scarico il modello %s%s, una tantum. "
-        "Puo' restare fermo qui qualche minuto: non e' bloccato.",
+        "Puo' restare fermo qui anche venti minuti su una linea lenta: "
+        "non e' bloccato.",
         candidate,
         _dimensione_modello(candidate),
     )

@@ -50,16 +50,36 @@ def isola_cache_di_main(test: unittest.TestCase) -> Path:
     """
     from unittest import mock
 
+    import config
+    import hardware
     import main
+    import pipeline_cache
+    import transcription
+    import updates
 
     cartella = Path(tempfile.mkdtemp(prefix="cache-main-test-"))
     test.addCleanup(shutil.rmtree, cartella, ignore_errors=True)
-    for patcher in (
-        mock.patch.object(main, "CACHE_DIR", cartella),
-        mock.patch.object(main._STATO_RUN, "output_path", None, create=True),
-    ):
+    # Ogni modulo tiene la SUA copia del percorso (`from config import
+    # CACHE_DIR` la lega al valore di import): patchare solo main lasciava
+    # scrivere gli altri. transcription ci mette il transcript RAW, updates la
+    # cache PyPI, pipeline_cache il report: tutti in una cartella temporanea.
+    bersagli = [
+        (main, "CACHE_DIR"),
+        (transcription, "CACHE_DIR"),
+        (pipeline_cache, "CACHE_DIR"),
+        (hardware, "CACHE_DIR"),
+        (config, "CACHE_DIR"),
+        (updates, "UPDATES_CACHE"),
+    ]
+    for modulo, nome in bersagli:
+        if not hasattr(modulo, nome):
+            continue
+        patcher = mock.patch.object(modulo, nome, cartella if nome == "CACHE_DIR" else cartella / nome.lower())
         patcher.start()
         test.addCleanup(patcher.stop)
+    stato = mock.patch.object(main._STATO_RUN, "output_path", None, create=True)
+    stato.start()
+    test.addCleanup(stato.stop)
     return cartella
 
 

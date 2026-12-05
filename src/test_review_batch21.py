@@ -24,6 +24,7 @@ import pipeline_inputs
 import pipeline_review
 import transcription
 import verifica_pc
+from aiuti_test import isola_cache_di_main
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -119,6 +120,10 @@ class TestTrascrizione(unittest.TestCase):
                 self.assertFalse(marker.exists())
 
     def test_fallback_cuda_cpu_avvisa_la_lentezza(self) -> None:
+        # `transcribe_with_whisper` scrive il transcript RAW nella CACHE_DIR
+        # vera: senza isolarla restava un transcript_raw_<hash>.txt vuoto
+        # nella cache del progetto (misurato: 0 byte, uno per giro di suite).
+        isola_cache_di_main(self)
         chiamate: list[dict[str, Any]] = []
 
         class ModelloFinto:

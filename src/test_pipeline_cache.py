@@ -292,12 +292,24 @@ class TestITestIsolanoLaCache(unittest.TestCase):
         "_resolve_flow",
         "_save_sync_report",
         "_verifica_audio_invariato",
+        "_write_raw_transcript",
         "append_timing_history",
         "check_updates",
         "print_timing",
         "salva_sync_report",
         "salva_timeline_finale",
     ))
+
+    @staticmethod
+    def _sorgente(righe: list[str], nodo: ast.AST) -> str:
+        """Il testo del nodo, tagliato dalle righe gia' lette.
+
+        `ast.get_source_segment` rifa' le offset ogni volta e su file da
+        migliaia di righe costava dieci secondi di suite: qui basta uno slice.
+        """
+        inizio = getattr(nodo, "lineno", 1) - 1
+        fine = getattr(nodo, "end_lineno", inizio + 1)
+        return "\n".join(righe[inizio:fine])
 
     @staticmethod
     def _nome_chiamato(func: object) -> str:
@@ -313,15 +325,16 @@ class TestITestIsolanoLaCache(unittest.TestCase):
             testo = percorso.read_text(encoding="utf-8")
             # Il primo filtro e' testuale: analizzare l'albero di cento file
             # per niente costava cinque secondi di suite.
-            if not any(nome in testo for nome in self.SCRITTORI):
+            if not any(nome + "(" in testo for nome in self.SCRITTORI):
                 continue
             albero = ast.parse(testo)
+            righe = testo.splitlines()
             classi = [n for n in ast.walk(albero) if isinstance(n, ast.ClassDef)]
             marcate = {
                 c.name
                 for c in classi
                 if any(
-                    segnale in (ast.get_source_segment(testo, c) or "")
+                    segnale in self._sorgente(righe, c)
                     for segnale in ("CACHE_DIR", "UPDATES_CACHE", "isola_cache_di_main")
                 )
             }
@@ -350,7 +363,7 @@ class TestITestIsolanoLaCache(unittest.TestCase):
                     colpevoli = chiamate.intersection(self.SCRITTORI)
                     if not colpevoli:
                         continue
-                    sorgente = ast.get_source_segment(testo, metodo) or ""
+                    sorgente = self._sorgente(righe, metodo)
                     # `_resolve_flow` scrive solo quando l'utente chiede
                     # `--require-flow`: senza quel flag degrada e basta.
                     if colpevoli == {"_resolve_flow"} and "require_flow=True" not in sorgente:

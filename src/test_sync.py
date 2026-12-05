@@ -4796,6 +4796,18 @@ class TestAnnuncioDownloadModello(unittest.TestCase):
         finto_log, _ = self._carica(su_disco=True)
         self.assertFalse(self._ha_annuncio(finto_log))
 
+    def test_l_attesa_non_si_promette_breve(self):
+        """Due GB a 1,5 MB/s sono venti minuti: prometterne "qualche" fa
+        chiudere la finestra a chi crede di aver aspettato abbastanza."""
+        finto_log, _ = self._carica(su_disco=False)
+        messaggio = next(
+            str(chiamata.args[0])
+            for chiamata in finto_log.info.call_args_list
+            if "Primo uso" in str(chiamata.args[0])
+        )
+        self.assertIn("venti minuti", messaggio)
+        self.assertNotIn("qualche minuto", messaggio)
+
     def test_la_dimensione_viene_da_fastembed(self):
         from unittest.mock import patch
 
@@ -4808,7 +4820,7 @@ class TestAnnuncioDownloadModello(unittest.TestCase):
         ):
             self.assertEqual(
                 semantic_sync._dimensione_modello('intfloat/multilingual-e5-large'),
-                ' (circa 2,2 GB)',
+                ' (2,2 GB da scaricare)',
             )
             self.assertEqual(semantic_sync._dimensione_modello('sconosciuto/modello'), '')
 
