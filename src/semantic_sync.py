@@ -52,6 +52,7 @@ from config import (
     DEFAULT_MIN_SEGMENT_SECONDS,
     DEFAULT_SEMANTIC_MIN_Z,
     DEFAULT_SEMANTIC_TEMPERATURE,
+    _gia_scaricato,
     log,
 )
 from timeline import filter_anchor_remaps, reconcile_timeline
@@ -277,6 +278,45 @@ def _clean_slide_text(text: str, max_chars: int = 2000) -> str:
 # =====================================================================
 # EMBEDDING (fastembed / ONNX)
 # =====================================================================
+def _dimensione_modello(candidate: str) -> str:
+    """' (circa 2,2 GB)' secondo fastembed, o '' se il modello non e' in elenco.
+
+    La cifra arriva dalla libreria, non da una costante scritta qui: con
+    `--semantic-model` diverso il download pesa un altro tanto, e un numero
+    inventato sarebbe peggio di nessun numero.
+    """
+    try:
+        for voce in TextEmbedding.list_supported_models():
+            if voce.get("model") != candidate:
+                continue
+            gb = voce.get("size_in_GB")
+            if isinstance(gb, (int, float)) and gb > 0:
+                return f" (circa {gb:.1f} GB)".replace(".", ",")
+    except Exception:  # noqa: BLE001 - l'elenco non e' indispensabile
+        return ""
+    return ""
+
+
+def _annuncia_download_modello(candidate: str, cache_dir: str) -> None:
+    """Una riga PRIMA del download dei pesi, quando c'e' davvero da scaricare.
+
+    `TextEmbedding(...)` scarica senza scrivere niente finche' non ha finito:
+    con e5-large sono 2,1 GB, e il log resta fermo sull'ultima fase calcolata,
+    indistinguibile da un blocco (misurati venti minuti di silenzio, con la
+    finestra che sembrava morta). Il criterio per sapere se il download parte
+    e' lo stesso del controllo spazio (`config._gia_scaricato`): una cartella
+    presente ma con file a meta' NON conta come gia' scaricata.
+    """
+    if _gia_scaricato(Path(cache_dir)):
+        return
+    log.info(
+        "   [Semantico] Primo uso: scarico il modello %s%s, una tantum. "
+        "Puo' restare fermo qui qualche minuto: non e' bloccato.",
+        candidate,
+        _dimensione_modello(candidate),
+    )
+
+
 def _load_embed_model(
     model_name: str,
     cache_dir: str,
@@ -304,6 +344,7 @@ def _load_embed_model(
             model = _EMBED_MODEL_CACHE.get(key)
             if model is None:
                 _t0 = time.perf_counter()
+                _annuncia_download_modello(candidate, cache_dir)
                 # threads: il default di fastembed è conservativo (spesso 1-4
                 # thread ONNX); su CPU multi-core usare ~8 quasi raddoppia la
                 # velocità di calcolo. Configurabile con EMBED_THREADS.

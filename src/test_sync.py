@@ -4758,6 +4758,69 @@ class TestEmbedModelFallback(unittest.TestCase):
             model = self._load()
         self.assertIsNone(model)
 
+class TestAnnuncioDownloadModello(unittest.TestCase):
+    """Il download dei pesi non deve essere muto.
+
+    Misurato: e5-large sono 2,1 GB scaricati dentro `TextEmbedding(...)`, che
+    non scrive niente finche' non ha finito. Il log resta fermo sull'ultima
+    fase calcolata e la finestra sembra bloccata: una riga lo evita.
+    """
+
+    @staticmethod
+    def _carica(su_disco: bool, candidate: str = 'intfloat/multilingual-e5-large'):
+        from unittest.mock import MagicMock, patch
+
+        import semantic_sync
+
+        finto_log = MagicMock()
+        with (
+            patch('semantic_sync.TextEmbedding', MagicMock(return_value=object())) as finto,
+            patch('semantic_sync._gia_scaricato', return_value=su_disco),
+            patch.object(semantic_sync, 'log', finto_log),
+        ):
+            semantic_sync._EMBED_MODEL_CACHE.clear()
+            semantic_sync._load_embed_model(candidate, '.cache/embedding_model')
+        return finto_log, finto
+
+    @staticmethod
+    def _ha_annuncio(finto_log) -> bool:
+        return any('Primo uso' in str(chiamata.args[0]) for chiamata in finto_log.info.call_args_list)
+
+    def test_cartella_vuota_annuncia_il_download(self):
+        finto_log, finto = self._carica(su_disco=False)
+        self.assertTrue(self._ha_annuncio(finto_log))
+        finto.assert_called_once()
+
+    def test_modello_gia_in_cache_non_annuncia(self):
+        finto_log, _ = self._carica(su_disco=True)
+        self.assertFalse(self._ha_annuncio(finto_log))
+
+    def test_la_dimensione_viene_da_fastembed(self):
+        from unittest.mock import patch
+
+        import semantic_sync
+
+        with patch.object(
+            semantic_sync.TextEmbedding,
+            'list_supported_models',
+            return_value=[{'model': 'intfloat/multilingual-e5-large', 'size_in_GB': 2.24}],
+        ):
+            self.assertEqual(
+                semantic_sync._dimensione_modello('intfloat/multilingual-e5-large'),
+                ' (circa 2,2 GB)',
+            )
+            self.assertEqual(semantic_sync._dimensione_modello('sconosciuto/modello'), '')
+
+    def test_elenco_non_disponibile_non_rompe(self):
+        from unittest.mock import patch
+
+        import semantic_sync
+
+        with patch.object(
+            semantic_sync.TextEmbedding, 'list_supported_models', side_effect=RuntimeError('boom')
+        ):
+            self.assertEqual(semantic_sync._dimensione_modello('qualsiasi'), '')
+
 
 class TestSemanticAnchorInvariants(unittest.TestCase):
     """Ancore vs programmazione dinamica nella timeline semantica.
