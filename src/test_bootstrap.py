@@ -11,6 +11,8 @@ Esegui con: python -m unittest test_bootstrap -v
 
 import builtins
 import contextlib
+import importlib.metadata
+import importlib.util
 import io
 import os
 import re
@@ -32,6 +34,49 @@ class TestReqName(unittest.TestCase):
 
     def test_nome_con_trattino(self):
         self.assertEqual(config._req_name("faster-whisper>=1.2.1"), "faster-whisper")
+
+
+def _normalizza_pacchetto(nome: str) -> str:
+    """Nome di distribuzione normalizzato come fa PyPI (`faster-whisper`)."""
+    return re.sub(r"[-_.]+", "-", nome).lower()
+
+
+class TestChiaviSonoNomiDiImport(unittest.TestCase):
+    """La chiave di `_REQUIRED_PACKAGES` e' il nome di IMPORT, non quello di pip.
+
+    `_ensure_pip_packages` chiude con ``__import__(chiave)``: una chiave
+    sbagliata (`python_pptx` invece di `pptx`) non fa fallire l'installazione,
+    fa uscire il programma con "Pacchetti installati ma non importabili" e una
+    diagnosi che accusa numpy. Qui la chiave viene confrontata con quello che
+    la metadata dichiara come nome di import del pacchetto: l'errore esce in
+    CI invece che sul PC dell'utente.
+    """
+
+    def test_ogni_chiave_e_il_nome_di_import_del_pacchetto(self) -> None:
+        # `packages_distributions()` legge la top_level della metadata
+        # installata (la stessa che scrive pip): nome di import -> pacchetti.
+        mappa = importlib.metadata.packages_distributions()
+        for chiave, spec in config._active_required_packages().items():
+            nome_pip = _normalizza_pacchetto(config._req_name(spec))
+            try:
+                importlib.metadata.version(nome_pip)
+            except importlib.metadata.PackageNotFoundError:
+                # Non installato qui (pacchetto opzionale o altra
+                # piattaforma): non c'e' niente da confrontare, e non tocca a
+                # questo test dire che manca.
+                continue
+            with self.subTest(chiave=chiave):
+                fornitori = {_normalizza_pacchetto(nome) for nome in mappa.get(chiave, [])}
+                if not fornitori and importlib.util.find_spec(chiave) is not None:
+                    # Modulo presente ma senza voce di top_level (installazioni
+                    # anomale): niente verdetto, non un falso rosso.
+                    continue
+                self.assertIn(
+                    nome_pip,
+                    fornitori,
+                    f"la chiave '{chiave}' non e' il modulo fornito da '{spec}' "
+                    f"(la metadata dice: {sorted(fornitori) or 'nessuno'})",
+                )
 
 
 class TestSpecOk(unittest.TestCase):
