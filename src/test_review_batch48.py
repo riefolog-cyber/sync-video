@@ -131,7 +131,7 @@ class TestOrchestrazione(unittest.TestCase):
                     json.dumps({"segments": sporco}), encoding="utf-8"
                 )
                 self.assertEqual(
-                    pipeline_review._review_boundary_doubts(Path("v.mp4"), cache_dir=cache),
+                    pipeline_review._review_boundary_doubts(cache / "v.mp4", cache_dir=cache),
                     1,
                 )
                 (cache / "sync_report.json").write_text(
@@ -144,7 +144,7 @@ class TestOrchestrazione(unittest.TestCase):
                     encoding="utf-8",
                 )
                 self.assertIsInstance(
-                    pipeline_review._review_boundary_doubts(Path("v.mp4"), cache_dir=cache),
+                    pipeline_review._review_boundary_doubts(cache / "v.mp4", cache_dir=cache),
                     int,
                 )
 

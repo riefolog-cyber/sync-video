@@ -62,7 +62,7 @@ echo   cache .cache, .mypy_cache, .ruff_cache, __pycache__, *.pyc
 echo   PNG delle slide in temp_slides
 echo   video_finale.mp4, riepilogo.md,
 echo   transcript_raw.txt, temp_vosk_audio.wav, *.log,
-echo   diagnostica-*.zip, .analysis_frames, .analysis_refs
+echo   diagnostica-* (zip e cartelle rimaste), .analysis_frames, .analysis_refs
 echo.
 echo NON verranno toccati: .venv, tessdata, gli input.
 echo.
@@ -151,6 +151,19 @@ if exist "diagnostica-*.zip" (
     if errorlevel 1 (
         echo   NON rimossi diagnostica-*.zip
         set "ERRORI=1"
+    )
+)
+rem Un'interruzione durante la diagnostica (Ctrl+C, crash) lascia la cartella
+rem diagnostica-<data>-<suffisso> accanto al progetto: scrivi_bundle la cancella
+rem nel proprio finally, ma se il processo muore prima resta li'. Cancellare
+rem solo lo zip lasciava quella cartella a ogni interruzione.
+if exist "diagnostica-*" for /d %%D in ("diagnostica-*") do (
+    rd /s /q "%%D" 2>NUL
+    if errorlevel 1 (
+        echo   NON rimossa %%~D
+        set "ERRORI=1"
+    ) else (
+        echo   rimossa %%~D
     )
 )
 

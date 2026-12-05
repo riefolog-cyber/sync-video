@@ -271,6 +271,20 @@ class TestHardwareEReport(unittest.TestCase):
 
 
 class TestOrchestrazione(unittest.TestCase):
+    def setUp(self) -> None:
+        # `_STATO_RUN` e' uno stato di PROCESSO: porta l'output dell'ultima run fatta
+        # nello stesso interprete. Un test che abortisce dopo un altro scriveva
+        # `riepilogo.md` accanto al video di quel test (spesso in una cartella
+        # temporanea gia' cancellata, che veniva ricreata).
+        super().setUp()
+        cartella = tempfile.TemporaryDirectory()
+        self.addCleanup(cartella.cleanup)
+        patch = mock.patch.object(
+            main._STATO_RUN, "output_path", Path(cartella.name) / "video_finale.mp4", create=True
+        )
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def _cache(self) -> Path:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

@@ -73,6 +73,10 @@ class TestInputEAnteprime(unittest.TestCase):
         with (
             mock.patch.object(main, "bootstrap"),
             mock.patch.object(main, "machine_setup"),
+            # `main()` punta lo stato di processo all'output predefinito, cioe'
+            # alla cartella del progetto: lasciarlo cosi' faceva scrivere
+            # `riepilogo.md` li' a ogni test successivo che abortisce.
+            mock.patch.object(main._STATO_RUN, "output_path", None, create=True),
             mock.patch.object(main, "run_update_check"),
             mock.patch.object(main, "_risolvi_encoder_video", return_value="libx264"),
             mock.patch.object(main, "_prefetch_models", return_value=False),

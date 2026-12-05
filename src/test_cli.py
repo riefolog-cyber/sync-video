@@ -97,6 +97,11 @@ class TestFlagVersione(unittest.TestCase):
         with (
             mock.patch.object(m, "bootstrap") as boot,
             mock.patch.object(m, "machine_setup") as setup,
+            # `main()` deposita l'output scelto in uno stato di processo:
+            # lasciarlo puntato all'output predefinito (la cartella del
+            # progetto) faceva scrivere `riepilogo.md` li' a ogni test
+            # successivo che abortisce.
+            mock.patch.object(m._STATO_RUN, "output_path", None, create=True),
             io.StringIO() as buf,
             contextlib.redirect_stdout(buf),
         ):
@@ -331,6 +336,9 @@ class TestDipendenzeSoloSeServono(unittest.TestCase):
                     self.assertFalse(main.installa_dipendenze_se_mancano(argv))
                     with (
                         mock.patch.object(main, "bootstrap") as boot,
+                        # Vedi sopra: lo stato di processo non deve restare
+                        # puntato all'output predefinito del progetto.
+                        mock.patch.object(main._STATO_RUN, "output_path", None, create=True),
                         contextlib.redirect_stdout(io.StringIO()),
                         contextlib.suppress(SystemExit),  # --help esce con 0
                     ):

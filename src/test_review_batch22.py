@@ -175,7 +175,7 @@ class TestReviewVeritiero(unittest.TestCase):
                 mock.patch("pipeline_review.latest_transcript_words", return_value=[]),
                 self.assertLogs("slide2video", level="WARNING") as log,
             ):
-                esito = pipeline_review._review_boundary_doubts(Path("video.mp4"), cache_dir=cache)
+                esito = pipeline_review._review_boundary_doubts(cache / "video.mp4", cache_dir=cache)
             testo = "\n".join(log.output)
             self.assertNotIn("niente da rivedere", testo)
             self.assertIn("NON eseguito", testo)
@@ -198,7 +198,7 @@ class TestReviewVeritiero(unittest.TestCase):
                 ) as controllo,
                 self.assertLogs("slide2video", level="INFO"),
             ):
-                pipeline_review._review_boundary_doubts(Path("video.mp4"), cache_dir=cache)
+                pipeline_review._review_boundary_doubts(cache / "video.mp4", cache_dir=cache)
             self.assertEqual(controllo.call_args.kwargs["slide_offset"], 1)
 
     def test_slide_ripetuta_usa_ultima_occorrenza(self) -> None:
@@ -229,7 +229,7 @@ class TestReviewVeritiero(unittest.TestCase):
                 mock.patch("pipeline_review.announcements_off_timeline", side_effect=controllo),
                 self.assertLogs("slide2video", level="INFO"),
             ):
-                pipeline_review._review_boundary_doubts(Path("video.mp4"), cache_dir=cache)
+                pipeline_review._review_boundary_doubts(cache / "video.mp4", cache_dir=cache)
             self.assertEqual(visti[0][2], 20.0)
 
     def test_riepilogo_senza_video_ha_la_data(self) -> None:

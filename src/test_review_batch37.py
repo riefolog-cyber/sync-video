@@ -289,6 +289,20 @@ class TestTestoNativo(unittest.TestCase):
 
 
 class TestAbortCoerente(unittest.TestCase):
+    def setUp(self) -> None:
+        # `_STATO_RUN` e' uno stato di PROCESSO: porta l'output dell'ultima run fatta
+        # nello stesso interprete. Un test che abortisce dopo un altro scriveva
+        # `riepilogo.md` accanto al video di quel test (spesso in una cartella
+        # temporanea gia' cancellata, che veniva ricreata).
+        super().setUp()
+        cartella = tempfile.TemporaryDirectory()
+        self.addCleanup(cartella.cleanup)
+        patch = mock.patch.object(
+            main._STATO_RUN, "output_path", Path(cartella.name) / "video_finale.mp4", create=True
+        )
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def test_abort_gate_invalida_report_e_timeline_vecchi(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -315,7 +329,7 @@ class TestAbortCoerente(unittest.TestCase):
                 self.assertRaises(SystemExit),
             ):
                 main._build_video_con_gestione(
-                    report, [], [], Path("a.wav"), Path("v.mp4"),
+                    report, [], [], base / "a.wav", base / "v.mp4",
                     engine="ffmpeg", encoder="libx264", transitions=0.0, reuse=False,
                     encoder_out=[], reused_out=[], video_generato=True,
                 )

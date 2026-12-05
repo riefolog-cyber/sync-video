@@ -61,9 +61,20 @@ class TestRegressioniBatch22(unittest.TestCase):
                     side_effect=RuntimeError("nessun converter"),
                 ) as converti,
                 mock.patch("cache_maintenance.clean_cache", return_value={}) as pulizia,
+                # La run vera mette l'output scelto in uno stato di processo:
+                # lasciarlo puntato al predefinito (la cartella del progetto)
+                # faceva scrivere `riepilogo.md` li' a ogni test successivo che
+                # abortisce. L'output va in tmp anche per la pagina leggibile.
+                mock.patch.object(main._STATO_RUN, "output_path", None, create=True),
                 self.assertLogs("slide2video", level="WARNING") as log,
             ):
-                main.main(["--clean-cache", "--yes", "--pdf", str(pptx), "--audio", str(audio)])
+                main.main(
+                    [
+                        "--clean-cache", "--yes",
+                        "--pdf", str(pptx), "--audio", str(audio),
+                        "--output", str(base / "video_finale.mp4"),
+                    ]
+                )
             self.assertEqual(converti.call_count, 1)
             self.assertEqual(pulizia.call_count, 1)
             self.assertEqual(pulizia.call_args.kwargs["active_keys"], set())
@@ -146,7 +157,7 @@ class TestRegressioniBatch22(unittest.TestCase):
             )
             with self.assertLogs("slide2video", level="ERROR") as log:
                 esito = pipeline_review._review_boundary_doubts(
-                    Path("video.mp4"), cache_dir=cache
+                    cache / "video.mp4", cache_dir=cache
                 )
             self.assertEqual(esito, 3)
             self.assertIn("--preview", "\n".join(log.output))
@@ -171,7 +182,7 @@ class TestRegressioniBatch22(unittest.TestCase):
                 self.assertLogs("slide2video", level="WARNING") as log,
             ):
                 esito = pipeline_review._review_boundary_doubts(
-                    Path("video.mp4"), cache_dir=cache
+                    cache / "video.mp4", cache_dir=cache
                 )
             testo = "\n".join(log.output)
             self.assertEqual(esito, 3)

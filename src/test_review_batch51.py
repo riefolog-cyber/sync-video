@@ -142,6 +142,10 @@ class TestOrchestrazione(unittest.TestCase):
             alt_ov.mkdir()
             with (
                 mock.patch.object(main, "CACHE_DIR", cache),
+                # `main()` lascia l'output scelto in uno stato di processo:
+                # senza isolarlo i test successivi che abortiscono scrivevano
+                # `riepilogo.md` nella cartella del progetto.
+                mock.patch.object(main._STATO_RUN, "output_path", None, create=True),
                 mock.patch.object(cache_maintenance, "clean_cache", return_value={}) as pulisci,
                 contextlib.suppress(SystemExit),
             ):

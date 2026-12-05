@@ -143,7 +143,7 @@ class TestRiparazioneEStato(unittest.TestCase):
             )
             with self.assertLogs("slide2video", level="ERROR") as log:
                 esito = pipeline_review._review_boundary_doubts(
-                    Path("video.mp4"), cache_dir=cache
+                    cache / "video.mp4", cache_dir=cache
                 )
             self.assertEqual(esito, 3)
             self.assertIn("--preview/--dry-run", "\n".join(log.output))

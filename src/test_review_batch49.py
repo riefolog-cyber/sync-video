@@ -135,7 +135,10 @@ class TestOrchestrazione(unittest.TestCase):
                     ),
                     encoding="utf-8",
                 )
-                esito = pipeline_review._review_boundary_doubts(Path("v.mp4"), cache_dir=cache)
+                # Il video sta DENTRO la cartella temporanea: con un percorso
+                # relativo il riepilogo finiva in `riepilogo.md` accanto al
+                # progetto, sovrascrivendo quello vero dell'utente a ogni suite.
+                esito = pipeline_review._review_boundary_doubts(cache / "v.mp4", cache_dir=cache)
                 if campo == "mentions_off":
                     self.assertEqual(esito, 3)
                 else:
