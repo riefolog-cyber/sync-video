@@ -1704,5 +1704,74 @@ class TestFallbackPydub8Bit(unittest.TestCase):
         self.assertLess(float(np.max(np.abs(samples))), 0.01)
 
 
-if __name__ == "__main__":
+class TestCartellaModelloNonCancellabile(unittest.TestCase):
+    """Il download non deve cancellare cartelle che non sono un modello.
+
+    --openvino-model-dir prende un percorso libero e il download elimina
+    quello che trova per rifarlo: prima della guardia un refuso
+    (--openvino-model-dir .) faceva rmtree sul progetto o sulla cartella
+    personale, non su un modello.
+    """
+
+    def test_il_progetto_non_si_cancella(self):
+        motivo = transcription._motivo_non_cancellabile(transcription.BASE_DIR)
+        self.assertIsNotNone(motivo)
+        self.assertIn('progetto', motivo or '')
+
+    def test_cartella_personale_non_si_cancella(self):
+        self.assertIsNotNone(transcription._motivo_non_cancellabile(Path.home()))
+
+    def test_file_dell_utente_fuori_cache_non_si_cancellano(self):
+        with tempfile.TemporaryDirectory() as td:
+            cartella = Path(td) / 'documenti'
+            cartella.mkdir()
+            (cartella / 'tesi.docx').write_bytes(b'contenuto')
+            motivo = transcription._motivo_non_cancellabile(cartella)
+            self.assertIn('non contiene un modello', motivo or '')
+            with self.assertRaises(RuntimeError) as ctx:
+                transcription.download_openvino_model(cartella, 'un/modello')
+            self.assertIn('non la elimino', str(ctx.exception))
+            self.assertTrue((cartella / 'tesi.docx').exists())
+
+    def test_repository_git_non_si_cancella(self):
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / '.git').mkdir()
+            motivo = transcription._motivo_non_cancellabile(Path(td))
+            self.assertIn('repository git', motivo or '')
+
+    def test_cartella_vuota_fuori_cache_si_puo_riscaricare(self):
+        with tempfile.TemporaryDirectory() as td:
+            cartella = Path(td) / 'nuova'
+            cartella.mkdir()
+            self.assertIsNone(transcription._motivo_non_cancellabile(cartella))
+
+    def test_modello_parziale_fuori_cache_si_puo_riscaricare(self):
+        with tempfile.TemporaryDirectory() as td:
+            cartella = _modello_ir_finto(Path(td) / 'parziale')
+            self.assertTrue(transcription.openvino_model_complete(cartella))
+            self.assertIsNone(transcription._motivo_non_cancellabile(cartella))
+
+    def test_dentro_la_cache_si_cancella_anche_senza_marche_di_modello(self):
+        with tempfile.TemporaryDirectory() as td:
+            cache = Path(td) / 'cache'
+            cartella = cache / 'whisper_openvino_small'
+            cartella.mkdir(parents=True)
+            (cartella / 'avanzi.log').write_text('x', encoding='utf-8')
+            with mock.patch.object(transcription, 'CACHE_DIR', cache):
+                self.assertIsNone(transcription._motivo_non_cancellabile(cartella))
+
+    def test_collegamento_simbolico_non_si_cancella(self):
+        with tempfile.TemporaryDirectory() as td:
+            vero = Path(td) / 'vero'
+            vero.mkdir()
+            collegamento = Path(td) / 'collegamento'
+            try:
+                collegamento.symlink_to(vero, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest('servono privilegi per i collegamenti simbolici su Windows')
+            motivo = transcription._motivo_non_cancellabile(collegamento)
+            self.assertIn('collegamento simbolico', motivo or '')
+
+
+if __name__ == '__main__':
     unittest.main()

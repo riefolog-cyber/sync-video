@@ -27,6 +27,7 @@ from typing import Any, cast
 
 from chunks import Word
 from config import (
+    BASE_DIR,
     CACHE_DIR,
     CUDA_LIBS_REMEDY,
     DEFAULT_MIN_WORD_LENGTH,
@@ -443,6 +444,50 @@ def openvino_model_id_ok(model_dir: Path, model_id: str) -> bool:
     return salvato.get("model_id") == model_id
 
 
+# Cosa rende riconoscibile una cartella come "modello scaricato", anche a
+# meta': le stesse marche di download interrotto di `config._DOWNLOAD_INCOMPLETI`
+# piu' i file di un IR (config.json, .xml/.bin) o di una cache di pesi.
+_MARCHE_MODELLO = (".json", ".xml", ".bin", ".onnx", ".safetensors", ".incomplete", ".part", ".tmp", ".download")
+
+
+def _motivo_non_cancellabile(model_dir: Path) -> str | None:
+    """Perche' NON si puo' cancellare `model_dir` per riscaricare il modello.
+
+    ``--openvino-model-dir`` e' un percorso scelto dall'utente e il download
+    elimina quello che trova prima di rifarlo: con un refuso
+    (``--openvino-model-dir .``) il ``rmtree`` portava via il progetto, la
+    cartella personale o un repository, non un modello. Si cancella solo
+    roba che e' davvero un modello: dentro la cache (creata da noi), oppure
+    una cartella che contiene i file di un modello anche parziale.
+
+    ``None`` significa "si puo' cancellare".
+    """
+    if model_dir.is_symlink():
+        return "e' un collegamento simbolico"
+    risolto = model_dir.resolve()
+    progetto = BASE_DIR.resolve()
+    if risolto == progetto or risolto in progetto.parents:
+        return "contiene il progetto"
+    if risolto == Path(risolto.anchor) or risolto == Path.home().resolve():
+        return "e' una radice del disco o la cartella personale"
+    if (risolto / ".git").exists():
+        return "e' un repository git"
+    if risolto.is_relative_to(CACHE_DIR.resolve()):
+        # Dentro la cache l'ha creata il programma: nessun dubbio.
+        return None
+    try:
+        voci = list(risolto.iterdir())
+    except OSError:
+        return "non e' leggibile"
+    if not voci:
+        # Download mai iniziato: non c'e' niente di nessuno da perdere.
+        return None
+    # L'IR OpenVINO e le cache di pesi sono piatte: basta il primo livello.
+    if any(p.is_file() and p.name.lower().endswith(_MARCHE_MODELLO) for p in voci):
+        return None
+    return "non contiene un modello OpenVINO"
+
+
 def download_openvino_model(model_dir: Path, model_id: str = DEFAULT_OPENVINO_MODEL_ID) -> Path:
     """Scarica il modello Whisper OpenVINO IR da HuggingFace (una tantum).
 
@@ -479,6 +524,13 @@ def download_openvino_model(model_dir: Path, model_id: str = DEFAULT_OPENVINO_MO
             salvato.get("model_id") or "di origine sconosciuta",
         )
     if model_dir.exists():
+        motivo = _motivo_non_cancellabile(model_dir)
+        if motivo:
+            raise RuntimeError(
+                f"La cartella del modello OpenVINO {model_dir} {motivo}: non la elimino per "
+                "riscaricare il modello. Indica un'altra cartella con --openvino-model-dir "
+                "(oppure svuotala a mano) e riprova."
+            )
         # Parziale o vuota: non la si riusa, neppure come " gia' presente".
         log.warning("   ⚠️ Modello OpenVINO incompleto in %s: lo scarico di nuovo.", model_dir)
         try:

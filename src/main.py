@@ -4067,7 +4067,14 @@ def _main_impl(argv: list | None = None) -> None:
         if args.openvino_download:
             from transcription import download_openvino_model
 
-            download_openvino_model(Path(args.openvino_model_dir))
+            try:
+                download_openvino_model(Path(args.openvino_model_dir))
+            except RuntimeError as e:
+                # Cartella indicata che non e' un modello (vedi
+                # `transcription._motivo_non_cancellabile`): un messaggio e
+                # un codice di uscita, non un traceback.
+                log.error("\n❌ %s", e)
+                sys.exit(1)
             log.info("   Modello OpenVINO pronto. Puoi ora lanciare la pipeline.")
             return
     finally:
