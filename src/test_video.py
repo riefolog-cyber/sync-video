@@ -456,6 +456,42 @@ class TestBuildVideoFfmpeg(unittest.TestCase):
                 _build_video_ffmpeg([str(slide)], [1.0], audio, out, 5, 4)
             self.assertEqual(out.read_bytes(), b"video buono")
 
+    def test_replace_fallito_non_ricodifica_e_ripristina(self) -> None:
+        """La sostituzione e' un passo distinto dall'encoding.
+
+        Se `os.replace` fallisce (destinazione aperta da un altro programma,
+        ACL) il video e' gia' pronto sul temporaneo: il vecchio codice lo
+        leggeva come "encoding fallito" e ricodificava per minuti un video
+        gia' fatto. Qui: un solo tentativo, temporaneo rimosso, video buono
+        riportato al suo nome.
+        """
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            slide = td_path / "slide.png"
+            Image.new("RGB", (64, 32), (10, 20, 30)).save(slide)
+            audio = td_path / "audio.m4a"
+            audio.write_bytes(b"\x00" * 16)
+            out = td_path / "video.mp4"
+            backup = out.with_name("video (precedente).mp4")
+            backup.write_bytes(b"video buono")
+            tentativi: list[str] = []
+
+            def fake_run(cmd, total):
+                tentativi.append(cmd[-1])
+                Path(cmd[-1]).write_bytes(b"video finto")
+
+            with (
+                patch("video._run_ffmpeg", side_effect=fake_run),
+                patch("video.os.replace", side_effect=OSError(13, "Permission denied")),
+                self.assertRaises(RuntimeError) as ctx,
+            ):
+                _build_video_ffmpeg([str(slide)], [1.0], audio, out, 5, 4)
+            self.assertIn("Impossibile sostituire il video finale", str(ctx.exception))
+            self.assertEqual(len(tentativi), 1, "un replace fallito non deve far ricodificare")
+            self.assertFalse(any(td_path.glob("*.tmp.mp4")))
+            self.assertEqual(out.read_bytes(), b"video buono")
 
 class TestBuildVideoDispatch(unittest.TestCase):
     SLIDES: ClassVar[list[str]] = ["a.png", "b.png"]

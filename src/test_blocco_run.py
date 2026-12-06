@@ -183,6 +183,21 @@ class TestBloccoRun(unittest.TestCase):
         self.assertIn("LIBERO", self._figlio(self.base))
 
 
+    def test_errore_di_preparazione_non_diventa_occupato(self) -> None:
+        """Disco pieno o ACL DOPO l'apertura: NON_DISPONIBILE, non OCCUPATO.
+
+        Il file si apre, ma il byte da bloccare non si scrive: senza questo
+        ramo l'OSError arrivava a `tenta()`, la run aspettava 15 minuti per
+        un blocco che nessuno teneva e poi moriva con "altra run in corso".
+        Il ramo non l'aveva mai eseguito nessun test.
+        """
+        finto = mock.MagicMock()
+        finto.seek.side_effect = OSError(28, "No space left on device")
+        with mock.patch("builtins.open", return_value=finto):
+            esito = BloccoRun(self.base).tenta(attesa_secondi=5.0)
+        self.assertEqual(esito, NON_DISPONIBILE)
+        finto.close.assert_called_once()
+
 class TestDueIstanzeStessoProcesso(unittest.TestCase):
     """Due `BloccoRun` sulla stessa cartella: vince il primo, non si pestano."""
 
