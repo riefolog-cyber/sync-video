@@ -19,6 +19,7 @@ cui dipende la pulizia del codice.
 
 from __future__ import annotations
 
+import contextlib
 import io
 import re
 import tokenize
@@ -297,6 +298,72 @@ class TestTimeoutFigli(unittest.TestCase):
             controlli._esegui(controllo)
         killpg.assert_called_once_with(figlio.pid, 9)
 
+
+class TestRiepilogoControlli(unittest.TestCase):
+    """Il ramo di fallimento di `_esegui_controlli` nessuno lo aveva eseguito.
+
+    La suite gira con tutto verde e `controlli.bat` in CI idem, quindi del
+    riepilogo esisteva solo la strada dei controlli tutti OK: il blocco
+    "DETTAGLIO DI ..." e la riga "ESITO: FALLITO" non erano mai stati
+    stampati da niente. E' il testo che si legge nel momento peggiore (la
+    CI rossa, o gli strumenti di sviluppo mancanti): se sbaglia il nome del
+    controllo o l'uscita, la diagnosi parte dal passo sbagliato.
+    """
+
+    @staticmethod
+    def _controlli(*nomi: str) -> list[controlli.Controllo]:
+        return [controlli.Controllo(n, [n], f"perche' di {n}") for n in nomi]
+
+    def _esegui(self, codici: dict[str, int], *nomi: str) -> tuple[int, str]:
+        """(codice di uscita, stdout) con l'esito finto deciso da `codici`."""
+
+        def finto(controllo: controlli.Controllo) -> controlli.Esito:
+            codice = codici.get(controllo.nome, 0)
+            return controlli.Esito(controllo, codice, 1.0, f"uscita di {controllo.nome}")
+
+        catturato = io.StringIO()
+        with (
+            mock.patch.object(controlli, "_passi", return_value=self._controlli(*nomi)),
+            mock.patch.object(controlli, "_esegui", side_effect=finto),
+            # Gli strumenti di sviluppo devono risultare installati: qui si
+            # prova il riepilogo, non il rimedio "installa requirements-dev".
+            mock.patch.object(controlli, "_moduli_mancanti", return_value=[]),
+            contextlib.redirect_stdout(catturato),
+        ):
+            codice = controlli._esegui_controlli([], None)
+        return codice, catturato.getvalue()
+
+    def test_un_controllo_rosso_esce_uno_e_si_nomina(self) -> None:
+        codice, out = self._esegui({"ruff": 1}, "ruff", "mypy")
+        self.assertEqual(codice, 1)
+        self.assertIn("DETTAGLIO DI ruff (uscita 1)", out)
+        self.assertIn("uscita di ruff", out)
+        self.assertIn("ESITO: FALLITO - 1/2 controlli rossi: ruff", out)
+        self.assertRegex(out, r"(?m)^\s*KO\s+ruff\s+1\.0s$")
+        self.assertRegex(out, r"(?m)^\s*OK\s+mypy\s+1\.0s$")
+
+    def test_solo_i_rossi_prendono_il_dettaglio(self) -> None:
+        _, out = self._esegui({"mypy": 2}, "ruff", "mypy")
+        self.assertIn("DETTAGLIO DI mypy (uscita 2)", out)
+        self.assertNotIn("DETTAGLIO DI ruff", out)
+
+    def test_tutto_verde_esce_zero_e_non_ha_dettagli(self) -> None:
+        codice, out = self._esegui({}, "ruff", "mypy")
+        self.assertEqual(codice, 0)
+        self.assertIn("ESITO: TUTTO OK - 2/2 controlli verdi", out)
+        self.assertNotIn("DETTAGLIO DI", out)
+
+    def test_filtro_senza_riscontro_elenca_i_disponibili(self) -> None:
+        catturato = io.StringIO()
+        with (
+            mock.patch.object(controlli, "_passi", return_value=self._controlli("ruff", "mypy")),
+            contextlib.redirect_stdout(catturato),
+        ):
+            codice = controlli._esegui_controlli(["inesistente"], None)
+        out = catturato.getvalue()
+        self.assertEqual(codice, 2)
+        self.assertIn("Nessun controllo corrisponde a: inesistente", out)
+        self.assertIn("Disponibili: ruff, mypy", out)
 
 if __name__ == "__main__":
     unittest.main()
