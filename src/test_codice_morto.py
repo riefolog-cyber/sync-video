@@ -30,6 +30,7 @@ from pathlib import Path
 
 import semantic_sync
 import timeline
+import transcription
 import video
 
 SRC = Path(__file__).resolve().parent
@@ -50,6 +51,11 @@ ORACOLI: dict[str, tuple[object, str, str]] = {
         semantic_sync,
         "gancio per i test: svuota il memo embedding fra un caso e l'altro",
         "test_sync.py",
+    ),
+    "reset_zone_models": (
+        transcription,
+        "gancio per i test: dimentica i modelli delle zone, che altrimenti una zona eredita dall'altra",
+        "test_transcription.py",
     ),
 }
 
@@ -86,6 +92,22 @@ def _import_vietati() -> tuple[list[tuple[str, str]], int]:
                 if nome.split(".")[0] in IMPORT_VIETATI:
                     trovati.append((f"{path.name}:{riga}", nome))
     return trovati, esaminati
+
+
+def _funzioni_marcate() -> set[str]:
+    """Nomi delle funzioni il cui docstring porta una delle due marche."""
+    trovati: set[str] = set()
+    for path in sorted(SRC.glob("*.py")) + sorted((SRC / "scripts").glob("*.py")):
+        if path.name.startswith("test_"):
+            continue
+        albero = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+        for nodo in ast.walk(albero):
+            if not isinstance(nodo, ast.FunctionDef | ast.AsyncFunctionDef):
+                continue
+            doc = ast.get_docstring(nodo) or ""
+            if MARCA in doc or MARCA_TEST in doc:
+                trovati.add(nodo.name)
+    return trovati
 
 def _chiamate_da_main() -> set[str]:
     """Nomi chiamati dal file d'ingresso, esclusi i suoi import."""
@@ -178,6 +200,24 @@ class TestCodiceCheSembraMorto(unittest.TestCase):
                     citati,
                     f"{nome}: atteso in {atteso}, citato invece da {citati}",
                 )
+
+    def test_ogni_gancio_marcato_e_nel_registro(self) -> None:
+        """Il registro non deve dipendere da chi si ricorda di aggiornarlo.
+
+        Le due marche (MARCA e MARCA_TEST) sono la convenzione scritta nel
+        codice; ORACOLI e' il registro. Se una funzione viene marcata e non
+        registrata, la sua spiegazione non e' protetta da niente: e' successo
+        a `reset_zone_models`, che aveva tutte e due le marche e non era
+        nell'elenco.
+        """
+        marcate = _funzioni_marcate()
+        senza_registro = sorted(marcate - set(ORACOLI))
+        senza_marca = sorted(set(ORACOLI) - marcate)
+        self.assertEqual(
+            (senza_registro, senza_marca),
+            ([], []),
+            f"marcate senza registro: {senza_registro}; registrate senza marca: {senza_marca}",
+        )
 
     def test_main_non_le_chiama(self) -> None:
         """L'oracolo non deve finire nel flusso vero: e' lento per scelta.

@@ -2654,7 +2654,13 @@ def refine_diagnostics() -> list[dict[str, object]]:
 
 
 def reset_refine_diagnostics() -> None:
-    """Azzera la diagnostica (usato dai test, come per gli altri stati di modulo)."""
+    """Azzera la diagnostica del raffinamento.
+
+    Non e' un gancio di test: `main.py` la chiama all'inizio della
+    sincronizzazione, perche' due `main()` nello stesso processo non devono
+    ereditare le decisioni sul raffinamento della run precedente. I test la
+    chiamano fra un caso e l'altro per lo stesso motivo.
+    """
     _REFINE_DIAGNOSTICS.clear()
     _REFINE_PRIMI_INDICI.clear()
 
