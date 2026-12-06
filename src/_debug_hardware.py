@@ -374,7 +374,7 @@ def main() -> int:
         video._run_ffmpeg = finto  # type: ignore[assignment]
         out3 = tmp2 / "fallback.mp4"
         video._build_video_ffmpeg([str(png2)], [2.0], aud2, out3, 5, 12, encoder="h264_qsv")
-        video._run_ffmpeg = originale  # type: ignore[assignment]
+        video._run_ffmpeg = originale
         ok5 = (
             len(tentativi) == 2
             and "h264_qsv" in tentativi[0]

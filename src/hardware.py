@@ -36,6 +36,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 
 
 def project_root() -> Path:
@@ -126,7 +127,11 @@ def _ram_win32() -> tuple[int, int] | None:
 
         status = _MemoryStatusEx()
         status.dwLength = ctypes.sizeof(_MemoryStatusEx)
-        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        # Come in config._physical_cpus: typeshed dichiara `windll` solo per
+        # Windows, e passare da `Any` evita un `type: ignore` che proprio su
+        # win32 non maschera niente (warn_unused_ignores).
+        ctypes_any: Any = ctypes
+        kernel32 = ctypes_any.windll.kernel32
         if not kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
             return None
         return int(status.ullTotalPhys), int(status.ullAvailPhys)

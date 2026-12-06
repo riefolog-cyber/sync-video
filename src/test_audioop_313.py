@@ -61,7 +61,7 @@ class _BloccoAudioop:
         return self
 
     def __exit__(self, *_: object) -> None:
-        builtins.__import__ = self._vero_import  # type: ignore[assignment]
+        builtins.__import__ = self._vero_import
 
 
 class TestAudioopSuPython313(unittest.TestCase):

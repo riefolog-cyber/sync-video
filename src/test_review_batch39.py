@@ -55,7 +55,7 @@ class TestSemanticaNonFinita(unittest.TestCase):
             def embed(self, testi: list[str], batch_size: int) -> np.ndarray:
                 return np.array([[float("inf"), 1.0], [1.0, 0.0]], dtype=np.float32)
 
-        fn = semantic_sync._make_embed_fn(Modello(), batch_size=16)  # type: ignore[arg-type]
+        fn = semantic_sync._make_embed_fn(Modello(), batch_size=16)
         arr = fn(["a", "b"])
         self.assertTrue(np.isfinite(arr).all())
         self.assertEqual(arr[0][0], 0.0)

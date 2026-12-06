@@ -417,7 +417,7 @@ class TestScriptDiagnostici(unittest.TestCase):
             "new_candidates": {},
         }
         precedente = {"tracked": {cm.PREFERRED_MODEL: {"lastModified": None}}}
-        azione, _motivi = cm._recommendation(precedente, dati)  # type: ignore[arg-type]
+        azione, _motivi = cm._recommendation(precedente, dati)
         self.assertFalse(azione)
 
 

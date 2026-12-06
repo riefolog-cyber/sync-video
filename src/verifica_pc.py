@@ -177,7 +177,7 @@ def prova_tesseract(r: Relazione) -> None:
         )
         return
     try:
-        from config import _list_tessdata  # type: ignore[attr-defined]
+        from config import _list_tessdata
 
         lingue, _ = _list_tessdata(exe)
     except Exception as e:  # noqa: BLE001

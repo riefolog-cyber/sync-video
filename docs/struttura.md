@@ -55,7 +55,8 @@ python src/controlli.py
 # Test (suite completa, unittest - 1971 test)
 python -m unittest discover -s src -p "test_*.py"
 
-# Type-check (mypy: codice di produzione e test, tranne la deny-list in mypy.ini)
+# Type-check (mypy: codice di produzione e test, tranne la deny-list in mypy.ini;
+# warn_unused_ignores: un `type: ignore` inutile e' un errore, su 3 piattaforme)
 python -m mypy src
 
 # Lint (ruff — pulito)

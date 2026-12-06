@@ -756,7 +756,7 @@ def _collect_transitions(
     # `start`, e `_find_block_transition` legge `start` grezzo.
     def _start_key(i: int) -> float:
         try:
-            t = float(words[i]["start"])  # type: ignore[arg-type]
+            t = float(words[i]["start"])
         except (KeyError, TypeError, ValueError, OverflowError):
             return float("inf")
         return t if math.isfinite(t) else float("inf")

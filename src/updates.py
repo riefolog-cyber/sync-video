@@ -797,7 +797,7 @@ def _run_pinned_ab_test(pkg: dict) -> str | None:
             _scripts = BASE_DIR / "scripts"
         if str(_scripts) not in sys.path:
             sys.path.insert(0, str(_scripts))
-        import check_fastembed_upgrade as ab  # type: ignore[import-not-found]
+        import check_fastembed_upgrade as ab
     except Exception as e:
         log.warning("   ⚠️ Impossibile eseguire il test A/B per %s: %s", pkg["name"], e)
         return None

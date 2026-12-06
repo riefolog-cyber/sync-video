@@ -78,7 +78,7 @@ def slide_di_altro_deck(elementi: list, n_slide: int) -> list[int]:
         if not isinstance(e, dict) or "slide" not in e:
             continue
         try:
-            n = int(e["slide"])  # type: ignore[arg-type]
+            n = int(e["slide"])
         except (TypeError, ValueError):
             continue
         if not 1 <= n <= n_slide:

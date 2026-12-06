@@ -187,7 +187,7 @@ def _pptx_fallback_to_pdf(ppt_path: Path, pdf_path: Path) -> bool:
     Ritorna True se il PDF è stato creato con successo.
     """
     try:
-        from pptx import Presentation  # type: ignore
+        from pptx import Presentation
     except ImportError:
         return False
     try:

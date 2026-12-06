@@ -287,7 +287,7 @@ def _physical_cpus() -> int | None:
     """
     # 1. psutil, se presente.
     try:
-        import psutil  # type: ignore[import-not-found]
+        import psutil
 
         fisici = psutil.cpu_count(logical=False)
         if fisici:
@@ -390,7 +390,11 @@ def _physical_cpus_win32() -> int | None:
     from ctypes import wintypes
 
     relation_processor_core = 0
-    kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+    # typeshed dichiara `windll` solo per Windows: passando da una variabile
+    # `Any` la riga passa su tutte e tre le piattaforme senza un `type: ignore`
+    # che, proprio su win32, non mascherebbe niente (warn_unused_ignores).
+    ctypes_any: Any = ctypes
+    kernel32 = ctypes_any.windll.kernel32
     kernel32.GetLogicalProcessorInformationEx.argtypes = [
         wintypes.DWORD,
         ctypes.c_void_p,
@@ -615,7 +619,7 @@ try:
     from tqdm import tqdm
 except ImportError:
 
-    def tqdm(iterable: Any, desc: str = "", **kwargs: Any) -> Any:  # type: ignore[no-redef]
+    def tqdm(iterable: Any, desc: str = "", **kwargs: Any) -> Any:
         """Fallback se tqdm non è installato.
         Supporta total/unit/unit_scale per mostrare progresso reale."""
         total = kwargs.get("total")
