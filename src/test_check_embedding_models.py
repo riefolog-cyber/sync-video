@@ -46,8 +46,10 @@ class TestModelUpdated(unittest.TestCase):
     def test_latest_none(self):
         self.assertFalse(cm._model_updated(None, "2026-01-01T00:00:00+00:00"))
 
-    def test_no_baseline_means_updated(self):
-        self.assertTrue(cm._model_updated("2026-04-02T00:00:00+00:00", None))
+    def test_no_baseline_not_updated(self):
+        # Senza baseline non c'e' confronto: prima diceva True, e ogni
+        # chiamante lo copriva con un `and baseline`. Ora la regola sta qui.
+        self.assertFalse(cm._model_updated("2026-04-02T00:00:00+00:00", None))
 
     def test_same_date_not_updated(self):
         self.assertFalse(
@@ -112,6 +114,17 @@ class TestRecommendation(unittest.TestCase):
         action, reasons = cm._recommendation(prev, data)
         self.assertTrue(action)
         self.assertTrue(any("foo/multilingual-e5-onnx" in r for r in reasons))
+
+    def test_baseline_senza_lastmodified_non_e_un_aggiornamento(self):
+        # Prima lettura col 404 tollerato: la baseline esiste ma non ha
+        # lastModified. Annunciarlo come "aggiornato" faceva uscire lo script
+        # con 2 ("rifai l'A/B") al primo run riuscito. Era coperto dal
+        # `and baseline` di ogni chiamante; ora lo garantisce l'helper, e
+        # questo test lo fissa dal lato che l'utente vede (exit code).
+        prev = {"tracked": {cm.PREFERRED_MODEL: {"lastModified": None, "downloads": None}}}
+        action, reasons = cm._recommendation(prev, self._data())
+        self.assertFalse(action)
+        self.assertEqual(reasons, [])
 
     def test_alternate_updated_triggers_action(self):
         prev = {

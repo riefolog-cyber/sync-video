@@ -128,11 +128,17 @@ def _utcnow() -> str:
 
 
 def _model_updated(latest: str | None, baseline: str | None) -> bool:
-    """True se il modello è cambiato rispetto alla baseline (se presente)."""
-    if not latest:
+    """True se il modello e' cambiato rispetto alla baseline.
+
+    Senza baseline NON è un aggiornamento: manca il termine di confronto, non
+    il modello. Qui la regola stava scritta al contrario (return True) e ogni
+    chiamante la rimeditava con un `and baseline` suo, perche' annunciare lo
+    stesso "rifai l'A/B" al primo run riuscito era un falso positivo (una
+    prima lettura senza lastModified, 404 tollerato, non è un cambiamento).
+    La decisione ora sta in un posto solo, e i chiamanti non la ripetono.
+    """
+    if not latest or not baseline:
         return False
-    if not baseline:
-        return True  # prima osservazione: considera "nuovo segnale" solo se --force non attivo? vedi chiamante
     try:
         return datetime.fromisoformat(latest) > datetime.fromisoformat(baseline)
     except ValueError:
@@ -246,12 +252,11 @@ def _recommendation(
     # 1. Modello preferito aggiornato?
     pref = data["tracked"].get(PREFERRED_MODEL, {})
     prev_pref = prev.get("tracked", {}).get(PREFERRED_MODEL, {}) if prev else {}
-    # `prev is None` e' gia' gestito sopra: qui una baseline MANCANTE significa
-    # che la prima lettura non aveva lastModified (404 tollerato), non che il
-    # modello sia cambiato. Senza questo, la prima osservazione riuscita
-    # veniva annunciata come "è stato aggiornato" con exit 2.
+    # `prev is None` e' gia' gestito sopra. Una baseline MANCANTE la gestisce
+    # `_model_updated` (ritorna False): e' la prima lettura senza
+    # lastModified (404 tollerato), non un modello cambiato.
     baseline_pref = prev_pref.get("lastModified")
-    if baseline_pref and _model_updated(pref.get("lastModified"), baseline_pref):
+    if _model_updated(pref.get("lastModified"), baseline_pref):
         action = True
         reasons.append(
             f"{PREFERRED_MODEL} è stato aggiornato (ultima modifica: {pref.get('lastModified')}). "
@@ -264,7 +269,7 @@ def _recommendation(
             continue
         prev_info = (prev or {}).get("tracked", {}).get(mid, {}) if prev else {}
         baseline = prev_info.get("lastModified")
-        if info.get("lastModified") and baseline and _model_updated(info["lastModified"], baseline):
+        if _model_updated(info.get("lastModified"), baseline):
             action = True
             reasons.append(
                 f"{mid} aggiornato ({info['lastModified']}, {info.get('downloads')} download). "
