@@ -44,11 +44,7 @@ diagnostica-*.zip
 tessdata/
 vosk-model-*/
 
-# File audio/video progetto (sostituisci con i tuoi).
-# `Audio` e' un file vuoto che compare nella cartella del progetto e non e'
-# scritto dal programma (nessun sorgente produce quel nome): lo lascia fuori
-# git anche quando un altro strumento ce lo mette.
-Audio
+# File audio/video progetto (sostituisci con i tuoi)
 *.mp3
 *.m4a
 *.wav

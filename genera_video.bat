@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 chcp 65001 > NUL
 cd /d "%~dp0"
-title Sync Video: Slide -> Audio
+title Sync Video: Slide -^> Audio
 
 set "PAUSE_IT=1"
 set "CHECK_UPDATES=0"

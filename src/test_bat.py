@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Guardie sui launcher .bat (prima installazione su Windows).
 
-Due classi di guasti silenziosi, entrambe gia' sfiorate lavorando a questi file:
+Tre classi di guasti silenziosi, tutte gia' sfiorate lavorando a questi file:
 - byte non ASCII: cmd.exe li esegue come comandi anche con chcp 65001
   (ogni .bat lo scrive nel proprio header: SOLO ASCII);
 - goto/call verso etichette inesistenti: nessun errore, il flusso cade nella
-  riga dopo e il .bat fa un'altra cosa in silenzio.
+  riga dopo e il .bat fa un'altra cosa in silenzio;
+- `>` non escapato in un `title`/`echo`: cmd.exe lo legge come redirezione e
+  crea un file vuoto col nome che segue la freccia.
 
 Esegui con: python -m unittest test_bat -v
 """
@@ -77,6 +79,33 @@ class TestBatEtichette(unittest.TestCase):
                 usate |= {u.lower() for u in CALL_LABEL.findall(codice)}
                 mancanti = sorted(usate - definite)
                 self.assertEqual(mancanti, [], f"etichette mai definite: {mancanti}")
+
+
+class TestBatRedirezioni(unittest.TestCase):
+    """`title ... -> Audio` creava un file vuoto `Audio` a ogni run.
+
+    cmd.exe legge il `>` come redirezione dell'output del comando, `title` non
+    scrive niente, e il file resta a 0 byte nella cartella di lavoro. Si e'
+    scoperto solo guardando cosa compariva nella radice del progetto (il file
+    era poi escluso a mano da .gitignore e dal bundle diagnostico).
+    """
+
+    COMANDO = re.compile(r"(?im)^\s*(?:title|echo)\b")
+    # Un `>` preceduto da `^` e' letterale: cmd.exe lo stampa e non redirige.
+    NON_ESCAPATO = re.compile(r"(?<!\^)>")
+
+    def test_frecce_escapate(self) -> None:
+        for percorso in _bat():
+            with self.subTest(bat=percorso.name):
+                for numero, riga in enumerate(
+                    percorso.read_text(encoding="utf-8", errors="replace").splitlines(), 1
+                ):
+                    if RIGA_COMMENTO.match(riga) or not self.COMANDO.match(riga):
+                        continue
+                    if self.NON_ESCAPATO.search(riga):
+                        self.fail(
+                            f"{percorso.name}:{numero}: `>` non escapato crea un file: {riga.strip()}"
+                        )
 
 
 class TestInstallaCuda(unittest.TestCase):

@@ -46,10 +46,8 @@ _PACCHETTI = (
 # La raccolta elenca comunque solo nomi+byte, mai bytes dei file.
 # `transcript_raw.txt` e' il nome VECCHIO del transcript RAW (oggi sta in
 # `.cache/transcript_raw_<hash>.txt`): resta escluso perche' una cartella di
-# progetto aggiornata puo' averne ancora uno accanto all'audio. `Audio` e' un
-# file vuoto che alcuni strumenti esterni lasciano nella cartella del progetto:
-# il programma non lo scrive, ma non deve entrare nel bundle.
-_ESCLUSI_NOMI = frozenset({"Audio", ".env", "transcript_raw.txt"})
+# progetto aggiornata puo' averne ancora uno accanto all'audio.
+_ESCLUSI_NOMI = frozenset({".env", "transcript_raw.txt"})
 
 
 def _sicuro(nome: str) -> bool:
