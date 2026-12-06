@@ -299,6 +299,57 @@ class TestTimeoutFigli(unittest.TestCase):
         killpg.assert_called_once_with(figlio.pid, 9)
 
 
+
+    def test_nipote_che_tiene_i_pipe_non_blocca_il_timeout(self) -> None:
+        """Dopo la kill un nipote puo' tenere aperti stdout/stderr.
+
+        In quel caso il `communicate()` finale aspetterebbe all'infinito: il
+        "timeout" diventerebbe un hang, cioe' il difetto che questo comando
+        esiste per evitare. Il ramo non lo eseguiva nessun test: qui il
+        secondo `communicate` scade di nuovo e si controlla che l'esito sia
+        comunque un KO con i flussi chiusi, non un'attesa senza fine.
+        """
+        import subprocess
+
+        controllo = controlli.Controllo("finto", ["finto"], "prova", timeout=3)
+        scaduto = subprocess.TimeoutExpired(["finto"], 3)
+        figlio = mock.MagicMock()
+        figlio.__enter__.return_value = figlio
+        figlio.communicate.side_effect = [scaduto, scaduto]
+        with (
+            mock.patch("controlli.subprocess.Popen", return_value=figlio),
+            mock.patch("controlli._uccidi_gruppo"),
+        ):
+            esito = controlli._esegui(controllo)
+        self.assertEqual(esito.codice, 124)
+        self.assertIn("TIMEOUT", esito.output)
+        figlio.stdout.close.assert_called_once()
+        figlio.stderr.close.assert_called_once()
+
+    def test_un_figlio_vero_appeso_viene_ucciso(self) -> None:
+        """Il timeout deve uccidere davvero, non solo essere simulato.
+
+        I test qui sopra verificano le chiamate con un finto processo; questo
+        lancia un figlio reale che dorme 30s con timeout di 1s. Se
+        `_uccidi_gruppo` non funzionasse su una delle due piattaforme, qui si
+        aspetterebbe mezzo minuto invece di tornare KO.
+        """
+        import sys
+        import time
+
+        controllo = controlli.Controllo(
+            "dormiente",
+            [sys.executable, "-c", "import time; time.sleep(30)"],
+            "solo per il test",
+            timeout=1,
+        )
+        inizio = time.monotonic()
+        esito = controlli._esegui(controllo)
+        durata = time.monotonic() - inizio
+        self.assertEqual(esito.codice, 124)
+        self.assertIn("dormiente", esito.output)
+        self.assertLess(durata, 20.0, "il figlio appeso e' stato ucciso davvero")
+
 class TestRiepilogoControlli(unittest.TestCase):
     """Il ramo di fallimento di `_esegui_controlli` nessuno lo aveva eseguito.
 
