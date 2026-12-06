@@ -81,6 +81,40 @@ class TestRegressioniBatch39(unittest.TestCase):
             self.assertFalse(timeline_file.exists())
             self.assertTrue((base / "timeline_non_renderizzata.json").exists())
 
+    def test_replace_fallito_rimuove_entrambe_le_copie(self) -> None:
+        """Se lo spostamento fallisce (file aperto, antivirus) nessuna resta.
+
+        `analysis_sync` legge `timeline_finale.json` a prescindere dal video:
+        lasciarla li' farebbe confrontare il video della run precedente con
+        una timeline senza video, cioe' mismatch inventati. Anche una copia
+        diagnostica stale e' altrettanto bugiarda. Nessun test eseguiva questo
+        ramo.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            finale = cache / "timeline_finale.json"
+            copia = cache / "timeline_non_renderizzata.json"
+            finale.write_text("[]", encoding="utf-8")
+            copia.write_text("[{\"slide\": 9}]", encoding="utf-8")
+            with (
+                mock.patch.object(main, "CACHE_DIR", cache),
+                mock.patch.object(main.os, "replace", side_effect=OSError(13, "locked")),
+            ):
+                main._rimuovi_timeline_non_renderizzata()
+            self.assertFalse(finale.exists())
+            self.assertFalse(copia.exists())
+
+    def test_senza_timeline_finale_la_copia_stale_sparisce(self) -> None:
+        # Run senza timeline (abort prima del sync): la copia della run
+        # precedente non deve sopravvivere e passare per quella corrente.
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            copia = cache / "timeline_non_renderizzata.json"
+            copia.write_text("[{\"slide\": 3}]", encoding="utf-8")
+            with mock.patch.object(main, "CACHE_DIR", cache):
+                main._rimuovi_timeline_non_renderizzata()
+            self.assertFalse(copia.exists())
+
     def test_prova_materiale_legge_la_copia_diagnostica(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             cache = Path(tmp)

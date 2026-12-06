@@ -6089,6 +6089,47 @@ class TestRefineRobustness(unittest.TestCase):
         voce = next(d for d in refine_diagnostics() if d["slide"] == 2)
         self.assertEqual(voce["decision"], "tenuto: vince solo a finestra stretta")
 
+    def test_embedding_finestre_fallito_non_muove_i_confini(self) -> None:
+        """Il refine e' un miglioramento: senza misura non tocca i confini.
+
+        Fin qui i casi normali coprono l'embedding delle SLIDE; questo ramo,
+        che cattura un errore durante quello delle FINESTRE, non lo eseguiva
+        nessun test. Se l'eccezione uscisse, un embedder guasto a meta' run
+        (memoria, modello rimosso, rete) farebbe morire la sincronizzazione
+        per una cosa che doveva solo peggiorare un confine.
+        """
+        import semantic_sync
+
+        sano = self._temi(["tema_a", "tema_b"])
+
+        def embed_fn(texts):
+            # Solo le due etichette delle slide sono embeddabili: il parlato
+            # delle finestre (piu' parole per testo) fa fallire l'embedder.
+            if any(t not in ("tema_a", "tema_b") for t in texts):
+                raise RuntimeError("embedder sparito a meta' run")
+            return sano(texts)
+
+        parole, segmenti = self._due_sezioni(56, 50)
+        with mock.patch.object(semantic_sync.log, "warning") as avviso:
+            fuori = refine_segment_boundaries(
+                segmenti,
+                parole,
+                ["tema_a", "tema_b"],
+                embed_fn,
+                window_seconds=30.0,
+                min_segment_seconds=5.0,
+                context_seconds=10.0,
+            )
+        self.assertEqual(fuori, segmenti, "nessun confine deve muoversi")
+        self.assertTrue(
+            any("Embedding finestre non disponibile" in str(c) for c in avviso.call_args_list),
+            "il fallimento deve essere dichiarato, non ingoiato in silenzio",
+        )
+        voce = next(d for d in semantic_sync.refine_diagnostics() if d["slide"] == 2)
+        self.assertEqual(
+            voce["decision"], "non valutabile: embedding delle finestre fallito"
+        )
+
     def test_perturbazione_finestre_vuote_non_vince(self):
         # Ai bordi dell'audio la finestra allargata non contiene parlato: senza
         # poter verificare la stabilità non si sposta.
