@@ -22,7 +22,7 @@ from video import (
     _concat_quote,
     _extract_frame,
     _extract_frames_batch,
-    _fitted_size,
+    _fitted_size_from_size,
     _frame_tmp,
     _letterbox,
     _letterbox_references,
@@ -757,7 +757,7 @@ class TestMixedAspectRatiosMatch(unittest.TestCase):
             img.save(p)
             files.append(str(p))
         # Il frame della slide 4:3 COSÌ COME la mette nel video l'encoder.
-        canvas = _canvas_size([_fitted_size(s1), _fitted_size(s2)])
+        canvas = _canvas_size([_fitted_size_from_size(s1.size), _fitted_size_from_size(s2.size)])
         frame = tmp / "frame4x3.png"
         _letterbox(s2, *canvas).save(frame)
         return files, frame

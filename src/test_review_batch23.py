@@ -99,8 +99,8 @@ class TestRegressioniBatch22(unittest.TestCase):
                 transcription.transcribe_audio(
                     b, transcriber="openvino", openvino_model_dir=base / "ir"
                 )
-                segnale = transcription._read_attempt()
-            self.assertTrue(transcription._same_audio(segnale, a))
+                segnale = transcription._read_attempt_for(a)
+            self.assertIsNotNone(segnale)
 
     def test_fallback_cpu_fallito_mantiene_segnale_crash(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

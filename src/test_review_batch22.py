@@ -58,7 +58,7 @@ class TestSegnaleCrashGpu(unittest.TestCase):
                 ):
                     transcription.transcribe_audio(b, transcriber="whisper")
                 self.assertTrue(marker.exists())
-                self.assertTrue(transcription._same_audio(transcription._read_attempt(), a))
+                self.assertIsNotNone(transcription._read_attempt_for(a))
 
     def test_ripiego_da_segnale_crash_cancella_il_segnale_a_fine_run(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

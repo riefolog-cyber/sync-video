@@ -1904,6 +1904,33 @@ def _floor_report(
     }
 
 
+def _floor_map(
+    floor_report: dict[str, object] | None, chiave: str, campo: str
+) -> dict[int, float]:
+    """Legge una mappa slide -> durata dal referto del pavimento.
+
+    Il referto arriva da un JSON scritto da un'altra fase: ogni livello puo'
+    essere assente o del tipo sbagliato, e una slide o una durata illeggibili
+    si saltano invece di far fallire il referto. ``chiave`` e' la sezione
+    ("guaranteed"/"shortened"), ``campo`` la durata da leggere
+    ("before"/"duration").
+    """
+    mappa: dict[int, float] = {}
+    if not isinstance(floor_report, dict):
+        return mappa
+    entries = floor_report.get(chiave)
+    if not isinstance(entries, list):
+        return mappa
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        with suppress(TypeError, ValueError):
+            mappa[int(cast(int, entry.get("slide")))] = float(
+                cast(float, entry.get(campo) or 0.0)
+            )
+    return mappa
+
+
 def _floor_before(floor_report: dict[str, object] | None) -> dict[int, float]:
     """Durata NATURALE delle slide che il pavimento ha allungato.
 
@@ -1913,20 +1940,7 @@ def _floor_before(floor_report: dict[str, object] | None) -> dict[int, float]:
     un minimo di 8s il pavimento l'ha solo arrotondata, una a 3.7s non la
     nasconde, la copre.
     """
-    before: dict[int, float] = {}
-    if not isinstance(floor_report, dict):
-        return before
-    entries = floor_report.get("guaranteed")
-    if not isinstance(entries, list):
-        return before
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        with suppress(TypeError, ValueError):
-            before[int(cast(int, entry.get("slide")))] = float(
-                cast(float, entry.get("before") or 0.0)
-            )
-    return before
+    return _floor_map(floor_report, "guaranteed", "before")
 
 
 def _starved_slides(floor_report: dict[str, object] | None, min_seconds: float) -> list[int]:
@@ -1984,20 +1998,7 @@ def _floor_shortened(floor_report: dict[str, object] | None) -> dict[int, float]
     vicina, quindi anche la durata della vittima è influenzata dall'anti-flicker
     e va dichiarata come tale. Tollerante per costruzione come ``_floor_split``.
     """
-    shortened: dict[int, float] = {}
-    if not isinstance(floor_report, dict):
-        return shortened
-    entries = floor_report.get("shortened")
-    if not isinstance(entries, list):
-        return shortened
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        with suppress(TypeError, ValueError):
-            shortened[int(cast(int, entry.get("slide")))] = float(
-                cast(float, entry.get("duration") or 0.0)
-            )
-    return shortened
+    return _floor_map(floor_report, "shortened", "duration")
 
 
 def _slide_tokens(text: str) -> list[str]:

@@ -929,12 +929,6 @@ def _scrivi_attempts(records: list[dict[str, Any]]) -> None:
         )
 
 
-def _read_attempt() -> dict[str, Any] | None:
-    """Il primo tentativo incompiuto (compatibilita' con i chiamanti storici)."""
-    records = _read_attempts()
-    return records[0] if records else None
-
-
 def _read_attempt_for(audio_path: Path) -> dict[str, Any] | None:
     """Il segnale di QUESTO audio, se c'e'."""
     return next((r for r in _read_attempts() if _same_audio(r, audio_path)), None)

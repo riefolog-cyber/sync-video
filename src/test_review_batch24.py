@@ -41,10 +41,10 @@ class TestSegnaleGpu(unittest.TestCase):
                 transcription._write_attempt(a)
                 transcription._write_attempt(b)
                 self.assertTrue(transcription._same_audio(transcription._read_attempt_for(b), b))
-                self.assertTrue(transcription._same_audio(transcription._read_attempt(), a))
+                self.assertIsNotNone(transcription._read_attempt_for(a))
                 transcription._clear_attempt(b)
                 self.assertIsNone(transcription._read_attempt_for(b))
-                self.assertTrue(transcription._same_audio(transcription._read_attempt(), a))
+                self.assertIsNotNone(transcription._read_attempt_for(a))
 
     def test_eccezione_python_sulla_gpu_cancella_il_segnale(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -68,7 +68,7 @@ class TestSegnaleGpu(unittest.TestCase):
                     transcription.transcribe_audio(
                         audio, transcriber="auto", openvino_model_dir=base / "ir"
                     )
-                self.assertIsNone(transcription._read_attempt())
+                self.assertEqual(transcription._read_attempts(), [])
 
     def test_marcatore_id_non_dict_non_crasha(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

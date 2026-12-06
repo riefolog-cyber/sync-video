@@ -80,12 +80,6 @@ def _fitted_size_from_size(size: tuple[int, int]) -> tuple[int, int]:
     return max(2, w - w % 2), max(2, h - h % 2)
 
 
-def _fitted_size(img: Image.Image) -> tuple[int, int]:
-    """Dimensione dell'immagine adattata entro DEFAULT_VIDEO_RES (no upscale),
-    arrotondata per difetto a numeri pari (requisito libx264)."""
-    return _fitted_size_from_size(img.size)
-
-
 def _open_slide_retry(slide_path: str, attempts: int = 4, delay: float = 0.75) -> Image.Image:
     """Apre una slide PNG con retry e decodifica forzata."""
     last: Exception | None = None
