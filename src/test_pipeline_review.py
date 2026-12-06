@@ -141,6 +141,36 @@ class TestChiaveTrascrizioneEffettiva(unittest.TestCase):
             self.assertEqual([p["word"] for p in parole], ["accurata"])
 
 
+    def test_file_illeggibile_viene_saltato_non_ferma_la_review(self) -> None:
+        """Un JSON troncato (crash a meta' scrittura) non deve uccidere --review.
+
+        La trascrizione piu' recente e' anche quella che un crash puo' aver
+        lasciato a meta': se la lettura si fermasse li', la revisione di un
+        report scritto prima del controllo incrociato fallirebbe con un
+        traceback invece di usare la prima trascrizione valida.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            (cache / "transcript_rotta.json").write_text("{\"words_raw\": [", encoding="utf-8")
+            (cache / "transcript_buona.json").write_text(
+                json.dumps({"words_raw": [{"word": "valida", "start": 3.0}]}),
+                encoding="utf-8",
+            )
+            os.utime(cache / "transcript_rotta.json", (2_000_000_000, 2_000_000_000))
+            with self.assertLogs("slide2video", level="DEBUG"):
+                parole = latest_transcript_words(cache_dir=cache)
+            self.assertEqual([p["word"] for p in parole], ["valida"])
+
+    def test_cartella_non_elencabile_non_solleva(self) -> None:
+        """ACL negate o share sparita: --review non deve morire con un traceback."""
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            with (
+                patch.object(Path, "glob", side_effect=OSError("permesso negato")),
+                self.assertLogs("slide2video", level="DEBUG"),
+            ):
+                self.assertEqual(latest_transcript_words(cache_dir=cache), [])
+
 class TestReviewPersisteGliArtefatti(unittest.TestCase):
     """`--review` non si limita a stampare: aggiorna report e riepilogo."""
 
