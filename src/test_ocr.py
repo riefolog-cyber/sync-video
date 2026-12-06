@@ -302,6 +302,76 @@ class TestConvertPresentationToPdf(unittest.TestCase):
         self.assertFalse(marker.exists(), "il marker non deve essere stato scritto")
 
 
+class TestEseguiConverter(unittest.TestCase):
+    """Il converter appeso deve essere ucciso IN TUTTO IL SUO ALBERO.
+
+    `subprocess.run(timeout=...)` chiuderebbe solo il figlio diretto: i
+    nipoti (PowerPoint COM, Electron, x2t) resterebbero a tenere CPU, file e
+    GUI aperta, e la conversione successiva partirebbe con un PowerPoint
+    fantasma gia' avviato. La promessa qui e' tripla: si uccide l'albero, si
+    aspetta un ultimo `communicate` coi flussi chiusi, e l'errore si RILANCIA
+    (il chiamante prova un altro converter). Nessuna delle tre era coperta:
+    tutti i test patchavano `_esegui_converter` invece di eseguirlo.
+    """
+
+    def _finto_popen(self):
+        proc = mock.MagicMock()
+        finto = mock.MagicMock()
+        finto.return_value.__enter__.return_value = proc
+        return proc, finto
+
+    def test_timeout_uccide_l_albero_e_rilancia(self) -> None:
+        import subprocess
+
+        from ocr import _esegui_converter
+
+        proc, finto = self._finto_popen()
+        proc.communicate.side_effect = [
+            subprocess.TimeoutExpired(["soffice"], 5),
+            ("", ""),
+        ]
+        with (
+            mock.patch("ocr.subprocess.Popen", finto),
+            mock.patch("ocr._uccidi_albero_conversione") as uccidi,
+            self.assertRaises(subprocess.TimeoutExpired),
+        ):
+            _esegui_converter(["soffice", "--convert-to", "pdf"], timeout=5)
+        uccidi.assert_called_once_with(proc)
+        self.assertEqual(proc.communicate.call_count, 2)
+        self.assertEqual(proc.communicate.call_args_list[1], mock.call(timeout=10))
+
+    def test_secondo_timeout_non_impedisce_di_riprovare(self) -> None:
+        import subprocess
+
+        from ocr import _esegui_converter
+
+        proc, finto = self._finto_popen()
+        scaduto = subprocess.TimeoutExpired(["soffice"], 5)
+        # Un nipote che tiene aperti i pipe fa scadere anche il secondo
+        # `communicate`: il timeout non deve diventare un'attesa senza fine.
+        proc.communicate.side_effect = [scaduto, scaduto]
+        with (
+            mock.patch("ocr.subprocess.Popen", finto),
+            mock.patch("ocr._uccidi_albero_conversione") as uccidi,
+            self.assertRaises(subprocess.TimeoutExpired),
+        ):
+            _esegui_converter(["soffice"], timeout=5)
+        uccidi.assert_called_once()
+        self.assertEqual(proc.communicate.call_count, 2)
+
+    def test_esito_conserva_stdout_e_codice(self) -> None:
+        from ocr import _esegui_converter
+
+        proc, finto = self._finto_popen()
+        proc.communicate.return_value = ("convertito", "")
+        proc.returncode = 0
+        with mock.patch("ocr.subprocess.Popen", finto):
+            esito = _esegui_converter(["soffice"], timeout=5)
+        self.assertEqual(esito.args, ["soffice"])
+        self.assertEqual(esito.returncode, 0)
+        self.assertEqual(esito.stdout, "convertito")
+        self.assertEqual(esito.stderr, "")
+
 class TestLazyPytesseract(unittest.TestCase):
     """pytesseract (e dietro di lui pandas/numpy) non deve essere importato all'avvio.
 
