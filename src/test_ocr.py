@@ -383,6 +383,91 @@ class TestLingueTesseract(unittest.TestCase):
         self.assertEqual(testo, "testo senza lingua")
 
 
+class TestOcrRetry(unittest.TestCase):
+    """Un errore passeggero di Tesseract non deve far perdere la slide.
+
+    `_ocr_single_slide` ha tre garanzie e nessuna era coperta: il binario
+    assente NON si ritenta (sprecherebbe 3xN tentativi su ogni slide), un
+    errore passeggero si ritenta con attesa crescente, e dopo l'ultimo
+    tentativo si riprova SENZA lingua (dati della lingua mancanti o corrotti
+    sono un guasto per lingua, non per immagine). Se tutto fallisce la slide
+    resta "nessun testo", non si ferma il documento.
+    """
+
+    @staticmethod
+    def _finto():
+        import types
+
+        class TesseractError(Exception):
+            pass
+
+        class TesseractNotFoundError(TesseractError):
+            pass
+
+        # Le due classi devono essere VERE classi di eccezione: il codice
+        # decide con `isinstance(e, pt.TesseractNotFoundError)`.
+        return types.SimpleNamespace(
+            TesseractError=TesseractError,
+            TesseractNotFoundError=TesseractNotFoundError,
+            image_to_string=mock.Mock(),
+        )
+
+    def test_binario_assente_non_viene_ritentato(self) -> None:
+        finto = self._finto()
+
+        def esplode(*_a, **_k):
+            raise finto.TesseractNotFoundError("assente")
+
+        finto.image_to_string.side_effect = esplode
+        with (
+            mock.patch("ocr._tesseract", return_value=finto),
+            mock.patch("ocr.time.sleep") as dormi,
+            self.assertRaises(finto.TesseractNotFoundError),
+        ):
+            _ocr_single_slide(Path("slide.png"), "ita")
+        self.assertEqual(finto.image_to_string.call_count, 1, "un solo tentativo")
+        dormi.assert_not_called()
+
+    def test_errore_passeggero_ritenta_con_attesa(self) -> None:
+        finto = self._finto()
+        finto.image_to_string.side_effect = [
+            finto.TesseractError("occupato"),
+            "  testo vero  ",
+        ]
+        with (
+            mock.patch("ocr._tesseract", return_value=finto),
+            mock.patch("ocr.time.sleep") as dormi,
+        ):
+            testo = _ocr_single_slide(Path("slide.png"), "ita")
+        self.assertEqual(testo, "testo vero")
+        self.assertEqual(finto.image_to_string.call_count, 2)
+        dormi.assert_called_once_with(1.0)
+
+    def test_ultimo_tentativo_senza_lingua(self) -> None:
+        finto = self._finto()
+        lingua_rotta = finto.TesseractError("dati della lingua rotti")
+        finto.image_to_string.side_effect = [lingua_rotta, lingua_rotta, "senza lingua"]
+        with (
+            mock.patch("ocr._tesseract", return_value=finto),
+            mock.patch("ocr.time.sleep"),
+        ):
+            testo = _ocr_single_slide(Path("slide.png"), "ita", max_retries=2)
+        self.assertEqual(testo, "senza lingua")
+        # L'ultima chiamata e' quella di ripiego: nessun `lang=`.
+        self.assertEqual(finto.image_to_string.call_args_list[-1], mock.call("slide.png"))
+
+    def test_tutto_fallito_diventa_nessun_testo(self) -> None:
+        import ocr
+
+        finto = self._finto()
+        finto.image_to_string.side_effect = finto.TesseractError("sempre rotto")
+        with (
+            mock.patch("ocr._tesseract", return_value=finto),
+            mock.patch("ocr.time.sleep"),
+        ):
+            testo = _ocr_single_slide(Path("slide.png"), "ita", max_retries=2)
+        self.assertEqual(testo, ocr._TESTO_NESSUN_TESTO)
+
 class TestNessunaGraficaNonPassaSilenziosamente(unittest.TestCase):
     """Senza converter il programma si ferma invece di degradare.
 
