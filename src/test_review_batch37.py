@@ -241,7 +241,7 @@ class TestCacheFallbackPDF(unittest.TestCase):
 class TestTestoNativo(unittest.TestCase):
     @staticmethod
     def _pdf(base: Path, pagine: list[tuple[str, bytes | None]]) -> Path:
-        import fitz
+        import pymupdf as fitz
 
         pdf = base / "deck.pdf"
         doc = fitz.open()
@@ -268,7 +268,7 @@ class TestTestoNativo(unittest.TestCase):
         self.assertIn("Domande?", testi[0])
 
     def test_didascalia_e_testo_dalla_immagine_coessistono(self) -> None:
-        import fitz
+        import pymupdf as fitz
 
         png = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 40, 40), False)
         png.clear_with(255)

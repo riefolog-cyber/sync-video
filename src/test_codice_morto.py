@@ -15,6 +15,10 @@ sicurezza.
 `test_codice_morto.py` elenca questi nomi; se uno sparisce o
 perde la spiegazione, questo test fallisce.
 
+Nello stesso spirito c'e' l'altro capo del problema (`TestImportCheMorira`):
+non il codice che sembra morto ed e' vivo, ma il codice che sembra vivo ed
+ha gia' una data di scadenza — gli import di API deprecate o rimosse.
+
 Esegui con: python -m unittest test_codice_morto -v
 """
 
@@ -55,6 +59,34 @@ MARCA = "NON CHIAMARE DA `main.py`"
 MARCA_TEST = "usato dai test"
 
 
+# Moduli il cui import funziona ancora ma e' destinato a sparire, o gia'
+# sparito: `fitz` e' l'alias storico di PyMuPDF (deprecato, rimozione
+# annunciata), gli altri sono usciti dalla standard library (3.12) o sono
+# deprecati in attesa (3.13+).
+IMPORT_VIETATI = frozenset({"fitz", "distutils", "imp", "pkg_resources"})
+
+
+def _import_vietati() -> tuple[list[tuple[str, str]], int]:
+    """([(posizione, modulo)], file esaminati) per ogni import di API morte."""
+    trovati: list[tuple[str, str]] = []
+    esaminati = 0
+    for path in sorted(SRC.glob("*.py")) + sorted((SRC / "scripts").glob("*.py")):
+        esaminati += 1
+        albero = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+        for nodo in ast.walk(albero):
+            nomi: list[str] = []
+            riga = 0
+            if isinstance(nodo, ast.Import):
+                nomi = [alias.name for alias in nodo.names]
+                riga = nodo.lineno
+            elif isinstance(nodo, ast.ImportFrom) and nodo.module and nodo.level == 0:
+                nomi = [nodo.module]
+                riga = nodo.lineno
+            for nome in nomi:
+                if nome.split(".")[0] in IMPORT_VIETATI:
+                    trovati.append((f"{path.name}:{riga}", nome))
+    return trovati, esaminati
+
 def _chiamate_da_main() -> set[str]:
     """Nomi chiamati dal file d'ingresso, esclusi i suoi import."""
     albero = ast.parse((SRC / "main.py").read_text(encoding="utf-8"))
@@ -86,6 +118,33 @@ def _citati_dai_test(nome: str) -> list[str]:
                 break
     return trovati
 
+
+class TestImportCheMorira(unittest.TestCase):
+    """Import che funzionano oggi e spariranno: il conto lo paga chi arriva dopo.
+
+    Le API deprecate sono codice morto con una data di scadenza. Sono peggio
+    del codice morto normale, perche' oggi sono VERDI: nessuno le guarda, e
+    quando l'upstream le toglie il KO arriva dove meno serve. E' successo
+    qui: `import fitz` e' l'alias storico di PyMuPDF, che avvisa a ogni
+    import ('The fitz API is deprecated ... use import pymupdf') e ha gia'
+    annunciato la rimozione. Il codice di produzione era gia' passato a
+    `import pymupdf as fitz`; due test no, e sarebbero stati loro a rompersi
+    — come se il progetto fosse rotto, mentre funzionava.
+
+    La scansione e' sull'AST e non sul testo: `import pymupdf as fitz` e'
+    l'uso CORRETTO (nome importato `pymupdf`, alias locale `fitz`), e un
+    grep della parola `fitz` lo segnalerebbe come colpevole.
+    """
+
+    def test_nessun_modulo_usa_api_rimosse_o_deprecate(self) -> None:
+        trovati, esaminati = _import_vietati()
+        # Se il walk non trova file, il test passerebbe senza guardare niente.
+        self.assertGreater(esaminati, 50, "la scansione non ha esaminato i sorgenti")
+        self.assertEqual(
+            trovati,
+            [],
+            "import di API deprecate/rimosse: " + ", ".join(f"{dove} -> {nome}" for dove, nome in trovati),
+        )
 
 class TestCodiceCheSembraMorto(unittest.TestCase):
     def test_gli_oracoli_esistono_ancora(self) -> None:
