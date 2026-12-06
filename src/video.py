@@ -4,6 +4,7 @@ FASE 4 — Assemblaggio video con MoviePy.
 Include riconciliazione timeline e supporto per transizioni.
 """
 
+import atexit
 import math
 import os
 import shutil
@@ -306,6 +307,121 @@ _FFMPEG_PROGRESS_PREFIXES = (
     "progress=",
 )
 
+
+# Percorsi audio gia' convertiti in WAV per MoviePy (chiave: percorso + stat).
+_AUDIO_COMPAT: dict[str, Path] = {}
+_AUDIO_COMPAT_DIR: Path | None = None
+# Un'ora di audio si converte in pochi secondi; un timeout generoso non
+# ferma una macchina lenta ma impedisce di restare appesi per sempre se
+# ffmpeg si blocca su un file danneggiato.
+_AUDIO_COMPAT_TIMEOUT = 600.0
+
+
+def reset_audio_compat_cache() -> None:
+    """Svuota la cache dei WAV di ripiego.
+
+    NON CHIAMARE DA `main.py`: usato dai test, che devono partire da una
+    cache vuota per non ereditare il percorso scelto dal caso precedente.
+    """
+    _AUDIO_COMPAT.clear()
+
+
+def _cartella_audio_compat() -> Path:
+    """Cartella temporanea (una per processo) dei WAV di ripiego.
+
+    Viene rimossa all'uscita: il WAV di una lezione da un'ora pesa centinaia
+    di MB e non deve restare sul disco dopo la run.
+    """
+    global _AUDIO_COMPAT_DIR
+    if _AUDIO_COMPAT_DIR is None or not _AUDIO_COMPAT_DIR.exists():
+        _AUDIO_COMPAT_DIR = Path(tempfile.mkdtemp(prefix="sync-video-audio-"))
+        atexit.register(shutil.rmtree, _AUDIO_COMPAT_DIR, True)
+    return _AUDIO_COMPAT_DIR
+
+
+def _ha_traccia_audio(percorso: Path) -> bool:
+    """True se ffmpeg vede almeno una traccia audio nel file.
+
+    Un MP4 puo' essere solo video (nessun `Audio:` fra gli stream): e' il
+    caso reale che faceva morire `AudioFileClip` con `KeyError:
+    'audio_bitrate'`, un messaggio che non dice niente a chi lo legge. In
+    caso di dubbio risponde True: la conversione tentera' comunque e sara'
+    lei a riportare l'errore vero.
+    """
+    try:
+        esito = subprocess.run(
+            ["ffmpeg", "-nostdin", "-hide_banner", "-i", str(percorso)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return True
+    return "Audio:" in (esito.stderr or "")
+
+
+def apri_audio_clip(audio_path: Path | str) -> AudioFileClip:
+    """Apre l'audio con MoviePy, con ripiego su una copia WAV.
+
+    MoviePy ricava bitrate e durata dall'output di ffmpeg: su un MP4 reale
+    con l'audio VBR/AAC senza `bit_rate` dichiarato `AudioFileClip` solleva
+    `KeyError: 'audio_bitrate'` — un traceback grezzo su un file che ffmpeg
+    decodifica senza problemi (visto su materiale vero: la run moriva prima
+    della trascrizione). Se l'apertura fallisce si converte SOLO la traccia
+    audio in WAV PCM e si apre quella. La conversione si fa una volta per
+    file: il montaggio finale riapre l'audio e non deve ripagarla.
+    """
+    percorso = Path(audio_path)
+    try:
+        stat = percorso.stat()
+        chiave = f"{percorso.resolve()}|{stat.st_size}|{int(stat.st_mtime)}"
+    except OSError:
+        chiave = ""
+    comodo = _AUDIO_COMPAT.get(chiave) if chiave else None
+    if comodo is not None and comodo.exists():
+        return AudioFileClip(str(comodo))
+    # Il controllo viene PRIMA: se non c'e' traccia audio, `AudioFileClip`
+    # fallisce dentro `FFMPEG_AudioReader.__init__` e la sua `__del__` stampa a
+    # sua volta "Exception ignored ... no attribute 'proc'" — un traceback
+    # della libreria sopra il nostro messaggio. Un `ffmpeg -i` in piu' (pochi
+    # millisecondi, nessuna decodifica) evita del tutto quella costruzione.
+    if not _ha_traccia_audio(percorso):
+        raise RuntimeError(
+            f"Il file '{percorso}' non contiene una traccia audio: estrai "
+            "l'audio o passa il file audio separato con --audio."
+        )
+    errore: Exception | None = None
+    try:
+        return AudioFileClip(str(percorso))
+    except (KeyError, OSError, TypeError, ValueError, AttributeError) as e:
+        errore = e
+    fd, nome = tempfile.mkstemp(prefix="audio-", suffix=".wav", dir=str(_cartella_audio_compat()))
+    os.close(fd)
+    wav = Path(nome)
+    log.warning(
+        "   [Audio] %s non apribile da MoviePy (%s): uso una copia WAV.",
+        percorso.name,
+        errore,
+    )
+    cmd = [
+        "ffmpeg", "-nostdin", "-y", "-hide_banner", "-loglevel", "error",
+        "-i", str(percorso), "-vn", "-ac", "2", "-ar", "44100",
+        "-c:a", "pcm_s16le", str(wav),
+    ]
+    try:
+        esito = subprocess.run(cmd, capture_output=True, text=True, timeout=_AUDIO_COMPAT_TIMEOUT)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise RuntimeError(f"Impossibile convertire l'audio '{percorso}': {e}") from e
+    if esito.returncode != 0:
+        coda = " | ".join((esito.stderr or "").strip().splitlines()[-3:])
+        raise RuntimeError(f"Impossibile convertire l'audio '{percorso}': {coda}")
+    try:
+        clip = AudioFileClip(str(wav))
+    except (KeyError, OSError, TypeError, ValueError, AttributeError) as e:
+        raise RuntimeError(f"Impossibile leggere l'audio '{percorso}' dopo la conversione: {e}") from e
+    if chiave:
+        _AUDIO_COMPAT[chiave] = wav
+    return clip
 
 def _run_ffmpeg(cmd: list[str], total_duration: float) -> None:
     """Esegue ffmpeg, loggando il progresso (`-progress pipe:1`).
@@ -871,7 +987,7 @@ def _build_video_moviepy(
         audio_clip = audio_source
         own_audio = False
     else:
-        audio_clip = AudioFileClip(str(audio_source))
+        audio_clip = apri_audio_clip(audio_source)
         own_audio = True
 
     # Stesso schema del percorso ffmpeg: si scrive su un temporaneo unico e

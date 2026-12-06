@@ -52,6 +52,11 @@ ORACOLI: dict[str, tuple[object, str, str]] = {
         "gancio per i test: svuota il memo embedding fra un caso e l'altro",
         "test_sync.py",
     ),
+    "reset_audio_compat_cache": (
+        video,
+        "gancio per i test: svuota la cache dei WAV di ripiego fra un caso e l'altro",
+        "test_video.py",
+    ),
     "reset_zone_models": (
         transcription,
         "gancio per i test: dimentica i modelli delle zone, che altrimenti una zona eredita dall'altra",

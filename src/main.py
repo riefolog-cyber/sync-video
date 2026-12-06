@@ -250,6 +250,7 @@ from transcription import (
 )
 from updates import run_frozen_report, run_update_check
 from video import (
+    apri_audio_clip,
     boundary_review_sheet,  # noqa: F401 - resta qui per mock.patch("main.boundary_review_sheet") dei test
     build_video,
     frame_consistency_check,
@@ -4304,9 +4305,9 @@ def _main_impl(argv: list | None = None) -> None:
     audio_clip: AudioFileClip | None = None
     try:
         try:
-            audio_clip = AudioFileClip(str(audio_path))
+            audio_clip = apri_audio_clip(audio_path)
             total_duration = float(audio_clip.duration)
-        except (OSError, TypeError, ValueError) as e:
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError) as e:
             _abort(f"Impossibile leggere l'audio '{audio_path}': {e}")
         finally:
             if audio_clip is not None:

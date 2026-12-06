@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 
 from PIL import Image, UnidentifiedImageError
 
+import video
 from video import (
     _build_video_ffmpeg,
     _canvas_size,
@@ -1150,6 +1151,99 @@ class TestBoundaryReviewSheet(unittest.TestCase):
             )
             self.assertFalse((td / "foglio.png").exists())
 
+
+class _ClipFinto:
+    """Sostituto minimo di AudioFileClip: basta `duration` e `close`."""
+
+    duration = 5.0
+
+    def close(self) -> None:
+        return None
+
+
+class _EsitoFinto:
+    def __init__(self, returncode: int = 0, stderr: str = "") -> None:
+        self.returncode = returncode
+        self.stderr = stderr
+        self.stdout = b""
+
+
+class TestAudioMoviepy(unittest.TestCase):
+    """`apri_audio_clip`: materiale vero, non solo fixture.
+
+    Su un video SENZA traccia audio `AudioFileClip` solleva `KeyError:
+    'audio_bitrate'`: la pipeline moriva con un traceback grezzo (visto su un
+    MP4 reale, solo video). Il messaggio now dice cosa manca; se invece
+    l'audio c'e' ma manca il bitrate dichiarato, si converte in WAV e la run
+    continua.
+    """
+
+    def setUp(self) -> None:
+        video.reset_audio_compat_cache()
+
+    def test_audio_regolare_apre_l_originale(self) -> None:
+        clip = _ClipFinto()
+        with (
+            patch.object(video, "AudioFileClip", return_value=clip) as apri,
+            patch.object(video, "_ha_traccia_audio", return_value=True),
+            patch.object(video.subprocess, "run") as esegui,
+        ):
+            ottenuto = video.apri_audio_clip(Path("podcast.m4a"))
+        self.assertIs(ottenuto, clip)
+        self.assertEqual(apri.call_args.args[0], "podcast.m4a")
+        esegui.assert_not_called()
+
+    def test_manca_il_bitrate_ripiega_sul_wav(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            audio = Path(tmp) / "podcast.mp4"
+            audio.write_bytes(b"x")
+            clip = _ClipFinto()
+
+            def apri(percorso: object) -> _ClipFinto:
+                if str(percorso).endswith(".wav"):
+                    return clip
+                raise KeyError("audio_bitrate")
+
+            with (
+                patch.object(video, "AudioFileClip", side_effect=apri),
+                patch.object(video, "_ha_traccia_audio", return_value=True),
+                patch.object(video.subprocess, "run", return_value=_EsitoFinto()) as esegui,
+            ):
+                ottenuto = video.apri_audio_clip(audio)
+                video.apri_audio_clip(audio)  # seconda apertura: la cache evita la riconversione
+        self.assertIs(ottenuto, clip)
+        self.assertEqual(esegui.call_count, 1)
+        comando = esegui.call_args.args[0]
+        self.assertEqual(comando[0], "ffmpeg")
+        self.assertTrue(comando[-1].endswith(".wav"))
+
+    def test_video_senza_traccia_audio_errore_chiaro(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            audio = Path(tmp) / "muto.mp4"
+            audio.write_bytes(b"x")
+            with (
+                patch.object(video, "AudioFileClip") as apri,
+                patch.object(video, "_ha_traccia_audio", return_value=False),
+                patch.object(video.subprocess, "run") as esegui,
+                self.assertRaisesRegex(RuntimeError, "non contiene una traccia audio"),
+            ):
+                video.apri_audio_clip(audio)
+        esegui.assert_not_called()
+        # Nessun tentativo di aprire: e' la costruzione che stampa il
+        # traceback "Exception ignored" della libreria.
+        apri.assert_not_called()
+
+    def test_conversione_fallita_riporta_la_coda_di_ffmpeg(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            audio = Path(tmp) / "rotto.m4a"
+            audio.write_bytes(b"x")
+            with (
+                patch.object(video, "AudioFileClip", side_effect=KeyError("audio_bitrate")),
+                patch.object(video, "_ha_traccia_audio", return_value=True),
+                patch.object(video.subprocess, "run", return_value=_EsitoFinto(1, "boom")),
+                self.assertRaisesRegex(RuntimeError, "boom"),
+            ):
+                video.apri_audio_clip(audio)
 
 if __name__ == "__main__":
     unittest.main()
