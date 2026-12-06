@@ -378,5 +378,34 @@ class TestMotivoInterruzione(unittest.TestCase):
         self.assertIn("prima della fine dell'audio", testo)
 
 
+class TestFirmaAudio(unittest.TestCase):
+    """La firma audio non deve mai fermare una trascrizione.
+
+    Finisce nel nome del parziale e nei `params`: serve a distinguere due
+    versioni dello stesso podcast. Ma viene calcolata mentre la run lavora, e
+    in quel momento il file puo' sparire (antivirus, pulizia, un altro processo
+    che lo sposta). Due ripieghi: se manca lo `stat` resta lo stem, se sparisce
+    fra `stat` e lettura si tiene dimensione e percorso ma non il contenuto.
+    """
+
+    def test_file_mancante_usa_lo_stem(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            audio = Path(tmp) / "sparito.m4a"
+            self.assertEqual(transcription._firma_audio(audio), "sparito")
+
+    def test_file_sparito_dopo_lo_stat_non_solleva(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            audio = Path(tmp) / "podcast.m4a"
+            audio.write_bytes(b"x" * 1024)
+            with mock.patch("builtins.open", side_effect=OSError(5, "I/O error")):
+                firma = transcription._firma_audio(audio)
+        # Stem, hash del percorso e dimensione: nessun hash del contenuto,
+        # che non si e' potuto leggere, ma una firma stabile e usabile.
+        self.assertTrue(firma.startswith("podcast_"))
+        self.assertTrue(firma.endswith("_1024"))
+        # Tre pezzi, non quattro: senza la lettura non c'e' l'hash del
+        # contenuto, e la firma non deve fingere di averlo.
+        self.assertEqual(len(firma.split("_")), 3)
+
 if __name__ == "__main__":
     unittest.main()
