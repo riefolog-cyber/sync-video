@@ -9,12 +9,21 @@ liste si confrontano: la CI si legge dal workflow, i passi dal codice.
 COSA NON CATTURA, e va detto: si confrontano i MODULI eseguiti (`python -m X`),
 non le loro opzioni riga per riga. Cambiare `mypy .` in `mypy --strict .` nella
 CI senza aggiornare `controlli.py` non farebbe scattare nulla.
+
+C'e' pero' un pezzo di configurazione che si controlla: ne' la CI ne'
+`controlli.py` passano opzioni a mypy, girano entrambi con `mypy.ini`, e una
+voce tolta da li' spegne il guardrail su tutte le run senza che nessuno dei
+due elenchi di comandi cambi. `TestGuardrailTipizzazione` tiene le voci da
+cui dipende la pulizia del codice.
 """
 
 from __future__ import annotations
 
+import io
 import re
+import tokenize
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import controlli
@@ -25,6 +34,10 @@ from hardware import project_root
 # mentre `Path(__file__).parent` punterebbe a src/ e il file non esisterebbe.
 RADICE = project_root()
 WORKFLOW = RADICE / ".github" / "workflows" / "ci.yml"
+MYPY_INI = RADICE / "mypy.ini"
+
+# I moduli .py, in src/ e in src/scripts/: e' li' che vivono gli ignore.
+SRC = Path(__file__).resolve().parent
 
 # Un passo eseguito dal workflow: `run: python -m <modulo> ...`, anche in
 # blocco `run: |`. NON matcha i commenti YAML.
@@ -150,6 +163,69 @@ class TestControlliCopronoLaCi(unittest.TestCase):
         self.assertEqual(piattaforme_ci, {"win32", "linux", "darwin"})
         self.assertEqual(piattaforme, piattaforme_ci)
 
+
+def _mypy_ini() -> dict[str, str]:
+    """Voci di [mypy] in minuscolo: mypy accetta True/true, il test no."""
+    import configparser
+
+    # interpolation=None: un valore con un `%` (es. un formato) non deve
+    # far esplodere la lettura con un InterpolationSyntaxError.
+    parser = configparser.ConfigParser(interpolation=None)
+    parser.read(MYPY_INI, encoding="utf-8")
+    if not parser.has_section("mypy"):
+        return {}
+    return {chiave: valore.strip().lower() for chiave, valore in parser.items("mypy")}
+
+
+def _type_ignore() -> list[tuple[str, str]]:
+    """(posizione, commento) per ogni `# type: ignore`, letto col tokenizer.
+
+    Con `tokenize` e non con una regex: la parola `type: ignore` compare
+    anche dentro i commenti che la spiegano (e in questo progetto ce ne sono
+    diversi), e una regex la prenderebbe per una direttiva.
+    """
+    trovati: list[tuple[str, str]] = []
+    for path in sorted(SRC.glob("*.py")) + sorted((SRC / "scripts").glob("*.py")):
+        testo = path.read_text(encoding="utf-8", errors="replace")
+        for token in tokenize.generate_tokens(io.StringIO(testo).readline):
+            if token.type != tokenize.COMMENT:
+                continue
+            corpo = token.string[1:].strip()
+            if corpo.startswith("type: ignore"):
+                trovati.append((f"{path.name}:{token.start[0]}", corpo))
+    return trovati
+
+
+class TestGuardrailTipizzazione(unittest.TestCase):
+    """La configurazione con cui girano i controlli, non i loro comandi.
+
+    `mypy.ini` e' la stessa per la CI e per `controlli.py`: le opzioni stanno
+    li', non nei comandi. Qui si proteggono le voci che rendono VISIBILE il
+    debito di tipizzazione invece di nasconderlo.
+    """
+
+    def test_warn_unused_ignores_resta_acceso(self) -> None:
+        # Batch 88: acceso il flag sono usciti tredici `type: ignore` morti,
+        # sparsi in tutto il progetto. Senza la voce in mypy.ini il check
+        # sparisce dal prossimo commit e nessuno se ne accorge: e' esattamente
+        # il tipo di guardrail che si perde in silenzio.
+        voci = _mypy_ini()
+        self.assertEqual(
+            voci.get("warn_unused_ignores"),
+            "true",
+            "mypy.ini: warn_unused_ignores deve restare acceso (un `type: ignore` inutile "
+            "e' un commento morto che da li' in poi nasconde solo errori nuovi)",
+        )
+
+    def test_ogni_type_ignore_dice_cosa_silenzia(self) -> None:
+        # `# type: ignore` nudo zittisce QUALSIASI errore su quella riga, anche
+        # quello che comparira' domani: chi legge non sa cosa sta proteggendo e
+        # il flag sopra non basta a dire se serviva. Con il codice esplicito
+        # (`[arg-type]`, `[assignment]`...) un errore nuovo resta un errore.
+        tutti = _type_ignore()
+        self.assertGreaterEqual(len(tutti), 20, "la scansione non trova gli ignore: sta guardando nel posto sbagliato")
+        senza_codice = [dove for dove, corpo in tutti if not corpo[len("type: ignore") :].lstrip().startswith("[")]
+        self.assertEqual(senza_codice, [], "questi `type: ignore` non dicono cosa silenziano")
 
 class TestTimeoutFigli(unittest.TestCase):
     """Nessun passo puo' restare appeso per sempre senza un KO che lo spieghi."""

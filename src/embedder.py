@@ -61,10 +61,15 @@ class _FastEmbedEmbedder:
 
     def embed(self, texts: Sequence[str]) -> np.ndarray:
         out = np.asarray(self._fn(texts), dtype=np.float32)
+        if out.size == 0:
+            # Nessun vettore: si restituisce la matrice vuota com'e'. Il
+            # reshape qui sotto serve al vettore SINGOLO piatto, e applicato a
+            # un array vuoto lo piegava da (0,) a (1, 0): una riga fantasma al
+            # posto della matrice (0, dim) promessa dal Protocol, che i
+            # chiamanti indicizzano come `out[0]`.
+            return out
         if out.ndim == 1:
             out = out.reshape(1, -1)
-        if out.size == 0:
-            return out
         # Il Protocol dichiara vettori normalizzati L2, ma `_make_embed_fn`
         # non e' l'unica fonte possibile: un backend alternativo puo' non
         # normalizzare, e il contratto resterebbe solo scritto. Qui la

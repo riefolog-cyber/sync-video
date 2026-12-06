@@ -70,6 +70,49 @@ class TestProtocol(unittest.TestCase):
         self.assertFalse(np.isnan(out).any())
 
 
+class TestInputVuoto(unittest.TestCase):
+    """Zero testi non e' un caso da riga fantasma, e il vettore piatto si'.
+
+    Il reshape a riga unica esiste per il backend che restituisce il vettore
+    di UN testo piatto, (dim,). Applicato all'input vuoto piegava (0,) in
+    (1, 0): chi legge `out[0]` trovava una riga di lunghezza zero invece di
+    nessuna riga, mentre il Protocol promette (len(texts), dim).
+    """
+
+    def test_input_vuoto_non_crea_una_riga_fantasma(self) -> None:
+        class FakeFn:
+            embed_id = "fake-vuoto"
+
+            def __call__(self, texts: Sequence[str]) -> np.ndarray:
+                return np.zeros((0,), dtype=np.float32)
+
+        out = _FastEmbedEmbedder(FakeFn()).embed([])
+        self.assertEqual(out.shape[0], 0, f"riga fantasma: forma {out.shape}")
+        self.assertEqual(out.size, 0)
+
+    def test_input_vuoto_conserva_la_dimensione_se_nota(self) -> None:
+        class FakeFn:
+            embed_id = "fake-vuoto-2d"
+
+            def __call__(self, texts: Sequence[str]) -> np.ndarray:
+                return np.zeros((0, 4), dtype=np.float32)
+
+        self.assertEqual(_FastEmbedEmbedder(FakeFn()).embed([]).shape, (0, 4))
+
+    def test_vettore_piatto_diventa_una_riga(self) -> None:
+        # Il caso per cui il reshape esiste: un backend che per un solo testo
+        # restituisce (dim,) invece di (1, dim).
+        class FakeFn:
+            embed_id = "fake-piatto"
+
+            def __call__(self, texts: Sequence[str]) -> np.ndarray:
+                return np.array([3.0, 4.0], dtype=np.float32)
+
+        out = _FastEmbedEmbedder(FakeFn()).embed(["uno"])
+        self.assertEqual(out.shape, (1, 2))
+        np.testing.assert_allclose(out[0], [0.6, 0.8], rtol=1e-6)
+
+
 class TestLoadEmbedder(unittest.TestCase):
     def test_delega_il_caricamento_a_semantic_sync(self) -> None:
         class FakeFn:
