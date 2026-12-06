@@ -1939,5 +1939,11 @@ Le correzioni piu' importanti:
 - controlli.py --fresh rimuove la radice della venv, timeout pip, test
   controlli copre lo step hardware e la somma dei tetti.
 
-Stato all'ultimo lancio (batch 52): ruff pulito, mypy pulito su tre
-piattaforme, 2066 test verdi, `_debug_hardware.py` e controlli 6/6.
+Stato all'ultimo lancio registrato QUI (batch 52): ruff pulito, mypy pulito
+su tre piattaforme, 2066 test verdi, `_debug_hardware.py` e controlli 6/6.
+
+Questo documento e' STORICO e si ferma al batch 52: la pulizia e' proseguita
+oltre e i conteggi qui sopra sono quelli di allora (oggi sono in
+docs/struttura.md, aggiornato a ogni batch e verificato dai test). Si tiene
+cosi' com'e' perche' racconta il PERCORSO delle scelte, non lo stato attuale:
+per quello contano il codice e la sua suite.
