@@ -689,6 +689,68 @@ class TestFrameConsistencyCheck(unittest.TestCase):
             self.assertEqual(check["skipped"], [1])
             self.assertTrue(check["incomplete"])
 
+    def test_slide_con_header_buono_ma_pixel_rotti(self) -> None:
+        """Header leggibile, corpo no: il file era a meta' (sync, antivirus).
+
+        L'altro ramo (file che non e' nemmeno un'immagine) era coperto; questo
+        no: passa il primo giro sugli header, poi `_open_slide_retry` fallisce
+        sui pixel. Deve valere la stessa promessa — reference nero, indice in
+        `unreadable_out`, le altre slide verificate — invece di far saltare la
+        verifica intera.
+        """
+        import video
+
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            slides = []
+            for i in (1, 2):
+                p = tmp / f"s{i}.png"
+                _half_image(80, 60, vertical=True).convert("RGB").save(p)
+                slides.append(str(p))
+            apri_vero = video._open_slide_retry
+
+            def apri(percorso, *a, **k):
+                if percorso.endswith("s2.png"):
+                    raise RuntimeError("PNG troncato a meta'")
+                return apri_vero(percorso, *a, **k)
+
+            rotte: list[int] = []
+            with patch("video._open_slide_retry", side_effect=apri):
+                refs = video._letterbox_references(
+                    slides, tmp / "ref", unreadable_out=rotte
+                )
+            self.assertEqual(rotte, [1], "indice 0-based della slide rotta")
+            self.assertEqual(len(refs), 2, "il riferimento nero si crea lo stesso")
+            nero = Image.open(refs[1]).convert("RGB")
+            try:
+                self.assertEqual(nero.getpixel((5, 5)), (0, 0, 0))
+            finally:
+                nero.close()
+
+    def test_tutte_le_slide_illeggibili_canvas_default(self) -> None:
+        """Nessun header valido: il canvas non si inventa, si usa il default.
+
+        Il ramo `validi` vuoto decide le dimensioni del reference nero. Se
+        sollevasse o desse un canvas 0x0, un deck di file corrotti farebbe
+        fallire la verifica invece di dichiararla incompleta.
+        """
+        import video
+
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            rotte = [tmp / "a.png", tmp / "b.png"]
+            for p in rotte:
+                p.write_bytes(b"non un'immagine")
+            indici: list[int] = []
+            with patch("video.time.sleep"):
+                refs = video._letterbox_references(
+                    [str(p) for p in rotte], tmp / "ref", unreadable_out=indici
+                )
+            self.assertEqual(indici, [0, 1])
+            self.assertEqual(len(refs), 2)
+            with Image.open(refs[0]) as img:
+                self.assertEqual(img.size, video.DEFAULT_VIDEO_RES)
+
     def test_missing_video_does_not_crash(self):
         # Video inesistente (o ffmpeg che fallisce): i segmenti vengono saltati
         # e la verifica non interrompe la pipeline.
