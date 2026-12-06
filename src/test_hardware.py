@@ -172,6 +172,50 @@ class TestRamProbes(unittest.TestCase):
             self.assertGreater(totale, 0)
 
 
+    def test_linux_legge_memtotal_in_kb(self) -> None:
+        """`/proc/meminfo` e' in kB: senza il *1024 la RAM risulta 1/1024.
+
+        Era l'unico parsing che nessun test verificava, e il tier deciso da
+        questo numero sceglie i modelli: un errore di unita' qui non si vede
+        (nessun crash), degrada solo la qualita' su Linux.
+        """
+        righe = "MemTotal:       16318432 kB\nMemFree: 1024 kB\n"
+        with patch.object(hw.sys, "platform", "linux"), patch.object(hw, "Path") as finto:
+            finto.return_value.read_text.return_value = righe
+            self.assertEqual(hw.ram_total_bytes(), 16318432 * 1024)
+
+    def test_linux_legge_memavailable(self) -> None:
+        righe = "MemTotal: 16318432 kB\nMemAvailable:    8192000 kB\n"
+        with patch.object(hw.sys, "platform", "linux"), patch.object(hw, "Path") as finto:
+            finto.return_value.read_text.return_value = righe
+            self.assertEqual(hw.ram_available_bytes(), 8192000 * 1024)
+
+    def test_linux_senza_la_riga_risponde_non_so(self) -> None:
+        with patch.object(hw.sys, "platform", "linux"), patch.object(hw, "Path") as finto:
+            finto.return_value.read_text.return_value = "MemFree: 1024 kB\n"
+            self.assertIsNone(hw.ram_total_bytes())
+            self.assertIsNone(hw.ram_available_bytes())
+
+    def test_linux_meminfo_illeggibile_non_solleva(self) -> None:
+        with patch.object(hw.sys, "platform", "linux"), patch.object(hw, "Path") as finto:
+            finto.return_value.read_text.return_value = "MemTotal: non-un-numero kB\n"
+            self.assertIsNone(hw.ram_total_bytes())
+
+    def test_darwin_legge_sysctl(self) -> None:
+        with (
+            patch.object(hw.sys, "platform", "darwin"),
+            patch("hardware.subprocess.run") as esegui,
+        ):
+            esegui.return_value.stdout = "17179869184\n"
+            self.assertEqual(hw.ram_total_bytes(), 17179869184)
+        self.assertEqual(esegui.call_args.args[0], ["sysctl", "-n", "hw.memsize"])
+
+    def test_darwin_la_ram_libera_resta_ignota(self) -> None:
+        # Documentato: su macOS non e' implementata, None = "non so", e chi
+        # chiama deve saltare il controllo invece di decidere alla cieca.
+        with patch.object(hw.sys, "platform", "darwin"):
+            self.assertIsNone(hw.ram_available_bytes())
+
 class TestEncoderCache(unittest.TestCase):
     """La cache su disco e' un'ottimizzazione: se fallisce, si riprova."""
 
