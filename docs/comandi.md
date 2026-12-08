@@ -114,7 +114,7 @@ python -m unittest discover -s src -p "test_*.py"
 | `--openvino-device` | `GPU` | Device OpenVINO (`GPU` iGPU o `CPU`) |
 | `--openvino-download` | — | Scarica modello OpenVINO IR (una tantum) |
 | `--prefetch-models` | — | Scarica embedding e pesi Whisper, poi esce senza toccare PDF o audio. Su ARM nativo scarica SOLO l'embedding (~2,1 GB: non esiste un motore di trascrizione installabile) e il controllo spazio considera una sola cartella. L'IR OpenVINO viene scaricato solo se il motore configurato è OpenVINO; sulle altre macchine il log dice che non serve. Utile dopo un clone o un cambio di macchina |
-| `--semantic-model` | `intfloat/multilingual-e5-large` | Modello embedding (serve l'id completo del repo, non `e5-large`: fastembed non accetta l'abbreviazione) |
+| `--semantic-model` | `intfloat/multilingual-e5-large` | Modello embedding (serve l'id completo del repo, non `e5-large`: fastembed non accetta l'abbreviazione). Cambiando modello i pesi si riscaricano (una tantum, 2,1 GB per e5-large) e il log lo **annuncia** con la dimensione: avere già un altro modello in cache non conta |
 | `--slide-offset` | `0` | Sposta di N pagine i numeri "slide N" detti a voce: se il relatore dice "slide 1" mostrando la pagina 2 (copertina non contata) usa `+1`. I tempi restano quelli annunciati, la verifica automatica del mapping viene saltata. Da usare solo dopo aver visto il video: dopo un annuncio il parlato anticipa spesso la pagina seguente, quindi un offset "dominante" nei numeri non è una prova. Nel log elenca per ogni annuncio la pagina e il titolo su cui finisce, così un offset sbagliato si vede subito |
 | `--semantic-window` | `4.0` | Secondi per blocco |
 | `--semantic-min-duration` | `3.0` | Durata minima slide (s) |
@@ -131,7 +131,7 @@ python -m unittest discover -s src -p "test_*.py"
 | `--no-auto-setup` | — | Salta il rilevamento hardware: il motore è solo quello passato con `--transcriber` |
 | `--whisper-device` | `cpu` | Device faster-whisper (`cpu`/`cuda`). **Sceglilo a mano solo se sai cosa fai**: in quel caso un fallimento di CUDA non viene ripiegato su CPU in silenzio, perché un fallback non richiesto sarebbe una sorpresa |
 | `--whisper-compute-type` | `int8` | Precisione faster-whisper (`int8` CPU, `float16` CUDA) |
-| `--openvino-model-dir` | `.cache/whisper_openvino_small` | Cartella del modello OpenVINO IR |
+| `--openvino-model-dir` | `.cache/whisper_openvino_small` | Cartella del modello OpenVINO IR. Prima di riscaricare la svuota **solo** se contiene davvero un modello (pesi `.xml`/`.bin`, o un download interrotto): con un percorso sbagliato (documentazione, codice, la cartella del progetto) si ferma con un messaggio invece di cancellarli |
 | `--engine` | `ffmpeg` | Motore di rendering video: `ffmpeg` è il default veloce. `moviepy` non va scelto a mano per le dissolvenze: con `--transitions` maggiore di 0 viene usato automaticamente anche con `--engine ffmpeg` |
 | `--ocr-workers` | `min(6, core fisici)` | Thread per l'OCR (sovrappone `OCR_WORKERS`) |
 | `--dpi` | `300` | Risoluzione di rendering delle slide per l'OCR |

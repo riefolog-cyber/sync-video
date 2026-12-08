@@ -4835,6 +4835,62 @@ class TestAnnuncioDownloadModello(unittest.TestCase):
             self.assertEqual(semantic_sync._dimensione_modello('qualsiasi'), '')
 
 
+class TestAnnuncioDownloadPerModello(unittest.TestCase):
+    """Il "primo uso" e' del MODELLO, non della cartella cache.
+
+    Prima si guardava la radice della cache (`config._gia_scaricato`): su una
+    macchina con un modello qualsiasi gia' scaricato, i 2,1 GB di
+    `--semantic-model intfloat/multilingual-e5-large` partivano senza la riga
+    che esiste proprio perche' il log non sembri bloccato (riprodotto: nessun
+    "Primo uso" con solo e5-small in cache).
+    """
+
+    @staticmethod
+    def _cache(td: str, nomi: dict[str, str | None]) -> pathlib.Path:
+        cache = pathlib.Path(td) / 'embedding_model'
+        for nome, file in nomi.items():
+            cartella = cache / nome
+            cartella.mkdir(parents=True)
+            if file:
+                (cartella / file).write_bytes(b'x')
+        return cache
+
+    @staticmethod
+    def _annuncia(cache: pathlib.Path, candidate: str = 'intfloat/multilingual-e5-large') -> bool:
+        import semantic_sync
+
+        finto_log = mock.MagicMock()
+        with (
+            mock.patch.object(semantic_sync, 'log', finto_log),
+            mock.patch.object(semantic_sync, '_dimensione_modello', return_value=''),
+        ):
+            semantic_sync._annuncia_download_modello(candidate, str(cache))
+        return any('Primo uso' in str(c.args[0]) for c in finto_log.info.call_args_list)
+
+    def test_un_altro_modello_non_zittisce_l_annuncio(self):
+        with tempfile.TemporaryDirectory() as td:
+            cache = self._cache(td, {'models--intfloat--multilingual-e5-small': 'model.onnx'})
+            self.assertTrue(self._annuncia(cache))
+
+    def test_il_modello_richiesto_in_cache_non_annuncia(self):
+        with tempfile.TemporaryDirectory() as td:
+            cache = self._cache(td, {'fast-multilingual-e5-large': 'model.onnx'})
+            self.assertFalse(self._annuncia(cache))
+
+    def test_un_modello_a_meta_annuncia_ancora(self):
+        with tempfile.TemporaryDirectory() as td:
+            cache = self._cache(td, {'fast-multilingual-e5-large': 'model.onnx.incomplete'})
+            self.assertTrue(self._annuncia(cache))
+
+    def test_cache_piatta_gia_scaricata_non_annuncia(self):
+        """Il layout senza sottocartelle (pesi sciolti) resta valido."""
+        with tempfile.TemporaryDirectory() as td:
+            cache = pathlib.Path(td) / 'piatta'
+            cache.mkdir()
+            (cache / 'model.onnx').write_bytes(b'x')
+            self.assertFalse(self._annuncia(cache))
+
+
 class TestSemanticAnchorInvariants(unittest.TestCase):
     """Ancore vs programmazione dinamica nella timeline semantica.
 
@@ -6776,4 +6832,184 @@ class TestChiaveCacheSlide(unittest.TestCase):
         base = m._cache_key_slides("b" * 64, 300, "ita")
         self.assertNotEqual(base, m._cache_key_slides("b" * 64, 200, "ita"))
         self.assertNotEqual(base, m._cache_key_slides("b" * 64, 300, "eng"))
+
+
+class TestModelloEmbeddingPigro(unittest.TestCase):
+    """Il modello embedding si apre solo se un vettore manca DAVVERO.
+
+    Misurato su una run a cache calda (profilo del 08/12): 3,7 s su 8,7 s
+    totali erano l'apertura della sessione ONNX da 2,1 GB, fatta per
+    rispondere "sono in cache" a `_embed_list` senza mai interrogare il
+    modello. Qui si fissa il contratto: cache piena -> nessun caricamento;
+    un vettore mancante -> UN caricamento; previsione sbagliata -> nessun
+    vettore di due modelli diversi mescolato nella stessa matrice.
+    """
+
+    def setUp(self):
+        import semantic_sync
+
+        self._ss = semantic_sync
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self._orig_dir = semantic_sync._EMBED_CACHE_DIR
+        semantic_sync._EMBED_CACHE_DIR = pathlib.Path(self._tmp.name)
+        semantic_sync.reset_embed_cache()
+        self.addCleanup(self._restore)
+
+    def _restore(self):
+        self._ss._EMBED_CACHE_DIR = self._orig_dir
+        self._ss.set_embed_cache_enabled(True)
+        self._ss.reset_embed_cache()
+
+    @staticmethod
+    def _finto_modello(nome: str = "intfloat/multilingual-e5-large"):
+        """Modello finto: `_make_embed_fn` legge solo `model_name`+`embed`."""
+
+        class _Modello:
+            model_name = nome
+
+            def embed(self, testi, batch_size=None):
+                out = []
+                for t in testi:
+                    v = np.zeros(3, dtype=np.float32)
+                    v[sum(map(ord, t)) % 3] = 1.0
+                    out.append(v)
+                return out
+
+        return _Modello()
+
+    @staticmethod
+    def _embed_con_identita(embed_id: str, n: int):
+        """Embedder finto deterministico con l'identita' che gli si da'."""
+
+        def _embed(texts):
+            out = []
+            for t in texts:
+                v = np.zeros(n, dtype=np.float32)
+                m = re.search(r"pagina(\d+)", t)
+                if m:
+                    v[int(m.group(1)) - 1] = 1.0
+                elif "probe" in t:
+                    v[:] = 0.9
+                norm = np.linalg.norm(v)
+                out.append(v / norm if norm else v)
+            return np.array(out)
+
+        _embed.embed_id = embed_id
+        return _embed
+
+    def test_cache_piena_non_apre_il_modello(self):
+        """Il caso che vale 3,7 s: tutti i vettori gia' in cache."""
+        opts = SemanticOptions(model_name="intfloat/multilingual-e5-large")
+        pigro = self._ss._embed_fn_pigro(opts, batch_size=8)
+        self.assertEqual(pigro.embed_id, "intfloat/multilingual-e5-large|b8")
+        testi = ["uno", "due"]
+        atteso = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], dtype=np.float32)
+        # La cache porta l'identita' che il pigro PREVEDE: e' quella con cui
+        # `_make_embed_fn` salverebbe i vettori dello stesso modello.
+        self._ss._salva_cache_voce(pigro.embed_id, testi, atteso, 1.5)
+        self._ss.reset_embed_cache()  # come una run nuova: resta solo il disco
+
+        with mock.patch.object(self._ss, "_load_embed_model") as carica:
+            out = self._ss._embed_list(pigro, testi, "test")
+
+        carica.assert_not_called()
+        np.testing.assert_allclose(out, atteso)
+        self.assertFalse(pigro.caricato)
+
+    def test_un_vettore_mancante_carica_il_modello_una_volta(self):
+        opts = SemanticOptions(model_name="intfloat/multilingual-e5-large")
+        pigro = self._ss._embed_fn_pigro(opts, batch_size=8)
+        with mock.patch.object(
+            self._ss, "_load_embed_model", return_value=self._finto_modello()
+        ) as carica:
+            primo = self._ss._embed_list(pigro, ["uno"], "test")
+            secondo = self._ss._embed_list(pigro, ["uno", "due"], "test")
+
+        self.assertEqual(carica.call_count, 1, "una sola apertura per la run")
+        self.assertEqual(primo.shape, (1, 3))
+        self.assertEqual(secondo.shape, (2, 3))
+        self.assertTrue(pigro.caricato)
+
+    def test_previsione_sbagliata_non_mescola_i_vettori(self):
+        """Il fallback ha un'altra identita': i vettori riusati si buttano.
+
+        Se fastembed carica il modello alternativo, i vettori salvati con
+        l'identita' del principale NON sono quelli del modello che sta
+        embeddando adesso: usarli per i testi riusati e il fallback per i
+        nuovi produrrebbe una matrice con due modelli dentro.
+        """
+        opts = SemanticOptions(model_name="intfloat/multilingual-e5-large")
+        pigro = self._ss._embed_fn_pigro(opts, batch_size=8)
+        previso = pigro.embed_id
+        # "uno" e' in cache sotto l'identita' PREVISTA, con un vettore che
+        # accende l'indice 0 (quello che il modello vero non produrra').
+        self._ss._salva_cache_voce(
+            previso, ["uno"], np.array([[1.0, 0.0, 0.0]], dtype=np.float32), 1.0
+        )
+        self._ss.reset_embed_cache()
+
+        with mock.patch.object(
+            self._ss, "_load_embed_model", return_value=self._finto_modello("altro/modello")
+        ):
+            out = self._ss._embed_list(pigro, ["uno", "due"], "test")
+
+        self.assertEqual(pigro.embed_id, "altro/modello|b8")
+        self.assertEqual(out[0, 0], 0.0, "il vettore stantio del principale non deve passare")
+        self.assertEqual(out[0, 2], 1.0, "il vettore e' quello del modello caricato")
+        # E la voce nuova e' salvata con l'identita' vera, non con quella prevista.
+        chiave = self._ss._embed_cache_key("altro/modello|b8", ["uno", "due"])
+        self.assertTrue((self._ss._EMBED_CACHE_DIR / f"emb_{chiave}.npz").exists())
+
+    def test_modello_non_disponibile_su_cache_vuota_solleva(self):
+        """Senza modello e senza cache l'errore arriva al chiamante, che degrada."""
+        opts = SemanticOptions(model_name="intfloat/multilingual-e5-large")
+        pigro = self._ss._embed_fn_pigro(opts, batch_size=8)
+        with (
+            mock.patch.object(self._ss, "_load_embed_model", return_value=None),
+            self.assertRaises(self._ss._ModelloEmbeddingNonDisponibile),
+        ):
+            self._ss._embed_list(pigro, ["uno"], "test")
+
+    def test_verifica_ancore_a_cache_calda_non_apre_il_modello(self):
+        """Il controllo delle ancore gira a cache piena senza modello.
+
+        Era il costo piu' grosso della run a cache calda: il modello si apriva
+        per embeddare slide ed estratti che erano gia' tutti sul disco.
+        """
+        n = 4
+        slides = [f"pagina{i} slide" for i in range(1, n + 1)]
+        words = [{"word": "probe", "start": 100.0}, {"word": "probe", "start": 200.0}]
+        anchors = {2: 100.0, 3: 200.0}
+        opts = SemanticOptions(model_name="intfloat/multilingual-e5-large")
+        # Identita' prevista dalla produzione (stesso batch di default): i
+        # vettori scritti dal finto embedder sono riusabili senza modello.
+        previso = self._ss._embed_fn_pigro(opts).embed_id
+
+        primo = verify_anchor_mapping_embedding(
+            slides,
+            words,
+            anchors,
+            total_slides=n,
+            window_seconds=40.0,
+            embed_fn=self._embed_con_identita(previso, n),
+            options=opts,
+        )
+        self._ss.reset_embed_cache()  # run nuova: solo i file restano
+
+        with mock.patch.object(
+            self._ss,
+            "_load_embed_model",
+            side_effect=AssertionError("a cache piena il modello non va aperto"),
+        ):
+            secondo = verify_anchor_mapping_embedding(
+                slides,
+                words,
+                anchors,
+                total_slides=n,
+                window_seconds=40.0,
+                options=opts,
+            )
+
+        self.assertEqual(primo, secondo)
 

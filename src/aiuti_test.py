@@ -20,8 +20,6 @@ if TYPE_CHECKING:
 
 def eseguibile_tesseract() -> str | None:
     """Il percorso di tesseract come lo trova il programma (None se manca)."""
-    import shutil
-
     nel_path = shutil.which("tesseract")
     if nel_path:
         return nel_path

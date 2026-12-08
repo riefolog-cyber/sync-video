@@ -25,6 +25,7 @@ Esegui con: python -m unittest test_codice_morto -v
 from __future__ import annotations
 
 import ast
+import re
 import unittest
 from pathlib import Path
 
@@ -144,6 +145,82 @@ def _citati_dai_test(nome: str) -> list[str]:
                 trovati.append(path.name)
                 break
     return trovati
+
+
+def _sorgenti() -> list[Path]:
+    return sorted(SRC.glob("*.py")) + sorted((SRC / "scripts").glob("*.py"))
+
+
+def _nomi_citati() -> set[str]:
+    """Ogni nome che compare nei sorgenti, come identificatore o come stringa.
+
+    Le stringhe contano: `mock.patch("main.funzione")` e le liste di nomi dei
+    test nominano una funzione senza toccarne l'AST. I commenti no (non sono
+    Costanti): una funzione citata solo in un commento resta orfana, ed e' il
+    caso da vedere.
+    """
+    citati: set[str] = set()
+    for path in _sorgenti():
+        albero = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+        for nodo in ast.walk(albero):
+            if isinstance(nodo, ast.Name):
+                citati.add(nodo.id)
+            elif isinstance(nodo, ast.Attribute):
+                citati.add(nodo.attr)
+            elif isinstance(nodo, ast.ImportFrom):
+                for alias in nodo.names:
+                    # `from m import f as _f`: importarla e' gia' un uso di f,
+                    # anche se poi la si chiama col nome locale.
+                    citati.add(alias.name.split(".")[-1])
+                    citati.add(alias.asname or alias.name.split(".")[-1])
+            elif isinstance(nodo, ast.Import):
+                for alias in nodo.names:
+                    citati.add(alias.asname or alias.name.split(".")[0])
+            elif isinstance(nodo, ast.Constant) and isinstance(nodo.value, str):
+                citati.update(parola for parola in re.split(r"\W+", nodo.value) if parola)
+    return citati
+
+
+def _funzioni_orfane() -> list[tuple[str, int, str]]:
+    """Funzioni di produzione che nessun sorgente nomina."""
+    citati = _nomi_citati()
+    orfane: list[tuple[str, int, str]] = []
+    for path in _sorgenti():
+        if path.name.startswith("test_"):
+            continue
+        albero = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+        for nodo in albero.body:
+            if isinstance(nodo, ast.FunctionDef | ast.AsyncFunctionDef) and nodo.name not in citati:
+                orfane.append((path.name, nodo.lineno, nodo.name))
+    return orfane
+
+
+class TestNessunaFunzioneOrfana(unittest.TestCase):
+    """Una funzione che nessuno nomina e' codice morto, e va tolta.
+
+    E' cosi' che e' saltata fuori `main._load_sync_report`: lo shim di
+    `pipeline_cache.load_sync_report` rimasto in piedi quando i chiamanti
+    erano gia' passati al modulo vero. Ruff e mypy non lo vedono (una funzione
+    definita non e' un import inutilizzato) e nessun test lo nominava, quindi
+    sarebbe restato a far credere che il report si leggesse da main.
+    """
+
+    def test_nessuna_funzione_di_produzione_e_orfana(self) -> None:
+        orfane = _funzioni_orfane()
+        dettaglio = ", ".join(f"{dove}:{riga} {nome}" for dove, riga, nome in orfane)
+        self.assertEqual(
+            orfane,
+            [],
+            f"funzioni che nessuno chiama, importa o nomina: {dettaglio}. "
+            f"Se servono davvero, porta '{MARCA_TEST}' nel docstring e "
+            f"registrale in ORACOLI; altrimenti si tolgono.",
+        )
+
+    def test_la_scansione_guarda_i_sorgenti(self) -> None:
+        """Senza questa rete un glob sbagliato renderebbe il test verde a vuoto."""
+        file_esaminati = [p for p in _sorgenti() if not p.name.startswith("test_")]
+        self.assertGreater(len(file_esaminati), 30)
+        self.assertIn("main.py", [p.name for p in file_esaminati])
 
 
 class TestImportCheMorira(unittest.TestCase):

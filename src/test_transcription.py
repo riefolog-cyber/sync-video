@@ -1782,6 +1782,47 @@ class TestCartellaModelloNonCancellabile(unittest.TestCase):
             with mock.patch.object(transcription, 'CACHE_DIR', cache):
                 self.assertIsNone(transcription._motivo_non_cancellabile(cartella))
 
+    def test_documentazione_del_progetto_non_si_cancella(self):
+        """`--openvino-model-dir docs` non deve eliminare la documentazione.
+
+        Prima bastava un .json qualsiasi (docs/ ne ha uno) perche' la cartella
+        passasse per "un modello": il rmtree portava via le pagine del
+        progetto. Riprodotto: `_motivo_non_cancellabile(BASE_DIR / 'docs')`
+        rispondeva None, cioe' "cancellabile".
+        """
+        motivo = transcription._motivo_non_cancellabile(transcription.BASE_DIR / 'docs')
+        self.assertIn('dentro il progetto', motivo or '')
+
+    def test_un_json_qualsiasi_non_e_un_modello(self):
+        """`docs/` contiene un .json (il diagramma) e bastava quello.
+
+        Il config di un modello resta una prova (vedi
+        test_cartella_parziale_gia_presente_viene_riscaricata): un .json
+        qualsiasi no.
+        """
+        with tempfile.TemporaryDirectory() as td:
+            cartella = Path(td) / 'architettura'
+            cartella.mkdir()
+            (cartella / 'sync-video-architecture.json').write_text('{}', encoding='utf-8')
+            motivo = transcription._motivo_non_cancellabile(cartella)
+            self.assertIn('non contiene un modello', motivo or '')
+
+    def test_struttura_del_progetto_non_si_cancella(self):
+        motivo = transcription._motivo_non_cancellabile(transcription.BASE_DIR / 'src')
+        self.assertIn('dentro il progetto', motivo or '')
+
+    def test_un_modello_dentro_il_progetto_si_puo_riscaricare(self):
+        """La guardia ferma le cartelle del progetto che non sono modelli, non
+        i pesi messi in `modelli/`: interrompere un download li' dentro e poi
+        non poterlo rifare sarebbe un vicolo cieco."""
+        with tempfile.TemporaryDirectory() as td:
+            progetto = (Path(td) / 'progetto').resolve()
+            progetto.mkdir()
+            (progetto / 'main.py').write_text('', encoding='utf-8')
+            cartella = _modello_ir_finto(progetto / 'modelli' / 'openvino')
+            with mock.patch.object(transcription, 'BASE_DIR', progetto):
+                self.assertIsNone(transcription._motivo_non_cancellabile(cartella))
+
     def test_collegamento_simbolico_non_si_cancella(self):
         with tempfile.TemporaryDirectory() as td:
             vero = Path(td) / 'vero'

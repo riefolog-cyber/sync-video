@@ -173,7 +173,6 @@ from pipeline_cache import cache_path as _cache_path_impl
 from pipeline_cache import clean_orphan_cache as _clean_orphan_cache_impl
 from pipeline_cache import file_hash as _file_hash
 from pipeline_cache import load_cache as _load_cache_impl
-from pipeline_cache import load_sync_report as _load_sync_report_impl
 from pipeline_cache import save_cache as _save_cache_impl
 from pipeline_cache import save_final_timeline as _save_final_timeline_impl
 from pipeline_cache import save_sync_report as _save_sync_report_impl
@@ -300,11 +299,6 @@ def _save_sync_report(report: dict[str, object]) -> bool:
     # marker `report_generato=True` di una precedente riuscita.
     _STATO_RUN.report_generato = scritto
     return scritto
-
-
-def _load_sync_report() -> dict[str, object] | None:
-    """Wrapper shim: vedi pipeline_cache.load_sync_report (inietta CACHE_DIR)."""
-    return _load_sync_report_impl(cache_dir=CACHE_DIR)
 
 
 def _cache_path(key: str) -> Path:

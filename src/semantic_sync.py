@@ -301,6 +301,52 @@ def _dimensione_modello(candidate: str) -> str:
     return ""
 
 
+def _cartelle_modello(candidate: str, cache_dir: Path) -> list[Path]:
+    """Le sottocartelle della cache che contengono QUESTO modello.
+
+    fastembed nomina le cartelle in due modi: `models--<org>--<repo>` (snapshot
+    huggingface) e `fast-<nome breve>` (pesi già convertiti). Si cerca il nome
+    del repository, oppure il nome breve del modello: così e5-small non
+    "copre" e5-large solo perché condividono il prefisso del nome.
+    """
+    repo = "models--" + candidate.replace("/", "--")
+    breve = candidate.rsplit("/", 1)[-1].lower()
+    try:
+        voci = [p for p in cache_dir.iterdir() if p.is_dir()]
+    except OSError:
+        return []
+    return [p for p in voci if p.name == repo or (breve and breve in p.name.lower())]
+
+
+def _modello_gia_scaricato(candidate: str, cache_dir: Path) -> bool:
+    """True se i pesi di QUESTO modello sono in cache, completi.
+
+    `config._gia_scaricato` guarda una cartella: passandogli la RADICE della
+    cache rispondeva "sì" appena c'era un modello qualsiasi. Con
+    `--semantic-model intfloat/multilingual-e5-large` su una macchina che
+    aveva già e5-small, i 2,1 GB partivano senza l'annuncio che esiste
+    proprio per quel caso (verificato: nessuna riga nel log).
+
+    Se la cache ha il layout per modello (una sottocartella per repository)
+    la risposta e' "questo modello c'e'?"; se è piatta (pesi direttamente
+    nella radice) vale il criterio di `_gia_scaricato`.
+    """
+    cartelle = _cartelle_modello(candidate, cache_dir)
+    if cartelle:
+        return any(_gia_scaricato(p) for p in cartelle)
+    try:
+        per_modello = any(
+            p.is_dir() and p.name.startswith(("models--", "fast-")) for p in cache_dir.iterdir()
+        )
+    except OSError:
+        # Cache non elencabile (non esiste ancora): vale il criterio storico.
+        return _gia_scaricato(cache_dir)
+    if per_modello:
+        # Layout per modello e questo non c'e': si scarica davvero.
+        return False
+    return _gia_scaricato(cache_dir)
+
+
 def _annuncia_download_modello(candidate: str, cache_dir: str) -> None:
     """Una riga PRIMA del download dei pesi, quando c'e' davvero da scaricare.
 
@@ -308,10 +354,11 @@ def _annuncia_download_modello(candidate: str, cache_dir: str) -> None:
     con e5-large sono 2,1 GB, e il log resta fermo sull'ultima fase calcolata,
     indistinguibile da un blocco (misurati venti minuti di silenzio, con la
     finestra che sembrava morta). Il criterio per sapere se il download parte
-    e' lo stesso del controllo spazio (`config._gia_scaricato`): una cartella
-    presente ma con file a meta' NON conta come gia' scaricata.
+    e' lo stesso del controllo spazio (`config._gia_scaricato`), applicato
+    alla cartella di QUESTO modello: una cartella presente ma con file a meta'
+    NON conta come gia' scaricata.
     """
-    if _gia_scaricato(Path(cache_dir)):
+    if _modello_gia_scaricato(candidate, Path(cache_dir)):
         return
     # "Qualche minuto" era una promessa che i fatti hanno smentito: 2,1 GB
     # a 1,5 MB/s sono venti minuti di log fermo. Chi legge "qualche minuto"
@@ -429,6 +476,95 @@ def _make_embed_fn(model: TextEmbedding, batch_size: int | None = None) -> Embed
     model_id = str(getattr(model, "model_name", "") or "")
     cast(Any, _embed).embed_id = f"{model_id}|b{batch_size}" if model_id else ""
     return _embed
+
+
+class _ModelloEmbeddingNonDisponibile(RuntimeError):
+    """Nessun modello embedding caricabile (ne' il principale ne' il fallback)."""
+
+
+class _EmbedFnPigro:
+    """EmbedFn che carica il modello fastembed al PRIMO uso, non alla nascita.
+
+    `_load_embed_model` apre una sessione ONNX da 2,1 GB: misurati 3,7 s e
+    2 GB di RAM su questa macchina. Su un rilancio identico, pero', ogni
+    vettore e' gia' in cache e il modello non viene mai interrogato: si
+    pagavano 3,7 s per rispondere "sono in cache" a una funzione che nessuno
+    chiamava (profilo di una run a cache calda: 3,7 s su 8,7 s totali, il 40%).
+
+    L'identita' (`embed_id`) e' quindi PRONOSTICATA con la stessa formula di
+    `_make_embed_fn` (modello + batch), cosi' la cache si puo' consultare
+    senza modello. Se la previsione e' sbagliata - fastembed normalizza il
+    nome, oppure si carica il modello alternativo - la lettura manca e
+    `_embed_list` riconsulta la cache con l'identita' vera: il modello si
+    carica come prima e l'unico costo e' la previsione buttata.
+    """
+
+    def __init__(
+        self,
+        model_name: str,
+        cache_dir: str | Path,
+        alternate_name: str | None = None,
+        batch_size: int | None = None,
+    ) -> None:
+        from config import DEFAULT_EMBED_BATCH
+
+        self._batch_size = DEFAULT_EMBED_BATCH if batch_size is None else batch_size
+        self._model_name = model_name
+        self._cache_dir = str(cache_dir)
+        self._alternate_name = alternate_name
+        # Stessa stringa di `_make_embed_fn`: e' l'identita' con cui i vettori
+        # vengono salvati, e senza di essa la cache non si puo' consultare.
+        self._previsto = f"{model_name}|b{self._batch_size}" if model_name else ""
+        self._fn: EmbedFn | None = None
+
+    @property
+    def embed_id(self) -> str:
+        """Identita' definitiva se il modello e' carico, altrimenti la prevista."""
+        if self._fn is not None:
+            return str(getattr(self._fn, "embed_id", "") or "")
+        return self._previsto
+
+    @property
+    def caricato(self) -> bool:
+        """True se il modello e' gia' stato caricato (il costo e' stato pagato)."""
+        return self._fn is not None
+
+    def prepara(self) -> None:
+        """Carica il modello adesso; solleva se non e' disponibile.
+
+        Serve a `_embed_list`: davanti a un vettore mancante il modello va
+        caricato PRIMA di decidere cosa riusare, perche' l'identita' vera puo'
+        smentire quella prevista e i vettori di due identita' diverse non si
+        mescolano.
+        """
+        if self._fn is not None:
+            return
+        model = _load_embed_model(
+            self._model_name,
+            self._cache_dir,
+            alternate_name=self._alternate_name,
+        )
+        if model is None:
+            raise _ModelloEmbeddingNonDisponibile(
+                f"nessun modello embedding caricabile ({self._model_name})"
+            )
+        self._fn = _make_embed_fn(model, self._batch_size)
+
+    def __call__(self, texts: Sequence[str]) -> np.ndarray:
+        self.prepara()
+        fn = self._fn
+        assert fn is not None  # prepara() lo garantisce
+        return fn(texts)
+
+
+def _embed_fn_pigro(options: SemanticOptions, batch_size: int | None = None) -> _EmbedFnPigro:
+    """EmbedFn pigro per queste opzioni (vedi `_EmbedFnPigro`)."""
+    return _EmbedFnPigro(
+        options.model_name or DEFAULT_EMBEDDING_MODEL,
+        options.cache_dir or DEFAULT_EMBEDDING_CACHE_DIR,
+        alternate_name=options.alternate_model_name or DEFAULT_EMBEDDING_MODEL_ALTERNATE,
+        batch_size=batch_size,
+    )
 
 
 def _normalizza_l2_in_place(mat: np.ndarray) -> np.ndarray:
@@ -913,6 +1049,18 @@ def _embed_list(embed_fn: EmbedFn, texts: Sequence[str], context: str) -> np.nda
     embed_id = str(getattr(embed_fn, "embed_id", "") or "")
     if embed_id and _EMBED_CACHE_ENABLED and texts:
         riusati, mancanti = _riuso_parziale(embed_id, texts)
+        if mancanti and isinstance(embed_fn, _EmbedFnPigro):
+            # Da qui il modello serve davvero: si carica ORA, e l'identita'
+            # DEFINITIVA puo' smentire quella prevista (nome normalizzato da
+            # fastembed, oppure fallback sul modello alternativo). In quel
+            # caso i vettori riusati appartengono a un'altra identita' e non
+            # si mescolano a quelli nuovi: si riconsulta la cache con
+            # l'identita' vera, e se non c'e' niente si ricalcola tutto.
+            embed_fn.prepara()
+            vera = str(getattr(embed_fn, "embed_id", "") or "")
+            if vera != embed_id:
+                embed_id = vera
+                riusati, mancanti = _riuso_parziale(embed_id, texts)
         # Tutti i testi sono gia' in cache, ma NON come questa lista esatta
         # (altrimenti `_embed_list_cached` avrebbe gia' risposto): non
         # ricalcolare niente. Il vecchio branch richiedeva `mancanti` non
@@ -1968,11 +2116,13 @@ def semantic_timeline_from_words(
 
       1. blocchi temporali dalla trascrizione raw
       2. caricamento modello fastembed (con cache locale e fallback automatico
-         sul modello alternativo se il principale non si carica)
+         sul modello alternativo se il principale non si carica), PIGRO: se i
+         vettori sono gia' tutti in cache il modello non viene aperto
       3. timeline semantica validata
 
-    Se manca fastembed o nessun modello si carica (es. primo avvio senza rete),
-    restituisce None senza interrompere: il chiamante interrompe con avviso.
+    Se manca fastembed o nessun modello si carica (es. primo avvio senza rete)
+    e la cache non basta, restituisce None senza interrompere: il chiamante
+    interrompe con avviso.
     """
     opts = options or SemanticOptions()
     log.info("   Sincronizzazione semantica: embedding slide-trascrizione...")
@@ -1991,15 +2141,10 @@ def semantic_timeline_from_words(
         )
         return None
 
-    model = _load_embed_model(
-        opts.model_name or DEFAULT_EMBEDDING_MODEL,
-        opts.cache_dir or DEFAULT_EMBEDDING_CACHE_DIR,
-        alternate_name=opts.alternate_model_name or DEFAULT_EMBEDDING_MODEL_ALTERNATE,
-    )
-    if model is None:
-        return None
-
-    embed_fn = _make_embed_fn(model)
+    # EmbedFn PIGRO: la sessione ONNX (2,1 GB, ~3,7 s) serve solo se qualche
+    # vettore manca davvero dalla cache. Su un rilancio identico non ne manca
+    # nessuno, e prima il modello si caricava lo stesso (vedi `_EmbedFnPigro`).
+    embed_fn = _embed_fn_pigro(opts)
     return semantic_timeline_from_texts(
         slide_texts,
         blocks,
@@ -2218,8 +2363,9 @@ def verify_anchor_mapping_embedding(
     sono invece ambiguità reale, non drift: niente correzione.
 
     ``embed_fn`` è iniettabile (stessa convenzione di ``semantic_timeline_from_texts``):
-    nei test si passa un embedder finto, in produzione viene caricato il
-    modello fastembed locale.
+    nei test si passa un embedder finto, in produzione arriva un `_EmbedFnPigro`,
+    che carica il modello fastembed locale solo se qualche vettore manca dalla
+    cache (un rilancio identico non apre il modello).
 
     Returns:
         Ancora corretta {slide_pdf: tempo} oppure None se non c'è un offset
@@ -2250,14 +2396,11 @@ def verify_anchor_mapping_embedding(
 
     opts = options or SemanticOptions()
     if embed_fn is None:
-        model = _load_embed_model(
-            opts.model_name or DEFAULT_EMBEDDING_MODEL,
-            opts.cache_dir or DEFAULT_EMBEDDING_CACHE_DIR,
-            alternate_name=opts.alternate_model_name or DEFAULT_EMBEDDING_MODEL_ALTERNATE,
-        )
-        if model is None:
-            return _done(None, False)
-        embed_fn = _make_embed_fn(model)
+        # Pigro: se le slide e gli estratti sono gia' in cache (rilancio
+        # identico) il modello non si carica affatto. Se manca un vettore,
+        # `_embed_list` lo carica e - se non c'e' - solleva: il `try` qui
+        # sotto degrada come prima ("embedding slide non riuscito").
+        embed_fn = _embed_fn_pigro(opts)
 
     slide_clean = [_clean_slide_text(t) for t in slide_texts[:total_slides]]
     try:

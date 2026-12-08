@@ -27,6 +27,7 @@ from typing import Any, cast
 
 from chunks import Word
 from config import (
+    _DOWNLOAD_INCOMPLETI,
     BASE_DIR,
     CACHE_DIR,
     CUDA_LIBS_REMEDY,
@@ -445,9 +446,25 @@ def openvino_model_id_ok(model_dir: Path, model_id: str) -> bool:
 
 
 # Cosa rende riconoscibile una cartella come "modello scaricato", anche a
-# meta': le stesse marche di download interrotto di `config._DOWNLOAD_INCOMPLETI`
-# piu' i file di un IR (config.json, .xml/.bin) o di una cache di pesi.
-_MARCHE_MODELLO = (".json", ".xml", ".bin", ".onnx", ".safetensors", ".incomplete", ".part", ".tmp", ".download")
+# meta': i PESI di un IR OpenVINO (.xml + .bin), di un ONNX o di una cache
+# huggingface (.safetensors/.pt/.gguf), piu' le stesse marche di download
+# interrotto di `config._DOWNLOAD_INCOMPLETI`.
+_MARCHE_PESI = (".xml", ".bin", ".onnx", ".safetensors", ".pt", ".gguf", ".model")
+# ...e i config, che `snapshot_download` scrive PRIMA dei pesi: un download
+# interrotto subito lascia solo `config.json` e senza questo la cartella
+# diventava "non un modello", cioe' non riparabile (vedi
+# test_cartella_parziale_gia_presente_viene_riscaricata).
+#
+# Non basta un .json qualsiasi: `--openvino-model-dir docs` trovava
+# `docs/sync-video-architecture.json` e considerava la documentazione "un
+# modello", quindi cancellabile.
+_MARCHE_CONFIG = ("config.json", "_config.json")
+_MARCHE_MODELLO = _MARCHE_PESI + _DOWNLOAD_INCOMPLETI + _MARCHE_CONFIG
+
+
+def _sembra_modello(voci: Sequence[Path]) -> bool:
+    """True se fra le voci ci sono i file di un modello, anche parziale."""
+    return any(p.is_file() and p.name.lower().endswith(_MARCHE_MODELLO) for p in voci)
 
 
 def _motivo_non_cancellabile(model_dir: Path) -> str | None:
@@ -458,7 +475,10 @@ def _motivo_non_cancellabile(model_dir: Path) -> str | None:
     (``--openvino-model-dir .``) il ``rmtree`` portava via il progetto, la
     cartella personale o un repository, non un modello. Si cancella solo
     roba che e' davvero un modello: dentro la cache (creata da noi), oppure
-    una cartella che contiene i file di un modello anche parziale.
+    una cartella che contiene i file di un modello anche parziale. Nel
+    progetto nemmeno quello basta: una sua cartella si tocca solo se e'
+    un modello, altrimenti `--openvino-model-dir docs` cancellava la
+    documentazione (bastava un .json perche' passasse per modello).
 
     ``None`` significa "si puo' cancellare".
     """
@@ -489,7 +509,13 @@ def _motivo_non_cancellabile(model_dir: Path) -> str | None:
         # Download mai iniziato: non c'e' niente di nessuno da perdere.
         return None
     # L'IR OpenVINO e le cache di pesi sono piatte: basta il primo livello.
-    if any(p.is_file() and p.name.lower().endswith(_MARCHE_MODELLO) for p in voci):
+    modello = _sembra_modello(voci)
+    if not modello and risolto.is_relative_to(progetto):
+        # Nel progetto una cartella che non e' un modello non si tocca:
+        # `--openvino-model-dir docs` prendeva la documentazione, che un
+        # .json faceva passare per modello. Un .json non basta piu'.
+        return "e' dentro il progetto e non e' un modello"
+    if modello:
         return None
     return "non contiene un modello OpenVINO"
 

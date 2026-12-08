@@ -115,6 +115,13 @@ sono simili e mostra quella slide in quel momento.
   python src/main.py
   ```
 - **Ambiente**: `EMBEDDING_MODEL` e `EMBEDDING_MODEL_ALTERNATE` sovrascrivibili permanentemente.
+- **Quando il modello si apre**: solo se serve. I vettori sono già in cache per
+  testo, quindi un rilancio identico non apre affatto la sessione ONNX (2,1 GB,
+  ~3,7 s misurati): la cache si consulta con l'identità *prevista* del modello
+  (nome + batch) e il caricamento parte solo davanti a un vettore mancante. Se
+  la previsione è sbagliata (fastembed normalizza il nome, o si carica il
+  fallback) la cache si riconsulta con l'identità vera e i vettori dei due
+  modelli non vengono mai mescolati: si ricalcola.
 
 ### Quale prompt usare
 
