@@ -129,6 +129,15 @@ sono simili e mostra quella slide in quel momento.
   sull'import di `main`: **1,14 s → 0,85 s** a cache del disco calda, e
   **2,99 s → 0,83 s** alla prima esecuzione dopo una pausa (sono i due pacchetti
   con più file da leggere, quindi quelli che la cache del disco aiuta di più).
+- **Bootstrap**: la verifica «i pacchetti si importano davvero» gira solo se
+  questa run ha appena installato/aggiornato qualcosa (o con
+  `SYNC_VIDEO_VERIFICA_IMPORT=1`). Su un ambiente fermo costava **1,39 s** di
+  import — e reimportava `fastembed` proprio dopo che l'avevamo reso pigro — per
+  ripetere ciò che il pin delle versioni ha già verificato. La telemetria di
+  OpenVINO si rifiuta alla prima importazione del runtime (**0,36 s → 0,013 s**,
+  e una richiesta di rete in meno); un consenso già dato non viene ribaltato, e
+  `SYNC_VIDEO_TELEMETRIA=1` la lascia attiva. Effetto complessivo misurato sulla
+  run a cache piena: **4,03 s → 3,01 s**.
 
 ### Quale prompt usare
 

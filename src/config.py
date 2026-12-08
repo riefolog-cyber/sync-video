@@ -976,6 +976,70 @@ def cuda_runtime_lib_mancante() -> str | None:
     return None
 
 
+# =====================================================================
+# TELEMETRIA OPENVINO
+# =====================================================================
+# `import openvino` manda una richiesta a Google Analytics: misurati 0,36 s di
+# attesa all'avvio, con la rete di mezzo, per un dato che non serve a
+# sincronizzare un video. Il consenso vive in un file — lo stesso che scrive
+# `opt_in_out` — e vale "1" (consenso), "0" (rifiuto); se il file non c'e' la
+# libreria manda. Qui si scrive "0" UNA volta, rispettando una scelta gia'
+# espressa.
+_TELEMETRIA_ON = frozenset({"1", "si", "true", "yes", "on"})
+
+
+def _file_consenso_telemetria() -> Path | None:
+    """Il file di consenso della telemetria OpenVINO su questa piattaforma.
+
+    Stessa posizione che calcola `openvino_telemetry.utils.opt_in_checker`
+    (`%LOCALAPPDATA%\\Intel Corporation\\openvino_telemetry` su Windows,
+    `~/intel/openvino_telemetry` altrove): leggerlo da un'altra parte non
+    avrebbe alcun effetto.
+    """
+    if sys.platform == "win32":
+        base = os.environ.get("LOCALAPPDATA")
+        if not base:
+            return None
+        return Path(base) / "Intel Corporation" / "openvino_telemetry"
+    return Path.home() / "intel" / "openvino_telemetry"
+
+
+def disattiva_telemetria_openvino() -> bool:
+    """Rifiuta la telemetria di OpenVINO, se nessuno ha gia' scelto.
+
+    Scrive ``0`` nel file di consenso che la libreria legge PRIMA di inviare.
+    Non tocca niente se il file dice gia' ``0`` (idempotente), se dice ``1``
+    (un consenso esplicito dell'utente non si ribalta) o se
+    ``SYNC_VIDEO_TELEMETRIA=1`` chiede di lasciarla attiva.
+
+    Returns:
+        True se, dopo la chiamata, il file dice "no" (o lo diceva gia').
+    """
+    if os.environ.get("SYNC_VIDEO_TELEMETRIA", "").strip().lower() in _TELEMETRIA_ON:
+        return False
+    percorso = _file_consenso_telemetria()
+    if percorso is None:
+        return False
+    try:
+        attuale = percorso.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        attuale = ""
+    if attuale == "1":
+        return False  # scelta dell'utente: non si ribalta
+    if attuale == "0":
+        return True
+    try:
+        percorso.parent.mkdir(parents=True, exist_ok=True)
+        percorso.write_text("0", encoding="utf-8")
+    except OSError as e:
+        # Cartella non scrivibile (profilo di rete, ACL): si prosegue, la
+        # telemetria resta attiva ma la run non si ferma per questo.
+        log.debug("   Telemetria OpenVINO: consenso non scrivibile (%s).", e)
+        return False
+    log.debug("   Telemetria OpenVINO disattivata: nessuna richiesta di rete all'avvio.")
+    return True
+
+
 def openvino_device_available() -> bool:
     """True se il runtime OpenVINO espone un device 'GPU' (iGPU Intel).
 
@@ -983,6 +1047,10 @@ def openvino_device_available() -> bool:
     non da' guadagno di velocita' rispetto a faster-whisper.
     """
     try:
+        # PRIMA di importare openvino: l'import manda una richiesta di
+        # telemetria (0,36 s misurati, con la rete di mezzo) che per
+        # sincronizzare un video non serve.
+        disattiva_telemetria_openvino()
         from openvino import Core
 
         return "GPU" in Core().available_devices
@@ -1795,6 +1863,22 @@ def _is_env_blocked_import(import_name: str, exc: Exception) -> bool:
     return isinstance(exc, (ImportError, RuntimeError))
 
 
+def _verifica_import_richiesta() -> bool:
+    """True se la verifica COMPLETA degli import va fatta anche senza installazioni.
+
+    ``SYNC_VIDEO_VERIFICA_IMPORT=1`` la riporta su ogni avvio: serve a chi
+    sospetta un ambiente rotto e preferisce il messaggio lungo adesso invece di
+    un traceback al primo uso (es. su un PC altrui, o dopo un `pip` esterno).
+    """
+    return os.environ.get("SYNC_VIDEO_VERIFICA_IMPORT", "").strip().lower() in {
+        "1",
+        "si",
+        "true",
+        "yes",
+        "on",
+    }
+
+
 def _ensure_pip_packages() -> None:
     """Installa/aggiorna i pacchetti richiesti e verifica che si importino.
 
@@ -1805,7 +1889,13 @@ def _ensure_pip_packages() -> None:
        e il messaggio giusto in quel caso è "X è vecchio", non "Y manca".
     2. import di ciascun pacchetto: se resta un import rotto con il pacchetto
        installato, l'errore viene mostrato per intero (con la causa radice)
-       invece di lasciar esplodere un traceback a metà avvio.
+       invece di lasciar esplodere un traceback a metà avvio. Questo passo gira
+       SOLO se qualcosa è stato appena installato/aggiornato, o se
+       ``SYNC_VIDEO_VERIFICA_IMPORT=1`` lo chiede: su un ambiente che non
+       abbiamo toccato costava 1,39 s di import a OGNI avvio (fastembed 0,86 s,
+       poi moviepy, av, onnxruntime...) per ripetere un controllo che il pin
+       delle versioni ha già fatto, e l'import che serve davvero lo fa comunque
+       il codice al primo uso.
 
     Esce con codice 1 se qualcosa resta non installabile o non importabile.
     """
@@ -1843,6 +1933,12 @@ def _ensure_pip_packages() -> None:
         log.info("   ✅ Tutti i pacchetti installati.")
 
     # --- Verifica degli import (dopo gli eventuali aggiornamenti) ---
+    # Solo su un ambiente che questa run ha toccato: vedi il docstring. Il
+    # controllo costa 1,39 s di import e su una macchina sana non aggiunge
+    # niente a cio' che il pin delle versioni ha gia' verificato.
+    if not to_install and not _verifica_import_richiesta():
+        log.debug("   Verifica degli import saltata: nessun pacchetto installato in questa run.")
+        return
     broken = []
     for import_name, pip_req in _active_required_packages().items():
         try:
@@ -2044,7 +2140,8 @@ def bootstrap(*, ignora_spazio: bool = False, whisper_model: str | None = None) 
         sys.exit(1)
     _rifiuta_python_troppo_recente()
 
-    # --- Pip packages (assenti, vecchi, o non importabili) ---
+    # --- Pip packages (assenti o vecchi; "non importabili" solo se qualcosa
+    # e' stato appena installato, vedi `_ensure_pip_packages`) ---
     _ensure_pip_packages()
 
     # --- Tesseract OCR ---

@@ -15,7 +15,7 @@
 | `TesseractError: language 'ita' not found` | `ita.traineddata` **non è incluso** nel repo: viene scaricato automaticamente al primo avvio in `tessdata/` (cartella gitignored). Se il download è fallito, rilancia `genera_video.bat` con la rete disponibile; se vuoi metterlo a mano, il file va in `tessdata/ita.traineddata` |
 | `ModuleNotFoundError` | `pip install -r requirements.txt` |
 | `ImportError: C extension: None not built` o `Please upgrade numpy to >= 1.26.0` | numpy troppo vecchio per pandas (dipendenza di pytesseract): `pip install -U "numpy>=1.26.0"`. Il bootstrap lo rileva e lo ripara da solo prima di usare l'OCR |
-| `Pacchetti installati ma non importabili` | Un'altra installazione ha cambiato una versione nel Python globale (condiviso con altri progetti): `python -m pip check` elenca i conflitti, poi `pip install -U <pacchetto>` |
+| `Pacchetti installati ma non importabili` | Un'altra installazione ha cambiato una versione nel Python globale (condiviso con altri progetti): `python -m pip check` elenca i conflitti, poi `pip install -U <pacchetto>`. Questo controllo gira **dopo un'installazione** del bootstrap (o quando lo chiedi con `SYNC_VIDEO_VERIFICA_IMPORT=1`): su un ambiente fermo costa 1,39 s di import a ogni avvio, quindi non viene ripetuto a vuoto |
 | Il programma smette di partire senza aver toccato il codice | L'ambiente condiviso è cambiato: `python -m pip check`. Per non rivederlo più: `crea_venv.bat` (ambiente dedicato, immune alle installazioni altrui) |
 | Sincronizzazione fallita | Similarità troppo bassa. Verifica che l'audio parli dei contenuti delle slide |
 | Timeline sbagliata | Prova `--flow audio-slide` o aggiungi ancore "slide N" nell'audio |

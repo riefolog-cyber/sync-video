@@ -256,6 +256,10 @@ class TestEnsurePipPackages(unittest.TestCase):
             mock.patch("config._installed_version", side_effect=self._versioni()),
             mock.patch("config._try_pip_install") as pip,
             mock.patch("builtins.__import__", side_effect=import_guardato),
+            # Il messaggio si produce quando la verifica gira: dopo
+            # un'installazione (vedi `test_dopo_un_aggiornamento_la_verifica_gira`)
+            # o quando la si chiede esplicitamente, come qui.
+            mock.patch.dict(os.environ, {"SYNC_VIDEO_VERIFICA_IMPORT": "1"}),
             mock.patch("config.log") as log,
             self.assertRaises(SystemExit),
         ):
@@ -279,10 +283,69 @@ class TestEnsurePipPackages(unittest.TestCase):
             mock.patch("config._installed_version", side_effect=self._versioni()),
             mock.patch("config._try_pip_install") as pip,
             mock.patch("builtins.__import__", side_effect=import_guardato),
+            mock.patch.dict(os.environ, {"SYNC_VIDEO_VERIFICA_IMPORT": "1"}),
             mock.patch("config.log"),
         ):
             config._ensure_pip_packages()  # non deve uscire
         pip.assert_not_called()
+
+    def test_ambiente_sano_non_importa_i_pacchetti(self):
+        """Il caso normale: niente da installare, nessun import di verifica.
+
+        Misurato il 08/12: quella verifica costava 1,39 s a OGNI avvio
+        (fastembed 0,86 s, poi moviepy, av, onnxruntime) per ripetere un
+        controllo che il pin delle versioni ha gia' fatto.
+        """
+        import_reale = builtins.__import__
+
+        def import_guardato(name, *args, **kwargs):
+            if name in config._REQUIRED_PACKAGES:
+                raise AssertionError(f"verifica degli import non attesa: {name} importato")
+            return import_reale(name, *args, **kwargs)
+
+        with (
+            mock.patch("config._installed_version", side_effect=self._versioni()),
+            mock.patch("config._try_pip_install"),
+            mock.patch("builtins.__import__", side_effect=import_guardato),
+            mock.patch.dict(os.environ, {"SYNC_VIDEO_VERIFICA_IMPORT": ""}),
+            mock.patch("config.log"),
+        ):
+            config._ensure_pip_packages()  # non deve importare niente
+
+    def test_dopo_un_aggiornamento_la_verifica_gira(self):
+        """Se questa run ha toccato l'ambiente, la verifica si fa.
+
+        E' la rete di sicurezza per il caso del 16/09: dopo un `pip install -U`
+        un pacchetto puo' restare rotto, e il messaggio giusto e' quello lungo.
+        """
+        import types
+
+        visti: list[str] = []
+        import_reale = builtins.__import__
+
+        def import_guardato(name, *args, **kwargs):
+            if name in config._REQUIRED_PACKAGES:
+                visti.append(name)
+                return types.ModuleType(name)  # niente import vero: il test resta veloce
+            return import_reale(name, *args, **kwargs)
+
+        with (
+            mock.patch("config._installed_version", side_effect=self._versioni(numpy_vecchio=True)),
+            mock.patch("config._try_pip_install", return_value=True),
+            mock.patch("builtins.__import__", side_effect=import_guardato),
+            mock.patch.dict(os.environ, {"SYNC_VIDEO_VERIFICA_IMPORT": ""}),
+            mock.patch("config.log"),
+        ):
+            config._ensure_pip_packages()
+        self.assertEqual(visti, list(config._active_required_packages()))
+
+    def test_la_verifica_si_puo_chiedere_con_la_variabile(self):
+        for valore in ("1", "true", "SI", "yes", "on", " 1 "):
+            with mock.patch.dict(os.environ, {"SYNC_VIDEO_VERIFICA_IMPORT": valore}):
+                self.assertTrue(config._verifica_import_richiesta(), valore)
+        for valore in ("", "0", "no", "boh"):
+            with mock.patch.dict(os.environ, {"SYNC_VIDEO_VERIFICA_IMPORT": valore}):
+                self.assertFalse(config._verifica_import_richiesta(), valore)
 
 
 class TestLoadEnvFile(unittest.TestCase):
