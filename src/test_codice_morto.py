@@ -26,8 +26,11 @@ from __future__ import annotations
 
 import ast
 import re
+import tempfile
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
+from unittest import mock
 
 import semantic_sync
 import timeline
@@ -98,7 +101,7 @@ def _import_vietati() -> tuple[list[tuple[str, str]], int]:
     esaminati = 0
     for path in sorted(SRC.glob("*.py")) + sorted((SRC / "scripts").glob("*.py")):
         esaminati += 1
-        albero = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+        albero = _albero(path)
         for nodo in ast.walk(albero):
             nomi: list[str] = []
             riga = 0
@@ -120,7 +123,7 @@ def _funzioni_marcate() -> set[str]:
     for path in sorted(SRC.glob("*.py")) + sorted((SRC / "scripts").glob("*.py")):
         if path.name.startswith("test_"):
             continue
-        albero = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+        albero = _albero(path)
         for nodo in ast.walk(albero):
             if not isinstance(nodo, ast.FunctionDef | ast.AsyncFunctionDef):
                 continue
@@ -131,7 +134,7 @@ def _funzioni_marcate() -> set[str]:
 
 def _chiamate_da_main() -> set[str]:
     """Nomi chiamati dal file d'ingresso, esclusi i suoi import."""
-    albero = ast.parse((SRC / "main.py").read_text(encoding="utf-8"))
+    albero = _albero(SRC / "main.py")
     chiamati: set[str] = set()
     for nodo in ast.walk(albero):
         if not isinstance(nodo, ast.Call):
@@ -149,7 +152,7 @@ def _citati_dai_test(nome: str) -> list[str]:
     """
     trovati: list[str] = []
     for path in sorted(SRC.glob("test_*.py")):
-        albero = ast.parse(path.read_text(encoding="utf-8"))
+        albero = _albero(path)
         for nodo in ast.walk(albero):
             if not isinstance(nodo, ast.Call):
                 continue
@@ -165,17 +168,51 @@ def _sorgenti() -> list[Path]:
     return sorted(SRC.glob("*.py")) + sorted((SRC / "scripts").glob("*.py"))
 
 
-def _nomi_citati() -> set[str]:
+_ALBERI: dict[Path, ast.Module] = {}
+
+
+def _albero(path: Path) -> ast.Module:
+    """AST del file, analizzato una volta sola se e' un sorgente del progetto.
+
+    Ogni rilevatore rileggeva gli stessi ~200 file (funzioni, classi, metodi,
+    globali, import vietati): il modulo di test passava da 5 s a 10 s solo per
+    questo. I file NON del progetto (quelli finti dei test, che vengono
+    riscritti) si rileggono ogni volta: un AST memorizzato restituirebbe il
+    contenuto vecchio e un test passerebbe per il motivo sbagliato.
+    """
+    risolto = path.resolve()
+    del_progetto = risolto == SRC.resolve() or SRC.resolve() in risolto.parents
+    if del_progetto and risolto in _ALBERI:
+        return _ALBERI[risolto]
+    albero = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+    if del_progetto:
+        _ALBERI[risolto] = albero
+    return albero
+
+
+_CACHE_CITATI: set[str] | None = None
+_CACHE_LETTI: set[str] | None = None
+
+
+def _nomi_citati(extra: Sequence[Path] = ()) -> set[str]:
     """Ogni nome che compare nei sorgenti, come identificatore o come stringa.
 
     Le stringhe contano: `mock.patch("main.funzione")` e le liste di nomi dei
     test nominano una funzione senza toccarne l'AST. I commenti no (non sono
     Costanti): una funzione citata solo in un commento resta orfana, ed e' il
     caso da vedere.
+
+    ``extra``: sorgenti in piu' da guardare (i test se ne servono per provare
+    che i rilevatori funzionino davvero, su un file finto). Con ``extra`` vuoto
+    il risultato si ricorda: i sorgenti non cambiano durante una run di test e
+    ogni rilevatore li richiede.
     """
+    global _CACHE_CITATI
+    if not extra and _CACHE_CITATI is not None:
+        return _CACHE_CITATI
     citati: set[str] = set()
-    for path in _sorgenti():
-        albero = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+    for path in list(_sorgenti()) + list(extra):
+        albero = _albero(path)
         for nodo in ast.walk(albero):
             if isinstance(nodo, ast.Name):
                 citati.add(nodo.id)
@@ -192,6 +229,8 @@ def _nomi_citati() -> set[str]:
                     citati.add(alias.asname or alias.name.split(".")[0])
             elif isinstance(nodo, ast.Constant) and isinstance(nodo.value, str):
                 citati.update(parola for parola in re.split(r"\W+", nodo.value) if parola)
+    if not extra:
+        _CACHE_CITATI = citati
     return citati
 
 
@@ -205,7 +244,7 @@ def _funzioni_orfane() -> list[tuple[str, int, str]]:
     for path in _sorgenti():
         if path.name.startswith("test_"):
             continue
-        albero = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+        albero = _albero(path)
         for nodo in albero.body:
             if not isinstance(nodo, ast.FunctionDef | ast.AsyncFunctionDef):
                 continue
@@ -213,6 +252,113 @@ def _funzioni_orfane() -> list[tuple[str, int, str]]:
                 continue
             orfane.append((path.name, nodo.lineno, nodo.name))
     return orfane
+
+
+# Globali ammessi a restare scritti-e-mai-letti: nome -> perche'. Vuoto oggi;
+# un'eccezione va motivata qui, non in un commento sparso nel modulo.
+GLOBALI_ESENTI: dict[str, str] = {}
+
+
+def _percorsi_da_esaminare(percorsi: Sequence[Path] | None) -> list[Path]:
+    """I file da controllare: quelli di produzione, o quelli passati dai test."""
+    if percorsi is not None:
+        return list(percorsi)
+    return [p for p in _sorgenti() if not p.name.startswith("test_")]
+
+
+def _letture(extra: Sequence[Path] = ()) -> set[str]:
+    """Nomi LETTI davvero: `X`, `modulo.X` e `X += 1`.
+
+    Un `global X` non e' una lettura. E' il buco che nascondeva
+    `semantic_sync._TEXT_EMBEDDING`: scritto una volta, mai usato, invisibile a
+    ruff (una globale assegnata non e' un import inutilizzato) e a mypy.
+    """
+    global _CACHE_LETTI
+    if not extra and _CACHE_LETTI is not None:
+        return _CACHE_LETTI
+    letti: set[str] = set()
+    for path in list(_sorgenti()) + list(extra):
+        albero = _albero(path)
+        for nodo in ast.walk(albero):
+            if isinstance(nodo, ast.Name) and isinstance(nodo.ctx, ast.Load):
+                letti.add(nodo.id)
+            elif isinstance(nodo, ast.Attribute) and isinstance(nodo.ctx, ast.Load):
+                letti.add(nodo.attr)
+            elif isinstance(nodo, ast.AugAssign) and isinstance(nodo.target, ast.Name):
+                letti.add(nodo.target.id)
+    if not extra:
+        _CACHE_LETTI = letti
+    return letti
+
+
+def _nome_assegnato(nodo: ast.stmt) -> str | None:
+    """Il nome legato da `X = ...` / `X: T = ...`, o None."""
+    if isinstance(nodo, ast.AnnAssign) and isinstance(nodo.target, ast.Name):
+        return nodo.target.id
+    if isinstance(nodo, ast.Assign) and len(nodo.targets) == 1:
+        target = nodo.targets[0]
+        if isinstance(target, ast.Name):
+            return target.id
+    return None
+
+
+def _globali_morti(percorsi: Sequence[Path] | None = None) -> list[tuple[str, int, str]]:
+    """Globali di modulo assegnati e mai letti (esclusi i dunder)."""
+    da_esaminare = _percorsi_da_esaminare(percorsi)
+    letti = _letture(list(percorsi) if percorsi is not None else ())
+    morti: list[tuple[str, int, str]] = []
+    for path in da_esaminare:
+        albero = _albero(path)
+        for nodo in albero.body:
+            nome = _nome_assegnato(nodo)
+            if nome is None or nome.startswith("__"):
+                continue
+            if nome in letti or nome in GLOBALI_ESENTI:
+                continue
+            morti.append((path.name, nodo.lineno, nome))
+    return morti
+
+
+def _classi_morte(percorsi: Sequence[Path] | None = None) -> list[tuple[str, int, str]]:
+    """Classi di produzione che nessun sorgente nomina (marca esclusa)."""
+    da_esaminare = _percorsi_da_esaminare(percorsi)
+    citati = _nomi_citati(list(percorsi) if percorsi is not None else ())
+    morte: list[tuple[str, int, str]] = []
+    for path in da_esaminare:
+        albero = _albero(path)
+        for nodo in albero.body:
+            if not isinstance(nodo, ast.ClassDef) or nodo.name in citati:
+                continue
+            doc = ast.get_docstring(nodo) or ""
+            if MARCA in doc or MARCA_TEST in doc:
+                continue
+            morte.append((path.name, nodo.lineno, nodo.name))
+    return morte
+
+
+def _metodi_morti(percorsi: Sequence[Path] | None = None) -> list[tuple[str, int, str]]:
+    """Metodi che nessuno nomina, esclusi dunder (protocollo) e `test_*`.
+
+    Un metodo si nomina anche da una stringa (`patch.object(x, "metodo")`) o
+    come attributo (`x.metodo()`): `_nomi_citati` guarda tutte e due.
+    """
+    da_esaminare = _percorsi_da_esaminare(percorsi)
+    citati = _nomi_citati(list(percorsi) if percorsi is not None else ())
+    morti: list[tuple[str, int, str]] = []
+    for path in da_esaminare:
+        albero = _albero(path)
+        for classe in albero.body:
+            if not isinstance(classe, ast.ClassDef):
+                continue
+            for nodo in classe.body:
+                if not isinstance(nodo, ast.FunctionDef | ast.AsyncFunctionDef):
+                    continue
+                if nodo.name.startswith("__") or nodo.name.startswith("test_"):
+                    continue
+                if nodo.name in citati:
+                    continue
+                morti.append((path.name, nodo.lineno, f"{classe.name}.{nodo.name}"))
+    return morti
 
 
 class TestNessunaFunzioneOrfana(unittest.TestCase):
@@ -253,6 +399,98 @@ class TestNessunaFunzioneOrfana(unittest.TestCase):
         self.assertFalse(_e_hook_di_protocollo("durata_audio"))
         self.assertFalse(_e_hook_di_protocollo("__getattrx__"))
         self.assertEqual(len(PROTOCOLLO_PYTHON), 5)
+
+
+class TestAltroCodiceMorto(unittest.TestCase):
+    """Il rilevatore guardava solo le FUNZIONI di modulo. Mancava il resto.
+
+    E' cosi' che e' passata `semantic_sync._TEXT_EMBEDDING`: una globale scritta
+    una volta e mai letta, introdotta proprio per rendere pigro fastembed.
+    Ruff non la vede (una globale assegnata non e' un import inutilizzato),
+    mypy nemmeno (il tipo e' corretto), e "nessuno la nomina" era falso: la
+    nomina il `global` che la assegna. Qui la si cerca per LETTURE.
+    """
+
+    def _dettaglio(self, voci: list[tuple[str, int, str]]) -> str:
+        return ", ".join(f"{dove}:{riga} {nome}" for dove, riga, nome in voci)
+
+    def test_nessun_globale_scritto_e_mai_letto(self) -> None:
+        morti = _globali_morti()
+        self.assertEqual(
+            morti,
+            [],
+            f"globali assegnate e mai lette: {self._dettaglio(morti)}. "
+            "Se servono davvero, registrale in GLOBALI_ESENTI con il motivo; "
+            "altrimenti si tolgono.",
+        )
+
+    def test_nessuna_classe_morta(self) -> None:
+        morte = _classi_morte()
+        self.assertEqual(
+            morte,
+            [],
+            f"classi che nessuno nomina: {self._dettaglio(morte)}. "
+            f"Se servono davvero, porta '{MARCA_TEST}' nel docstring o "
+            "registrale in ORACOLI; altrimenti si tolgono.",
+        )
+
+    def test_nessun_metodo_morto(self) -> None:
+        morti = _metodi_morti()
+        self.assertEqual(
+            morti,
+            [],
+            f"metodi che nessuno nomina: {self._dettaglio(morti)}. "
+            "Un metodo si nomina anche da una stringa "
+            "(`patch.object(x, \"metodo\")`): se serve davvero, dagliene una.",
+        )
+
+    def test_i_rilevatori_trovano_davvero(self) -> None:
+        """Con un file finto e nessuna citazione: devono trovarli tutti."""
+        import test_codice_morto
+
+        with tempfile.TemporaryDirectory() as td:
+            finto = Path(td) / "finto_modulo.py"
+            finto.write_text(
+                "MAI_LETTO = 1\n"
+                "\n"
+                "\n"
+                "class MaiUsata:\n"
+                "    pass\n"
+                "\n"
+                "\n"
+                "class ConMetodo:\n"
+                "    def mai_chiamato(self):\n"
+                "        pass\n",
+                encoding="utf-8",
+            )
+            # I nomi del file finto compaiono in QUESTO test (come stringhe), e
+            # per il rilevatore una stringa e' una citazione: si azzera il
+            # registro per vedere se la scansione li trova davvero.
+            with mock.patch.object(test_codice_morto, "_nomi_citati", return_value=set()):
+                self.assertIn("MaiUsata", [n for _, _, n in _classi_morte([finto])])
+                self.assertIn(
+                    "ConMetodo.mai_chiamato", [n for _, _, n in _metodi_morti([finto])]
+                )
+            self.assertIn("MAI_LETTO", [n for _, _, n in _globali_morti([finto])])
+
+            # ...e una lettura vera non deve essere segnalata.
+            finto.write_text("LETTO = 1\nprint(LETTO)\n", encoding="utf-8")
+            self.assertNotIn("LETTO", [n for _, _, n in _globali_morti([finto])])
+
+    def test_un_global_assegnato_non_e_una_lettura(self) -> None:
+        """`global X` + `X = ...` non contano come uso: e' il buco da chiudere."""
+        with tempfile.TemporaryDirectory() as td:
+            finto = Path(td) / "finto_global.py"
+            finto.write_text(
+                "CONTATORE = 0\n"
+                "\n"
+                "\n"
+                "def incrementa():\n"
+                "    global CONTATORE\n"
+                "    CONTATORE = 1\n",
+                encoding="utf-8",
+            )
+            self.assertIn("CONTATORE", [n for _, _, n in _globali_morti([finto])])
 
 
 class TestImportCheMorira(unittest.TestCase):

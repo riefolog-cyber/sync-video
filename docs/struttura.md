@@ -52,7 +52,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2055 test)
+# Test (suite completa, unittest - 2060 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Type-check (mypy: codice di produzione e test, tranne la deny-list in mypy.ini;
@@ -72,6 +72,15 @@ default resta verde. I `try/except Exception` difensivi (fallback robusti: rete
 irraggiungibile, cache corrotta, embedding fallito) non vanno "stretti" senza
 motivo: `ruff.toml` li esclude da BLE001 file per file (probe hardware e rete,
 fallback OCR, bootstrap).
+
+`test_codice_morto.py` è il guard-rail che ruff e mypy non coprono: cerca
+funzioni, **classi, metodi e globali** che nessun sorgente nomina (per le
+globali conta le *letture*: un `global X` che assegna non è un uso), più gli
+import di API rimosse. Le eccezioni legittime si registrano in `ORACOLI`
+(funzioni) o in `GLOBALI_ESENTI` (globali) con il motivo scritto accanto — e un
+test verifica che il registro non sia decorativo. L'esenzione per gli hook che
+invoca Python (`__getattr__`, PEP 562) è chiusa: qualunque altro nome resta
+sorvegliato.
 
 ### File generati (temporanei, auto-puliti)
 

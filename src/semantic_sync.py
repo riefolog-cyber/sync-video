@@ -64,7 +64,6 @@ if TYPE_CHECKING:  # pragma: no cover - serve solo al type-check
     from fastembed import TextEmbedding
 
 
-_TEXT_EMBEDDING: Any = None
 # None = non ancora provato, False = provato e non c'e', True = importato.
 _HAS_FASTEMBED: bool | None = None
 
@@ -75,14 +74,17 @@ def _text_embedding() -> Any:
     L'import costa ~1,6 s su ogni avvio e la maggior parte delle run non ha
     bisogno di nessun vettore nuovo (il modello si apre solo se un testo manca
     dalla cache, vedi `_EmbedFnPigro`): chi importa questo modulo non paga piu'
-    quel tempo se non lo usa.
+    quel tempo se non lo usa. Dopo il primo import la funzione costa un lookup
+    in `sys.modules`, quindi non serve una cache propria.
 
     Se qualcuno ha gia' scritto `TextEmbedding` nel namespace (i test fanno
     `patch("semantic_sync.TextEmbedding", ...)` e
     `patch.object(semantic_sync.TextEmbedding, ...)`) si restituisce QUELLA, non
-    la classe importata: il patch deve continuare a funzionare.
+    la classe importata: il patch deve continuare a funzionare. Per questo il
+    valore NON viene copiato altrove: un finto memorizzato qui sopravviverebbe
+    alla fine del patch e avvelenerebbe i test successivi.
     """
-    global _TEXT_EMBEDDING, _HAS_FASTEMBED
+    global _HAS_FASTEMBED
     iniettata = globals().get("TextEmbedding")
     if iniettata is not None:
         return iniettata
@@ -93,7 +95,6 @@ def _text_embedding() -> Any:
     except Exception:  # noqa: BLE001 - fastembed puo' mancare o essere rotto
         _HAS_FASTEMBED = False
         return None
-    _TEXT_EMBEDDING = classe
     _HAS_FASTEMBED = True
     return classe
 
