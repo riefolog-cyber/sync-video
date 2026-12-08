@@ -4,9 +4,13 @@ FASE 4 — Assemblaggio video con MoviePy.
 Include riconciliazione timeline e supporto per transizioni.
 """
 
+from __future__ import annotations
+
 import atexit
+import importlib
 import math
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -16,15 +20,13 @@ from collections.abc import Sequence
 from contextlib import suppress
 from glob import escape as _glob_escape
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
-from moviepy import (
-    AudioFileClip,
-    ImageClip,
-    concatenate_videoclips,
-)
 from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
+
+if TYPE_CHECKING:  # pragma: no cover - serve solo al type-check
+    from moviepy import AudioFileClip
 
 from config import (
     DEFAULT_VIDEO_BUFFER_SEC,
@@ -36,6 +38,39 @@ from config import (
 )
 from hardware import encoder_args
 from video_riuso import chiave_video, segna_video, video_riutilizzabile
+
+# MoviePy NON si importa qui: costa 0,76 s misurati su OGNI avvio, e serve solo
+# al motore `moviepy` (transizioni/crossfade) e al ripiego WAV dell'audio. Il
+# motore di default e' ffmpeg, che non lo tocca. I nomi restano raggiungibili
+# (`video.AudioFileClip`: i test li patchano) e il modulo li legge con
+# `_moviepy(...)`, che importa la libreria al primo uso vero.
+_MOVIEPY_NOMI = ("AudioFileClip", "ImageClip", "VideoFileClip", "concatenate_videoclips")
+
+
+def _moviepy(nome: str) -> Any:
+    """Un nome di MoviePy, importando la libreria al primo uso.
+
+    `globals()` viene consultato PRIMA dell'import: cosi' un test che fa
+    `patch.object(video, "AudioFileClip", ...)` vede il suo finto oggetto
+    invece della classe vera, e la pigrizia non diventa un vincolo sui test.
+    """
+    valore = globals().get(nome)
+    if valore is not None:
+        return valore
+    modulo = importlib.import_module("moviepy")
+    for altro in _MOVIEPY_NOMI:
+        # Solo i nomi VUOTI vengono riempiti: un finto iniettato da un test (o
+        # un None messo apposta) non va sovrascritto.
+        if globals().get(altro) is None:
+            globals()[altro] = getattr(modulo, altro)
+    return globals()[nome]
+
+
+def __getattr__(nome: str) -> Any:
+    """`video.AudioFileClip` (e gli altri) esistono ancora: import pigro, PEP 562."""
+    if nome in _MOVIEPY_NOMI:
+        return _moviepy(nome)
+    raise AttributeError(f"module {__name__!r} has no attribute {nome!r}")
 
 
 # =====================================================================
@@ -339,14 +374,22 @@ def _cartella_audio_compat() -> Path:
     return _AUDIO_COMPAT_DIR
 
 
-def _ha_traccia_audio(percorso: Path) -> bool:
-    """True se ffmpeg vede almeno una traccia audio nel file.
+# `Duration: 00:16:24.00` nell'output di `ffmpeg -i` (che non decodifica nulla:
+# legge l'intestazione del contenitore). E' la durata senza MoviePy.
+_DURATA_RE = re.compile(r"Duration:\s*(\d+):(\d\d):(\d\d(?:[.,]\d+)?)")
 
-    Un MP4 puo' essere solo video (nessun `Audio:` fra gli stream): e' il
-    caso reale che faceva morire `AudioFileClip` con `KeyError:
-    'audio_bitrate'`, un messaggio che non dice niente a chi lo legge. In
-    caso di dubbio risponde True: la conversione tentera' comunque e sara'
-    lei a riportare l'errore vero.
+
+def _info_ffmpeg(percorso: Path) -> tuple[float | None, bool]:
+    """(durata in secondi, c'e' una traccia audio) dal solo `ffmpeg -i`.
+
+    Un sottoprocesso e nessuna decodifica: si legge l'intestazione del
+    contenitore. Serve a NON aprire MoviePy per una durata, perche' l'import
+    costa 0,76 s e `AudioFileClip` avvia comunque un altro ffmpeg.
+
+    In caso di guasto dell'ambiente (ffmpeg assente) si risponde ``(None,
+    True)``: "non lo so", e il chiamante ripiega su MoviePy come prima. Su un
+    MP4 senza audio `Duration:` c'e' lo stesso (e' la durata del video), per
+    questo la traccia si controlla a parte.
     """
     try:
         esito = subprocess.run(
@@ -356,8 +399,56 @@ def _ha_traccia_audio(percorso: Path) -> bool:
             timeout=60,
         )
     except (OSError, subprocess.SubprocessError):
-        return True
-    return "Audio:" in (esito.stderr or "")
+        return None, True
+    testo = esito.stderr or ""
+    trovata = _DURATA_RE.search(testo)
+    durata: float | None = None
+    if trovata:
+        ore = int(trovata.group(1))
+        minuti = int(trovata.group(2))
+        secondi = float(trovata.group(3).replace(",", "."))
+        valore = ore * 3600 + minuti * 60 + secondi
+        # `Duration: N/A` non combacia con la regex; uno zero non e' una durata.
+        durata = valore if valore > 0 else None
+    return durata, "Audio:" in testo
+
+
+def _ha_traccia_audio(percorso: Path) -> bool:
+    """True se ffmpeg vede almeno una traccia audio nel file.
+
+    Un MP4 puo' essere solo video (nessun `Audio:` fra gli stream): e' il
+    caso reale che faceva morire `AudioFileClip` con `KeyError:
+    'audio_bitrate'`, un messaggio che non dice niente a chi lo legge. In
+    caso di dubbio risponde True: la conversione tentera' comunque e sara'
+    lei a riportare l'errore vero.
+    """
+    return _info_ffmpeg(percorso)[1]
+
+
+def durata_audio(audio_path: Path | str) -> float:
+    """Durata dell'audio in secondi, SENZA aprire MoviePy.
+
+    Sulla run normale e' l'unico dato che serve dall'audio prima della
+    trascrizione, e aprirlo con MoviePy costava l'import della libreria (0,76 s)
+    piu' la costruzione di un `AudioFileClip`. Qui basta l'header letto da
+    `ffmpeg -i`: stesso valore, nessun lettore aperto, nessun import.
+
+    Raises:
+        RuntimeError: il file non ha una traccia audio (stesso messaggio del
+            percorso MoviePy: chi legge deve capire cosa fare), oppure ffmpeg
+            non sa dire la durata. In entrambi i casi il chiamante ripiega su
+            `apri_audio_clip`, che e' la strada di sempre.
+    """
+    percorso = Path(audio_path)
+    durata, ha_audio = _info_ffmpeg(percorso)
+    if not ha_audio:
+        raise RuntimeError(
+            f"Il file '{percorso}' non contiene una traccia audio: estrai "
+            "l'audio o passa il file audio separato con --audio."
+        )
+    if durata is None:
+        raise RuntimeError(f"Durata non leggibile da ffmpeg per '{percorso}'")
+    return durata
 
 
 def apri_audio_clip(audio_path: Path | str) -> AudioFileClip:
@@ -379,7 +470,7 @@ def apri_audio_clip(audio_path: Path | str) -> AudioFileClip:
         chiave = ""
     comodo = _AUDIO_COMPAT.get(chiave) if chiave else None
     if comodo is not None and comodo.exists():
-        return AudioFileClip(str(comodo))
+        return _moviepy("AudioFileClip")(str(comodo))
     # Il controllo viene PRIMA: se non c'e' traccia audio, `AudioFileClip`
     # fallisce dentro `FFMPEG_AudioReader.__init__` e la sua `__del__` stampa a
     # sua volta "Exception ignored ... no attribute 'proc'" — un traceback
@@ -392,7 +483,7 @@ def apri_audio_clip(audio_path: Path | str) -> AudioFileClip:
         )
     errore: Exception | None = None
     try:
-        return AudioFileClip(str(percorso))
+        return _moviepy("AudioFileClip")(str(percorso))
     except (KeyError, OSError, TypeError, ValueError, AttributeError) as e:
         errore = e
     fd, nome = tempfile.mkstemp(prefix="audio-", suffix=".wav", dir=str(_cartella_audio_compat()))
@@ -416,7 +507,7 @@ def apri_audio_clip(audio_path: Path | str) -> AudioFileClip:
         coda = " | ".join((esito.stderr or "").strip().splitlines()[-3:])
         raise RuntimeError(f"Impossibile convertire l'audio '{percorso}': {coda}")
     try:
-        clip = AudioFileClip(str(wav))
+        clip = _moviepy("AudioFileClip")(str(wav))
     except (KeyError, OSError, TypeError, ValueError, AttributeError) as e:
         raise RuntimeError(f"Impossibile leggere l'audio '{percorso}' dopo la conversione: {e}") from e
     if chiave:
@@ -975,14 +1066,20 @@ def _build_video_moviepy(
     # percorso ffmpeg e dalla verifica frame-vs-slide.
     arrays = [_resize_for_video(p, *DEFAULT_VIDEO_RES) for p in slide_files]
     canvas_w, canvas_h = _canvas_size([(a.shape[1], a.shape[0]) for a in arrays])
+    # Un solo punto d'ingresso per MoviePy: qui la libreria viene importata (una
+    # volta sola) e da qui in poi si usano questi riferimenti, che sono quelli
+    # iniettati da un eventuale test.
+    image_clip = _moviepy("ImageClip")
+    concatena = _moviepy("concatenate_videoclips")
+    audio_class = _moviepy("AudioFileClip")
     clips = [
-        ImageClip(np.asarray(_letterbox(Image.fromarray(arr), canvas_w, canvas_h))).with_duration(
+        image_clip(np.asarray(_letterbox(Image.fromarray(arr), canvas_w, canvas_h))).with_duration(
             durations[i]
         )
         for i, arr in enumerate(arrays)
     ]
 
-    if isinstance(audio_source, AudioFileClip):
+    if isinstance(audio_source, audio_class):
         # Clip di proprietà del chiamante: NON va chiusa qui
         audio_clip = audio_source
         own_audio = False
@@ -1004,10 +1101,10 @@ def _build_video_moviepy(
     video_clip = None
     try:
         if transition_duration > 0 and len(clips) > 1:
-            video_clip = concatenate_videoclips(clips, method="compose", padding=-transition_duration)
+            video_clip = concatena(clips, method="compose", padding=-transition_duration)
             log.info("   Transizioni applicate (%.1fs crossfade).", transition_duration)
         else:
-            video_clip = concatenate_videoclips(clips, method="chain")
+            video_clip = concatena(clips, method="chain")
 
         video_clip = video_clip.with_audio(audio_clip)
 

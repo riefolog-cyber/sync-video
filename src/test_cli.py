@@ -361,11 +361,16 @@ class TestAvvisoMaterialePocoDenso(unittest.TestCase):
     def test_usa_la_durata_gia_nota_senza_riaprire_l_audio(self) -> None:
         import main
 
+        # La durata e' gia' un parametro: l'avviso non deve riaprire l'audio,
+        # ne' con la sonda ffmpeg ne' con MoviePy (che prima si apriva con un
+        # `AudioFileClip`: ora non serve piu' nemmeno importarlo).
         with (
-            mock.patch.object(main, "AudioFileClip") as clip,
+            mock.patch.object(main, "durata_audio") as sonda,
+            mock.patch.object(main, "apri_audio_clip") as clip,
             mock.patch.object(main.log, "warning") as avviso,
         ):
             main._avviso_materiale_poco_denso(10, 100.0)
+        sonda.assert_not_called()
         clip.assert_not_called()
         avviso.assert_called_once()
         self.assertEqual(avviso.call_args.args[1], 10)

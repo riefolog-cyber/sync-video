@@ -144,8 +144,6 @@ def installa_dipendenze_se_mancano(argv: Sequence[str] | None = None) -> bool:
 
 installa_dipendenze_se_mancano()
 
-from moviepy import AudioFileClip, VideoFileClip
-
 from boundary_snap import aggancia_confini, confini_dentro_parole, starts_parole
 from chunks import Word
 from hardware import choose_video_encoder, encoder_valido, ffmpeg_encoders
@@ -252,6 +250,7 @@ from video import (
     apri_audio_clip,
     boundary_review_sheet,  # noqa: F401 - resta qui per mock.patch("main.boundary_review_sheet") dei test
     build_video,
+    durata_audio,
     frame_consistency_check,
 )
 
@@ -4292,15 +4291,20 @@ def _main_impl(argv: list | None = None) -> None:
     t_ocr = time.time() - t_phase_start
 
     # --- Durata audio ---
-    # AudioFileClip serve solo qui, per la durata: aprirlo e chiuderlo subito
-    # evita di tenere un reader aperto per tutta la pipeline (su Windows il file
-    # resta anche bloccato). Un audio corrotto o con codec non supportato deve
-    # diventare un _abort con il percorso, non un traceback grezzo.
-    audio_clip: AudioFileClip | None = None
+    # Basta l'header di ffmpeg: aprire MoviePy per una durata costava l'import
+    # della libreria (0,76 s) piu' un `AudioFileClip`. Se ffmpeg non sa dirlo
+    # (file strano, ffmpeg assente) si ripiega su MoviePy, che e' la strada di
+    # sempre: li' un audio corrotto o con codec non supportato deve diventare un
+    # _abort con il percorso, non un traceback grezzo. La clip, quando c'e',
+    # viene chiusa subito (su Windows il file altrimenti resta bloccato).
     try:
+        audio_clip: Any = None
         try:
-            audio_clip = apri_audio_clip(audio_path)
-            total_duration = float(audio_clip.duration)
+            try:
+                total_duration = durata_audio(audio_path)
+            except (OSError, RuntimeError, TypeError, ValueError):
+                audio_clip = apri_audio_clip(audio_path)
+                total_duration = float(audio_clip.duration)
         except (KeyError, OSError, RuntimeError, TypeError, ValueError) as e:
             _abort(f"Impossibile leggere l'audio '{audio_path}': {e}")
         finally:
@@ -5973,9 +5977,12 @@ def _main_impl(argv: list | None = None) -> None:
         t_verify = 0.0  # definito anche senza --verify-video
 
         # --- Verifica durata output (anti-troncamento) ---
+        # Stessa sonda usata per l'audio (header ffmpeg): il contenitore MP4
+        # dichiara la durata complessiva, che e' esattamente quella da
+        # confrontare. Aprire un `VideoFileClip` voleva dire importare MoviePy
+        # per leggere un numero.
         try:
-            with VideoFileClip(str(args.output_video)) as check_clip:
-                out_dur = check_clip.duration
+            out_dur = durata_audio(Path(args.output_video))
             expected = total_duration + DEFAULT_VIDEO_BUFFER_SEC
             if abs(out_dur - expected) > 1.0:
                 log.warning(

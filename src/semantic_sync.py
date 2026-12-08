@@ -38,7 +38,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 
@@ -57,12 +57,58 @@ from config import (
 )
 from timeline import filter_anchor_remaps, reconcile_timeline
 
-try:
+if TYPE_CHECKING:  # pragma: no cover - serve solo al type-check
+    # fastembed NON si importa a runtime: costa 1,6 s su OGNI avvio (misurato, e
+    # dentro c'e' pure `fastembed.image`, che qui non serve: gli embedding sono
+    # di testi) e su una run a cache piena il modello non si apre nemmeno.
     from fastembed import TextEmbedding
 
+
+_TEXT_EMBEDDING: Any = None
+# None = non ancora provato, False = provato e non c'e', True = importato.
+_HAS_FASTEMBED: bool | None = None
+
+
+def _text_embedding() -> Any:
+    """La classe `TextEmbedding` di fastembed, importata al PRIMO uso.
+
+    L'import costa ~1,6 s su ogni avvio e la maggior parte delle run non ha
+    bisogno di nessun vettore nuovo (il modello si apre solo se un testo manca
+    dalla cache, vedi `_EmbedFnPigro`): chi importa questo modulo non paga piu'
+    quel tempo se non lo usa.
+
+    Se qualcuno ha gia' scritto `TextEmbedding` nel namespace (i test fanno
+    `patch("semantic_sync.TextEmbedding", ...)` e
+    `patch.object(semantic_sync.TextEmbedding, ...)`) si restituisce QUELLA, non
+    la classe importata: il patch deve continuare a funzionare.
+    """
+    global _TEXT_EMBEDDING, _HAS_FASTEMBED
+    iniettata = globals().get("TextEmbedding")
+    if iniettata is not None:
+        return iniettata
+    if _HAS_FASTEMBED is False:
+        return None  # gia' provato: non si ritenta a ogni chiamata
+    try:
+        from fastembed import TextEmbedding as classe
+    except Exception:  # noqa: BLE001 - fastembed puo' mancare o essere rotto
+        _HAS_FASTEMBED = False
+        return None
+    _TEXT_EMBEDDING = classe
     _HAS_FASTEMBED = True
-except ImportError:  # pragma: no cover
-    _HAS_FASTEMBED = False
+    return classe
+
+
+def __getattr__(nome: str) -> Any:
+    """`semantic_sync.TextEmbedding` continua a esistere (PEP 562).
+
+    Senza questo, `patch.object(semantic_sync.TextEmbedding, ...)` e
+    `patch("semantic_sync.TextEmbedding", ...)` troverebbero un attributo
+    mancante: la pigrizia diventerebbe un vincolo sui test invece di un
+    risparmio. L'accesso all'attributo paga l'import (una volta sola).
+    """
+    if nome == "TextEmbedding":
+        return _text_embedding()
+    raise AttributeError(f"module {__name__!r} has no attribute {nome!r}")
 
 # Tempo cumulato di caricamento dei modelli embedding (download + ONNX in RAM).
 # Esposto al chiamante per il riepilogo tempi di main.py.
@@ -289,8 +335,11 @@ def _dimensione_modello(candidate: str) -> str:
     6,4 GB che il modello occupa IN CACHE (fastembed tiene due copie): due
     numeri diversi nello stesso log, senza l'etichetta, sembrano un errore.
     """
+    classe = _text_embedding()
+    if classe is None:
+        return ""
     try:
-        for voce in TextEmbedding.list_supported_models():
+        for voce in classe.list_supported_models():
             if voce.get("model") != candidate:
                 continue
             gb = voce.get("size_in_GB")
@@ -385,7 +434,8 @@ def _load_embed_model(
     None: e5-large è il default (vedi config.py), mpnet è l'alternativa.
     """
     global _MODEL_LOAD_SECONDS
-    if not _HAS_FASTEMBED:
+    classe = _text_embedding()
+    if classe is None:
         log.warning("   [Semantico] fastembed non installato. Installa con: pip install fastembed")
         return None
 
@@ -403,7 +453,7 @@ def _load_embed_model(
                 # threads: il default di fastembed è conservativo (spesso 1-4
                 # thread ONNX); su CPU multi-core usare ~8 quasi raddoppia la
                 # velocità di calcolo. Configurabile con EMBED_THREADS.
-                model = TextEmbedding(
+                model = classe(
                     model_name=candidate,
                     cache_dir=str(cache_dir),
                     threads=DEFAULT_EMBED_THREADS,

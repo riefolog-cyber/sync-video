@@ -122,6 +122,13 @@ sono simili e mostra quella slide in quel momento.
   la previsione è sbagliata (fastembed normalizza il nome, o si carica il
   fallback) la cache si riconsulta con l'identità vera e i vettori dei due
   modelli non vengono mai mescolati: si ricalcola.
+- **Avvio**: `fastembed` (1,6 s) e `moviepy` (0,76 s) non vengono importati
+  all'avvio, ma al primo uso vero: il primo quando manca un vettore, il secondo
+  quando serve il motore con transizioni o il ripiego WAV dell'audio. La durata
+  dell'audio la legge l'header di `ffmpeg -i`, non un `AudioFileClip`. Misurato
+  sull'import di `main`: **1,14 s → 0,85 s** a cache del disco calda, e
+  **2,99 s → 0,83 s** alla prima esecuzione dopo una pausa (sono i due pacchetti
+  con più file da leggere, quindi quelli che la cache del disco aiuta di più).
 
 ### Quale prompt usare
 

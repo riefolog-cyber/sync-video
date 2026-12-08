@@ -70,6 +70,20 @@ ORACOLI: dict[str, tuple[object, str, str]] = {
 MARCA = "NON CHIAMARE DA `main.py`"
 MARCA_TEST = "usato dai test"
 
+# Hook che PYTHON invoca da se': `__getattr__` (PEP 562) viene chiamato quando
+# si accede a `video.AudioFileClip` o `semantic_sync.TextEmbedding`, non da un
+# `nome(...)` scritto da qualcuno. Cercarli fra le funzioni "che nessuno nomina"
+# segnalerebbe codice vivo come morto: e' l'unico caso in cui la premessa del
+# controllo ("nessuno lo chiama") e' falsa per costruzione.
+PROTOCOLLO_PYTHON = frozenset(
+    {"__getattr__", "__setattr__", "__delattr__", "__dir__", "__init_subclass__"}
+)
+
+
+def _e_hook_di_protocollo(nome: str) -> bool:
+    """True se il nome e' un hook che Python invoca da se' (non codice morto)."""
+    return nome in PROTOCOLLO_PYTHON
+
 
 # Moduli il cui import funziona ancora ma e' destinato a sparire, o gia'
 # sparito: `fitz` e' l'alias storico di PyMuPDF (deprecato, rimozione
@@ -182,7 +196,10 @@ def _nomi_citati() -> set[str]:
 
 
 def _funzioni_orfane() -> list[tuple[str, int, str]]:
-    """Funzioni di produzione che nessun sorgente nomina."""
+    """Funzioni di produzione che nessun sorgente nomina.
+
+    Gli hook di protocollo (`__getattr__`, ...) restano fuori: li invoca Python.
+    """
     citati = _nomi_citati()
     orfane: list[tuple[str, int, str]] = []
     for path in _sorgenti():
@@ -190,8 +207,11 @@ def _funzioni_orfane() -> list[tuple[str, int, str]]:
             continue
         albero = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
         for nodo in albero.body:
-            if isinstance(nodo, ast.FunctionDef | ast.AsyncFunctionDef) and nodo.name not in citati:
-                orfane.append((path.name, nodo.lineno, nodo.name))
+            if not isinstance(nodo, ast.FunctionDef | ast.AsyncFunctionDef):
+                continue
+            if nodo.name in citati or _e_hook_di_protocollo(nodo.name):
+                continue
+            orfane.append((path.name, nodo.lineno, nodo.name))
     return orfane
 
 
@@ -221,6 +241,18 @@ class TestNessunaFunzioneOrfana(unittest.TestCase):
         file_esaminati = [p for p in _sorgenti() if not p.name.startswith("test_")]
         self.assertGreater(len(file_esaminati), 30)
         self.assertIn("main.py", [p.name for p in file_esaminati])
+
+    def test_l_esenzione_degli_hook_e_stretta(self) -> None:
+        """L'esenzione per gli hook di protocollo non e' una scappatoia.
+
+        `__getattr__` lo invoca Python (PEP 562): segnalarlo come "funzione che
+        nessuno chiama" sarebbe un falso positivo per costruzione. Qualunque
+        altro nome resta sorvegliato.
+        """
+        self.assertTrue(_e_hook_di_protocollo("__getattr__"))
+        self.assertFalse(_e_hook_di_protocollo("durata_audio"))
+        self.assertFalse(_e_hook_di_protocollo("__getattrx__"))
+        self.assertEqual(len(PROTOCOLLO_PYTHON), 5)
 
 
 class TestImportCheMorira(unittest.TestCase):
