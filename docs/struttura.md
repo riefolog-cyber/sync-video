@@ -40,12 +40,15 @@ sync-video-architecture (in docs/) ← Diagramma architettura (generato con arch
 
 ### 🛠️ Sviluppo
 
-`main.py` resta grande (6.480 righe, 93 funzioni di modulo) perché tiene gli
+`main.py` resta grande (6.479 righe, 93 funzioni di modulo) perché tiene gli
 shim che iniettano `CACHE_DIR` nelle primitive di `pipeline_*`: misurato nel
 batch 110, ogni shim è chiamato dal flusso vero, quindi non è codice morto da
-togliere — il taglio, se mai, va fatto per blocchi (revisione/riparazione), non
-per singole funzioni. Quello che era rimasto indietro (cinque intestazioni di
-sezione che dopo l'estrazione non introducevano più niente) è stato tolto.
+togliere. Il batch 111 ha misurato anche il costo di un'estrazione: 41 delle 93
+funzioni sono referenziate dai test come `main.X`, per 150 riferimenti totali, e
+solo 7 sono un inoltro puro — spostare un blocco vuol dire riscrivere 150 punti
+e rompere il `from main import X` su cui i test si appoggiano. Meglio lasciarlo
+com'è e continuare a togliere ciò che è davvero morto (le cinque intestazioni
+vuote tolte nel batch 110).
 
 I `.py` stanno tutti in `src/`, i `.bat` in radice. Non è una scelta estetica:
 ogni `.bat` fa `cd /d "%~dp0"` (la propria cartella), quindi devono per forza
@@ -59,7 +62,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2084 test)
+# Test (suite completa, unittest - 2088 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Type-check (mypy: codice di produzione e test, tranne la deny-list in mypy.ini;

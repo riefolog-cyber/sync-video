@@ -461,6 +461,13 @@ def _corpo_stub(corpo: Sequence[ast.stmt]) -> bool:
 PARAMETRI_ESENTI: dict[str, str] = {}
 
 
+# Perche' qui NON si controllano i "default che usa solo la suite": misurati
+# nel batch 111 sono ~100, e sono default d'API (`transcribe_audio(...)`,
+# `riepilogo_markdown(...)`, `verify_anchor_mapping_embedding(...)`): le suite
+# li usano per chiamare una funzione con meno cerimonia, e un chiamante nuovo
+# fara' lo stesso. L'unica variante DIMOSTRABILE — funzione privata con un solo
+# riferimento in tutto il progetto, che passa tutti i parametri — e' stata
+# tolta nel batch 110 (quattro casi). Segnalare gli altri sarebbe rumore.
 def _parametri_morti(percorsi: Sequence[Path] | None = None) -> list[tuple[str, int, str]]:
     """Parametri che il corpo della funzione non legge mai.
 
@@ -588,6 +595,12 @@ def _chiavi_lette_dalla_produzione(percorsi: Sequence[Path] | None = None) -> se
     return lette
 
 
+# Il controllo guarda solo il PRIMO LIVELLO del report. Le chiavi annidate
+# (dentro `segments`, `anchors`, `tempi`) sono in parte scritte per chi apre il
+# JSON e in parte raggiunte da codice che le costruisce a runtime: misurate nel
+# batch 111, 12 su 27 risultavano "mai lette" ma almeno una (`tempi["ocr"]`) era
+# letta in un ciclo. Meglio nessun controllo che un registro di eccezioni che
+# nessuno puo' verificare.
 def _campi_report_morti(
     percorsi_scrittura: Sequence[Path] | None = None,
     percorsi_lettura: Sequence[Path] | None = None,

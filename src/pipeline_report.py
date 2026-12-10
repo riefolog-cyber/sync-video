@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable, Sequence
 from contextlib import suppress
 from pathlib import Path
+from typing import TypedDict
 
 from config import (
     CACHE_DIR,
@@ -29,6 +30,21 @@ from config import (
 # sconosciuti) NON e' una prova che la GPU sia stata usata. Prima bastava
 # `encoder != "libx264"` e con --no-auto-setup restava "auto" -> "GPU" falso.
 _ENCODER_GPU = frozenset({"h264_nvenc", "h264_qsv", "h264_amf", "h264_videotoolbox"})
+
+
+class TempiPerFase(TypedDict):
+    """Le tre fasi cronometrate: le chiavi di ``sync_report.tempi``.
+
+    Il tipo esiste per una ragione sola: scrittore (`main`) e lettore
+    (`riepilogo`) devono nominare le STESSE chiavi. Prima erano due elenchi di
+    stringhe in due file, e un rinominamento in uno solo dei due lasciava una
+    sezione vuota nel riepilogo, senza nessun errore: il report aveva un campo
+    che nessuno leggeva piu'.
+    """
+
+    ocr: float
+    trascrizione: float
+    sincronizzazione: float
 
 
 def format_time(seconds: float) -> str:

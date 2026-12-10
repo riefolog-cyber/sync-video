@@ -61,6 +61,12 @@ Dopo una generazione puoi controllare la QUALITÀ della sincronizzazione
 python src/scripts/analysis_sync.py
 ```
 
+Lo strumento è anche importabile: `analysis_sync.main(argv) -> int` esegue la
+verifica e restituisce il codice di uscita (0/1/2). Prima l'import eseguiva
+tutto e chiamava `sys.exit`, quindi l'unico modo di provarlo era un
+sottoprocesso; ora i test puntano `CACHE`/`BASE` a una cartella finta e
+leggono il codice.
+
 Analizza la timeline e il video più recenti in `.cache/` e verifica: durate
 per slide e segmenti anomali, similarità embedding parlato↔slide per
 segmento, confini che tagliano a metà parola, scostamento delle ancore

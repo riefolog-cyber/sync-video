@@ -182,6 +182,7 @@ from pipeline_inputs import (
     find_audio_file,
     find_presentation_file,
 )
+from pipeline_report import TempiPerFase
 from pipeline_report import append_timing_history as _append_timing_history
 from pipeline_report import format_time as _format_time
 from pipeline_report import print_timing as _print_timing_impl
@@ -5524,13 +5525,13 @@ def _main_impl(argv: list | None = None) -> None:
         _ripresa_da = ultima_ripresa()
         if _ripresa_da > 0:
             sync_notes["ripresa_da"] = round(_ripresa_da, 1)
-        sync_notes["tempi"] = {
-            "ocr": round(t_ocr, 1),
-            "trascrizione": round(t_transcribe, 1),
+        sync_notes["tempi"] = TempiPerFase(
+            ocr=round(t_ocr, 1),
+            trascrizione=round(t_transcribe, 1),
             # Stessa cifra del RIEPILOGO TEMPI e di timing_history.jsonl:
             # il confronto A/B del beam e' tempo di sincronizzazione anche li'.
-            "sincronizzazione": round(t_sync + beam_ab_seconds, 1),
-        }
+            sincronizzazione=round(t_sync + beam_ab_seconds, 1),
+        )
         sync_report = _build_sync_report(
             durations,
             slide_ids,

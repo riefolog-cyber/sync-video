@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from config import atomic_write_text, log
-from pipeline_report import format_time
+from pipeline_report import TempiPerFase, format_time
 
 
 def _intero_sicuro(valore: object) -> int:
@@ -254,7 +254,10 @@ def riepilogo_markdown(
         righe.append(
             " · ".join(
                 f"{nome} {tempi[nome]}s"
-                for nome in ("ocr", "trascrizione", "sincronizzazione")
+                # Le chiavi vengono dal TIPO (`TempiPerFase`), non da un elenco
+                # copiato qui: un rinominamento nel writer si vede subito, e
+                # non resta una sezione vuota a meta' riepilogo.
+                for nome in TempiPerFase.__annotations__
                 if nome in tempi
             )
         )
