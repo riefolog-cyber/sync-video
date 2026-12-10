@@ -52,7 +52,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2060 test)
+# Test (suite completa, unittest - 2063 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Type-check (mypy: codice di produzione e test, tranne la deny-list in mypy.ini;
@@ -75,12 +75,14 @@ fallback OCR, bootstrap).
 
 `test_codice_morto.py` è il guard-rail che ruff e mypy non coprono: cerca
 funzioni, **classi, metodi e globali** che nessun sorgente nomina (per le
-globali conta le *letture*: un `global X` che assegna non è un uso), più gli
-import di API rimosse. Le eccezioni legittime si registrano in `ORACOLI`
-(funzioni) o in `GLOBALI_ESENTI` (globali) con il motivo scritto accanto — e un
-test verifica che il registro non sia decorativo. L'esenzione per gli hook che
-invoca Python (`__getattr__`, PEP 562) è chiusa: qualunque altro nome resta
-sorvegliato.
+globali conta le *letture*: un `global X` che assegna non è un uso), i
+**parametri** che il corpo di una funzione non legge mai (ruff controlla gli
+import, non i parametri), più gli import di API rimosse. Le eccezioni
+legittime si registrano in `ORACOLI` (funzioni), in `GLOBALI_ESENTI`
+(globali) o in `PARAMETRI_ESENTI` (parametri) con il motivo scritto accanto —
+e un test verifica che il registro non sia decorativo. L'esenzione per gli
+hook che invoca Python (`__getattr__`, PEP 562) e per gli stub dei `Protocol`
+è chiusa: qualunque altro nome resta sorvegliato.
 
 ### File generati (temporanei, auto-puliti)
 

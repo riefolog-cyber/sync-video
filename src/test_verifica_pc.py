@@ -253,7 +253,7 @@ class TestProvaSpazioModello(unittest.TestCase):
                 return_value=[],
             ) as destinazioni,
         ):
-            verifica_pc.prova_spazio(rep, Path("."))
+            verifica_pc.prova_spazio(rep)
         destinazioni.assert_called_once()
         self.assertEqual(destinazioni.call_args.args[1], "medium")
 

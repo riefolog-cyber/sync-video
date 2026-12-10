@@ -696,9 +696,7 @@ def _ripristina_video_precedente(output_path: Path) -> None:
     log.info("   Video precedente ripristinato dopo encoding fallito: %s", backup.name)
 
 
-def _tentativi_encoding(
-    encoder: str, _accelerato: bool, copia_audio: bool
-) -> list[tuple[str, bool]]:
+def _tentativi_encoding(encoder: str, copia_audio: bool) -> list[tuple[str, bool]]:
     """Le combinazioni (encoder, audio copiato) da provare, in ordine.
 
     Due reti di sicurezza indipendenti: un encoder accelerato puo' esistere
@@ -775,7 +773,6 @@ def _build_video_ffmpeg(
         for d in durations
     ]
     total_duration = sum(durate_sane)
-    accelerato = encoder != "libx264"
     log.info(
         "   Motore: ffmpeg concat demuxer (%d slide, %.1fs totali, fps=%d, %s).",
         len(slide_files),
@@ -825,7 +822,7 @@ def _build_video_ffmpeg(
 
         copia_audio = _audio_si_puo_copiare(audio)
         errore: RuntimeError | None = None
-        for enc, copia in _tentativi_encoding(encoder, accelerato, copia_audio):
+        for enc, copia in _tentativi_encoding(encoder, copia_audio):
             # Ogni tentativo riparte da un temporaneo pulito: un file parziale
             # della combinazione precedente non puo' passare per riuscito.
             with suppress(OSError):

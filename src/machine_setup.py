@@ -363,8 +363,14 @@ def _provision(rec: dict, model_dir: Path) -> dict:
     return rec
 
 
-def _downgrade(_rec: dict, motivo: str) -> dict:
-    """Ripiega su faster-whisper su CPU, spiegando perche'."""
+def _downgrade(motivo: str) -> dict:
+    """Ripiega su faster-whisper su CPU, spiegando perche'.
+
+    Il motore di partenza non serve come parametro: il ripiego e' sempre lo
+    stesso (`_CPU_FALLBACK`) e l'unica cosa che cambia e' il motivo, che
+    finisce nel campo `reason`. Prima arrivava anche `rec`, e nessuno lo
+    leggeva: la firma suggeriva una decisione che il corpo non prendeva.
+    """
     log.warning("   ⚠️ %s: ripiego su faster-whisper su CPU.", motivo)
     out = dict(_CPU_FALLBACK)
     out["reason"] = f"{motivo} -> {_CPU_FALLBACK['reason']}"
@@ -389,9 +395,9 @@ def _validate(rec: dict, model_dir: Path | None) -> dict:
     # (cfr. _engine_note): si lascia la raccomandazione e lo si dice dopo.
     if rec["transcriber"] == "openvino":
         if importlib.util.find_spec("openvino_genai") is None:
-            return _downgrade(rec, "openvino-genai non e' installato")
+            return _downgrade("openvino-genai non e' installato")
         if model_dir is not None and not openvino_model_complete(model_dir):
-            return _downgrade(rec, f"modello OpenVINO assente o incompleto in {model_dir}")
+            return _downgrade(f"modello OpenVINO assente o incompleto in {model_dir}")
         # La GPU Intel c'e' ma il runtime potrebbe esporre solo la CPU (es.
         # driver non installato): si usa comunque OpenVINO, ma su CPU.
         if rec.get("openvino_device") == "GPU" and not openvino_device_available():
@@ -408,16 +414,16 @@ def _validate(rec: dict, model_dir: Path | None) -> dict:
     # supporto CUDA, entrambi indistinguibili da qui e risolti dal ripiego.
     if rec.get("whisper_device") == "cuda":
         if importlib.util.find_spec("faster_whisper") is None:
-            return _downgrade(rec, "faster-whisper non e' installato")
+            return _downgrade("faster-whisper non e' installato")
         if not cuda_available():
-            return _downgrade(rec, "nessun device CUDA utilizzabile")
+            return _downgrade("nessun device CUDA utilizzabile")
         # La GPU c'e' e il driver la espone, ma CTranslate2 carica cuBLAS e
         # cuDNN solo al primo calcolo: se mancano, la run muore a meta'
         # trascrizione (vedi il commento su _CUDA_RUNTIME_LIBS in config).
         mancante = cuda_runtime_lib_mancante()
         if mancante:
             log.warning("   ⚠️ %s", CUDA_LIBS_REMEDY)
-            return _downgrade(rec, f"mancano le librerie CUDA ({mancante})")
+            return _downgrade(f"mancano le librerie CUDA ({mancante})")
     return rec
 
 

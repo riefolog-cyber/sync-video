@@ -1712,7 +1712,6 @@ def _repair_durations_from_frames(
     mismatches: Sequence[dict[str, object]],
     words_raw: Sequence[Word],
     slide_texts: Sequence[str],
-    total_duration: float,
     options: SemanticOptions,
     anchors: Mapping[int, float] | None = None,
 ) -> tuple[list[float], list[dict[str, object]]] | None:
@@ -1739,7 +1738,6 @@ def _repair_durations_from_frames(
         mismatches,
         list(words_raw),
         list(slide_texts),
-        total_duration,
         options,
         anchors=anchors,
     )
@@ -6032,7 +6030,6 @@ def _main_impl(argv: list | None = None) -> None:
                     mismatches,
                     words_raw,
                     slide_texts,
-                    total_duration,
                     SemanticOptions(
                         model_name=args.semantic_model,
                         cache_dir=args.semantic_cache_dir,

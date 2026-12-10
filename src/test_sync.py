@@ -3672,7 +3672,6 @@ class TestRepairGlue(unittest.TestCase):
                 [{"slide": 1, "shown": 2, "time": 40.0, "similarity": 1.0}],
                 [],
                 ["alfa slide", "beta slide"],
-                120.0,
                 SemanticOptions(),
             )
 

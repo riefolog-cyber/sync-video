@@ -3594,7 +3594,6 @@ def repair_segments_from_frames_from_words(
     mismatches: Sequence[Mapping[str, Any]],
     words_raw: list[Word],
     slide_texts: list[str],
-    _total_duration: float,  # conservato per compatibilita' firma; non usato
     options: SemanticOptions | None = None,
     context_seconds: float = 12.0,
     max_shift_seconds: float = 180.0,
@@ -3606,6 +3605,11 @@ def repair_segments_from_frames_from_words(
     ``refine_timeline_from_words``. Se il modello non è disponibile i
     segmenti tornano invariati: la riparazione è un'opportunità, non un
     requisito della pipeline (nessuna interruzione).
+
+    La durata totale non e' un parametro (c'era, marcata "non usata"): la
+    riparazione sposta gli INIZI dei segmenti e le durate si ricavano dai
+    confini, quindi il totale non entra in nessun calcolo. Chi la conosce la
+    usa per decidere se accettare il risultato, e lo fa nel proprio codice.
     """
     opts = options or SemanticOptions()
     if len(segments) < 2 or not words_raw:

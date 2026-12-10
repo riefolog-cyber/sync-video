@@ -175,7 +175,7 @@ class TestOrchestrazione(unittest.TestCase):
             main, "repair_segments_from_frames_from_words", return_value=([], [])
         ) as ripara:
             main._repair_durations_from_frames(
-                [10.0, 10.0], [1, 2], [], parole, ["a", "b"], 20.0,
+                [10.0, 10.0], [1, 2], [], parole, ["a", "b"],
                 main.SemanticOptions(), anchors={2: 10.0},
             )
         self.assertEqual(ripara.call_args.kwargs["anchors"], {2: 10.0})

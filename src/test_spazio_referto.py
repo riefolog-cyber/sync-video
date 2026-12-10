@@ -106,7 +106,7 @@ class TestSpazioZeroNonEIgnoto(unittest.TestCase):
             "_destinazioni_spazio_modelli",
             lambda *a, **k: self._destinazioni(necessario),
         ), mock.patch.object(verifica_pc, "disk_free_bytes", lambda *a, **k: 100 * GB):
-            verifica_pc.prova_spazio(r, Path("C:/"))
+            verifica_pc.prova_spazio(r)
         return next(e for e in r.esiti if e.nome == "Spazio disco")
 
     def test_zero_vuol_dire_solo_che_e_gia_scaricato(self) -> None:
@@ -140,7 +140,7 @@ class TestIlRefertoNonSiContraddice(unittest.TestCase):
             )
             with con_cache, mock.patch.object(verifica_pc, "disk_free_bytes", lambda *a, **k: 100 * GB):
                 r = verifica_pc.Relazione()
-                verifica_pc.prova_spazio(r, Path(d))
+                verifica_pc.prova_spazio(r)
                 verifica_pc.prova_modelli(r)
         esiti = {e.nome: e.dettaglio for e in r.esiti}
         spazio, modelli = esiti["Spazio disco"], esiti["Modelli"]
@@ -186,7 +186,7 @@ class TestIlRefertoNonEmenoPermissivoDellaGuardia(unittest.TestCase):
             mock.patch.object(config, "_cache_whisper_faster", lambda *a, **k: None),
             mock.patch.object(verifica_pc, "disk_free_bytes", lambda *a, **k: 50 * GB),
         ):
-            verifica_pc.prova_spazio(r, Path("C:/"))
+            verifica_pc.prova_spazio(r)
         dettaglio = next(e for e in r.esiti if e.nome == "Spazio disco").dettaglio
         m = re.search(r"ne servoni?e? ~([\d.,]+) GB", dettaglio) or re.search(r"ne servono ~([\d.,]+) GB", dettaglio)
         assert m is not None, f"impossibile leggere la richiesta da: {dettaglio}"

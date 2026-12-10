@@ -17,7 +17,9 @@ perde la spiegazione, questo test fallisce.
 
 Nello stesso spirito c'e' l'altro capo del problema (`TestImportCheMorira`):
 non il codice che sembra morto ed e' vivo, ma il codice che sembra vivo ed
-ha gia' una data di scadenza — gli import di API deprecate o rimosse.
+ha gia' una data di scadenza — gli import di API deprecate o rimosse. E c'e'
+un terzo capo (`TestParametriCheNessunoLegge`): il parametro che il corpo non
+legge mai, invisibile a ruff (non e' un import) e a mypy (il tipo e' giusto).
 
 Esegui con: python -m unittest test_codice_morto -v
 """
@@ -361,6 +363,78 @@ def _metodi_morti(percorsi: Sequence[Path] | None = None) -> list[tuple[str, int
     return morti
 
 
+def _corpo_stub(corpo: Sequence[ast.stmt]) -> bool:
+    """True se il corpo e' solo docstring / ``...`` / `pass` / `raise NotImplementedError`.
+
+    E' la forma di un ``Protocol`` o di un metodo astratto: la firma esiste per
+    essere implementata altrove, quindi i suoi parametri non li legge nessuno
+    PER COSTRUZIONE. Cercarli fra i "parametri mai letti" sarebbe un falso
+    positivo garantito (`embedder.Embedder.embed` e' esattamente questo).
+    """
+    for stmt in corpo:
+        if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant):
+            continue
+        if isinstance(stmt, ast.Pass):
+            continue
+        if isinstance(stmt, ast.Raise):
+            sollevata = stmt.exc
+            nome = sollevata.func if isinstance(sollevata, ast.Call) else sollevata
+            if isinstance(nome, ast.Name) and nome.id == "NotImplementedError":
+                continue
+        return False
+    return True
+
+
+# Parametri ammessi a restare scritti-e-mai-letti: nome -> perche'. Vuoto oggi.
+# I cinque storici (`_name`, `_rec`, `_radice`, `_accelerato`, `_total_duration`)
+# sono stati TOLTI, non registrati: una firma che chiede un valore che il corpo
+# butta via fa credere al chiamante (e a chi legge) che serva.
+PARAMETRI_ESENTI: dict[str, str] = {}
+
+
+def _parametri_morti(percorsi: Sequence[Path] | None = None) -> list[tuple[str, int, str]]:
+    """Parametri che il corpo della funzione non legge mai.
+
+    Ruff non ha questa regola fra quelle attive (ARG) e mypy nemmeno: un
+    parametro in piu' e' invisibile a tutti e due, e a differenza di
+    un'importazione inutilizzata non ha nessun altro rilevatore. Il costo non
+    e' cosmesi: il chiamante passa un valore per niente e chi legge crede che
+    quel valore decida qualcosa.
+
+    Restano fuori: `self`/`cls`, i dunder (la firma la impone il protocollo
+    Python) e gli stub (vedi ``_corpo_stub``).
+    """
+    da_esaminare = _percorsi_da_esaminare(percorsi)
+    morti: list[tuple[str, int, str]] = []
+    for path in da_esaminare:
+        albero = _albero(path)
+        for nodo in ast.walk(albero):
+            if not isinstance(nodo, ast.FunctionDef | ast.AsyncFunctionDef):
+                continue
+            if nodo.name.startswith("__") and nodo.name.endswith("__"):
+                continue
+            if _corpo_stub(nodo.body):
+                continue
+            letti = {
+                nome.id
+                for nome in ast.walk(nodo)
+                if isinstance(nome, ast.Name) and isinstance(nome.ctx, ast.Load)
+            }
+            argomenti = nodo.args
+            tutti = [*argomenti.posonlyargs, *argomenti.args, *argomenti.kwonlyargs]
+            if argomenti.vararg is not None:
+                tutti.append(argomenti.vararg)
+            if argomenti.kwarg is not None:
+                tutti.append(argomenti.kwarg)
+            for argomento in tutti:
+                if argomento.arg in {"self", "cls"} or argomento.arg in letti:
+                    continue
+                if argomento.arg in PARAMETRI_ESENTI:
+                    continue
+                morti.append((path.name, argomento.lineno, f"{nodo.name}({argomento.arg})"))
+    return morti
+
+
 class TestNessunaFunzioneOrfana(unittest.TestCase):
     """Una funzione che nessuno nomina e' codice morto, e va tolta.
 
@@ -491,6 +565,73 @@ class TestAltroCodiceMorto(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertIn("CONTATORE", [n for _, _, n in _globali_morti([finto])])
+
+
+class TestParametriCheNessunoLegge(unittest.TestCase):
+    """La firma non deve CHIEDERE un valore che il corpo poi butta via.
+
+    Cinque parametri vivevano marcati con l'underscore e un commento "non
+    usato": `_name` in `config._try_system_install`, `_rec` in
+    `machine_setup._downgrade`, `_radice` in `verifica_pc.prova_spazio`,
+    `_accelerato` in `video._tentativi_encoding`, `_total_duration` in
+    `semantic_sync.repair_segments_from_frames_from_words`. Nessuno strumento
+    li vedeva: ruff controlla gli import inutilizzati, non i parametri; mypy
+    vede un tipo corretto e tace; e "nessuno lo nomina" era falso, perche' a
+    nominarli erano i chiamanti. Il costo era un valore passato per niente e
+    un lettore che crede che quel valore decida qualcosa.
+    """
+
+    def test_nessun_parametro_mai_letto(self) -> None:
+        morti = _parametri_morti()
+        dettaglio = ", ".join(f"{dove}:{riga} {nome}" for dove, riga, nome in morti)
+        self.assertEqual(
+            morti,
+            [],
+            f"parametri che nessuno legge: {dettaglio}. "
+            "Si tolgono dalla firma e dai chiamanti; se devono restare, "
+            "registrali in PARAMETRI_ESENTI con il motivo.",
+        )
+
+    def test_il_rilevatore_trova_davvero(self) -> None:
+        """Su un file finto: un parametro non letto esce, uno letto no."""
+        with tempfile.TemporaryDirectory() as td:
+            finto = Path(td) / "finto_parametri.py"
+            finto.write_text(
+                "def con_morto(letto, mai_letto):\n"
+                "    return letto\n"
+                "\n"
+                "\n"
+                "def solo_letto(valore):\n"
+                "    return valore\n",
+                encoding="utf-8",
+            )
+            trovati = [nome for _, _, nome in _parametri_morti([finto])]
+            self.assertIn("con_morto(mai_letto)", trovati)
+            self.assertNotIn("con_morto(letto)", trovati)
+            self.assertNotIn("solo_letto(valore)", trovati)
+
+    def test_gli_stub_e_i_dunder_restano_fuori(self) -> None:
+        """`Embedder.embed` esiste per essere implementato, `__exit__` per essere
+        invocato: i loro parametri non li legge nessuno PER COSTRUZIONE."""
+        with tempfile.TemporaryDirectory() as td:
+            finto = Path(td) / "finto_protocollo.py"
+            finto.write_text(
+                "class Embedder:\n"
+                "    def embed(self, testi):\n"
+                "        ...\n"
+                "\n"
+                "\n"
+                "class Astratto:\n"
+                "    def esegui(self, dato):\n"
+                "        raise NotImplementedError\n"
+                "\n"
+                "\n"
+                "class Gestore:\n"
+                "    def __exit__(self, tipo, valore, traccia):\n"
+                "        return False\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(_parametri_morti([finto]), [])
 
 
 class TestImportCheMorira(unittest.TestCase):

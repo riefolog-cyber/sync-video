@@ -1546,11 +1546,15 @@ def _avvisa_spazio_insufficiente(
     sys.exit(1)
 
 
-def _try_system_install(_name: str, winget_id: str, apt_pkg: str, brew_pkg: str) -> bool:
+def _try_system_install(winget_id: str, apt_pkg: str, brew_pkg: str) -> bool:
     """Tenta auto-install tool di sistema via package manager nativo.
 
     Prova nell'ordine giusto per la piattaforma: winget (Windows), brew
     (macOS), apt (Linux). Restituisce True se l'installazione è riuscita.
+
+    Il nome del programma non e' un parametro: lo nomina solo chi chiama, nel
+    proprio messaggio. Prima arrivava anche qui, e nessuno lo leggeva — una
+    firma che prometteva un'informazione che il corpo ignorava.
     """
     # Ogni tentativo è (env_extra, argv, label): env_extra rende il package
     # manager non interattivo, così il bootstrap non si blocca su una conferma
@@ -1705,7 +1709,6 @@ def _verifica_ffmpeg() -> None:
         return
     log.info("🔧 ffmpeg non trovato — tentativo auto-install...")
     installato = _try_system_install(
-        "ffmpeg",
         winget_id="Gyan.FFmpeg.Shared",
         apt_pkg="ffmpeg",
         brew_pkg="ffmpeg",
@@ -2178,7 +2181,6 @@ def bootstrap(*, ignora_spazio: bool = False, whisper_model: str | None = None) 
     if not tesseract_found:
         log.info("🔧 Tesseract OCR non trovato — tentativo auto-install...")
         _try_system_install(
-            "Tesseract OCR",
             winget_id="UB-Mannheim.TesseractOCR",
             apt_pkg="tesseract-ocr",
             brew_pkg="tesseract",

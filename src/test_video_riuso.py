@@ -339,7 +339,7 @@ class TestTentativiEncoding(unittest.TestCase):
         # Si cambia PRIMA l'audio: riprovare la copia con libx264 dopo un
         # errore chiaramente audio sprecava un encoding intero.
         self.assertEqual(
-            _tentativi_encoding("h264_nvenc", True, True),
+            _tentativi_encoding("h264_nvenc", True),
             [
                 ("h264_nvenc", True),
                 ("h264_nvenc", False),
@@ -349,13 +349,11 @@ class TestTentativiEncoding(unittest.TestCase):
         )
 
     def test_encoder_software_con_audio_aac_un_solo_tentativo(self) -> None:
-        self.assertEqual(
-            _tentativi_encoding("libx264", False, False), [("libx264", False)]
-        )
+        self.assertEqual(_tentativi_encoding("libx264", False), [("libx264", False)])
 
     def test_encoder_accelerato_con_audio_aac_non_ritenta_la_copia(self) -> None:
         self.assertEqual(
-            _tentativi_encoding("h264_qsv", True, False),
+            _tentativi_encoding("h264_qsv", False),
             [("h264_qsv", False), ("libx264", False)],
         )
 

@@ -347,7 +347,7 @@ def prova_hardware(r: Relazione) -> None:
     )
 
 
-def prova_spazio(r: Relazione, _radice: Path) -> None:
+def prova_spazio(r: Relazione) -> None:
     from config import (
         DEFAULT_EMBEDDING_CACHE_DIR,
         DEFAULT_EMBEDDING_MODEL,
@@ -360,6 +360,10 @@ def prova_spazio(r: Relazione, _radice: Path) -> None:
     # embedding, quindi il referto poteva dire "ok" su un disco dove la guardia
     # blocca (o il contrario). Ora percorso, modelli e ripartizione dei byte
     # fra dischi sono esattamente gli stessi.
+    #
+    # La radice non e' un parametro: le destinazioni le risolve `config` (che ha
+    # gia' applicato `--semantic-cache-dir` e le variabili d'ambiente). Passarla
+    # qui voleva dire accettare un valore che il corpo ignorava.
     destinazioni = _destinazioni_spazio_modelli(
         Path(DEFAULT_EMBEDDING_CACHE_DIR), DEFAULT_WHISPER_MODEL, DEFAULT_EMBEDDING_MODEL
     )
@@ -759,7 +763,7 @@ def _prove(radice: Path) -> list[tuple[Callable[..., None], tuple[object, ...]]]
         (prova_tesseract, ()),
         (prova_ffmpeg, ()),
         (prova_hardware, ()),
-        (prova_spazio, (radice,)),
+        (prova_spazio, ()),
         (prova_rete, ()),
         (prova_modelli, ()),
         (prova_motore, ()),

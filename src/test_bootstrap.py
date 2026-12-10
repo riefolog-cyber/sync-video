@@ -803,19 +803,21 @@ class TestVersioneProgramma(unittest.TestCase):
 class TestSystemInstallTail(unittest.TestCase):
     """Anche l'auto-install di sistema mostra la causa, non solo un ❌."""
 
-    def _argomenti(self) -> tuple[str, str, str, str]:
+    def _argomenti(self) -> tuple[str, str, str]:
         """Pacchetti finti per la piattaforma CHE ESEGUE il test.
 
         La lista comandi dipende da sys.platform: con stringhe vuote su Linux
         non parte niente e i test di coda fallirebbero solo lì (successo qui).
+        Il nome del programma non e' un argomento: `_try_system_install` non lo
+        legge (lo nomina solo chi chiama), quindi non sta piu' nella tupla.
         """
         import sys
 
         if sys.platform == "win32":
-            return ("Finto", "Finto.Id", "", "")
+            return ("Finto.Id", "", "")
         if sys.platform == "darwin":
-            return ("Finto", "", "", "finto-brew")
-        return ("Finto", "", "finto-apt", "")
+            return ("", "", "finto-brew")
+        return ("", "finto-apt", "")
 
     def _esegui(self) -> tuple[bool, str]:
         import io
@@ -881,7 +883,7 @@ class TestWingetFlags(unittest.TestCase):
             mock.patch("subprocess.run", return_value=mock.Mock(returncode=0)) as run,
             mock.patch("builtins.print"),
         ):
-            config._try_system_install("Finto", "Finto.Id", "", "")
+            config._try_system_install("Finto.Id", "", "")
 
         self.assertEqual(
             run.call_args.args[0],

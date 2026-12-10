@@ -1726,11 +1726,20 @@ class TestCartellaModelloNonCancellabile(unittest.TestCase):
             cartella = Path(td) / 'documenti'
             cartella.mkdir()
             (cartella / 'tesi.docx').write_bytes(b'contenuto')
-            motivo = transcription._motivo_non_cancellabile(cartella)
-            self.assertIn('non contiene un modello', motivo or '')
-            with self.assertRaises(RuntimeError) as ctx:
-                transcription.download_openvino_model(cartella, 'un/modello')
-            self.assertIn('non la elimino', str(ctx.exception))
+            # Il progetto si finge FUORI dalla cartella temporanea: dove sta il
+            # temp dipende dalla macchina, e in una sandbox dove %TEMP% non e'
+            # scrivibile `tempfile.gettempdir()` ripiega sulla cwd, cioe' sul
+            # progetto (vedi .gitignore, `/tmp*/`). Senza questo patch la
+            # cartella di prova finiva DENTRO il progetto, la guardia
+            # rispondeva per l'altro motivo giusto ("e' dentro il progetto") e
+            # il messaggio cercato qui non compariva MAI: il test falliva per
+            # l'ambiente, non per il codice.
+            with mock.patch.object(transcription, 'BASE_DIR', Path(td) / 'progetto_finto'):
+                motivo = transcription._motivo_non_cancellabile(cartella)
+                self.assertIn('non contiene un modello', motivo or '')
+                with self.assertRaises(RuntimeError) as ctx:
+                    transcription.download_openvino_model(cartella, 'un/modello')
+                self.assertIn('non la elimino', str(ctx.exception))
             self.assertTrue((cartella / 'tesi.docx').exists())
 
     def test_file_al_posto_della_cartella_non_si_cancella(self):
@@ -1804,7 +1813,11 @@ class TestCartellaModelloNonCancellabile(unittest.TestCase):
             cartella = Path(td) / 'architettura'
             cartella.mkdir()
             (cartella / 'sync-video-architecture.json').write_text('{}', encoding='utf-8')
-            motivo = transcription._motivo_non_cancellabile(cartella)
+            # Stesso motivo del test sopra: il progetto si finge fuori dal temp,
+            # altrimenti (sandbox con temp = cwd) la cartella e' "dentro il
+            # progetto" e si verifica l'altro ramo della guardia.
+            with mock.patch.object(transcription, 'BASE_DIR', Path(td) / 'progetto_finto'):
+                motivo = transcription._motivo_non_cancellabile(cartella)
             self.assertIn('non contiene un modello', motivo or '')
 
     def test_struttura_del_progetto_non_si_cancella(self):
