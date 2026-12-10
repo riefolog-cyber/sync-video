@@ -122,7 +122,13 @@ def _passi(python: str | None = None) -> list[Controllo]:
             [py, "-m", "unittest", "discover", "-s", "src", "-p", "test_*.py"],
             "la stessa suite della CI",
             r"^(OK|FAILED)",
-            timeout=900,  # primo avvio: puo' scaricare modelli da gigabyte
+            # Lo STESSO tetto dello step "Test veloci" in ci.yml (10 minuti).
+            # Il vecchio 900s era piu' permissivo della CI: un figlio appeso
+            # superava il controllo in locale e veniva ucciso solo su GitHub,
+            # cioe' il KO arrivava dove non si puo' guardare. La suite
+            # misurata qui gira in ~46s: 10 minuti restano 13 volte il tempo
+            # reale, spazio per un primo avvio che scarica modelli.
+            timeout=600,
         ),
         Controllo(
             "debug hardware",
@@ -136,7 +142,10 @@ def _passi(python: str | None = None) -> list[Controllo]:
             # `_debug_hardware.py` lancia mypy 3 volte con un tetto di 300s
             # ciascuno: un limite di 180s qui uccideva il passo prima che i
             # type-check cross-platform finissero, su una macchina lenta.
-            timeout=1000,
+            # 900 = il tetto dello step CI "Diagnostica hardware" (15 minuti):
+            # cosi' nessun passo appeso supera in locale il tempo che GitHub
+            # gli concede.
+            timeout=900,
         ),
     ]
 

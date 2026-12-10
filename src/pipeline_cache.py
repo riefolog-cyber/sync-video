@@ -12,7 +12,7 @@ import contextlib
 import hashlib
 import json
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from config import CACHE_DIR, atomic_write_text, log
@@ -205,6 +205,28 @@ def load_sync_report(cache_dir: Path | None = None) -> dict[str, object] | None:
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) else None
+
+
+def audio_duration_from_report(report: Mapping[str, object]) -> float | None:
+    """Durata audio dichiarata dalla run nel report, o None se non e' valida.
+
+    E' la durata su cui la timeline e il video sono stati COSTRUITI. Preferirla
+    a una nuova decodifica del file (``analysis_sync``) evita di ridecodificare
+    minuti di audio e, soprattutto, verifica il video contro l'audio di QUELLA
+    run invece che contro un file che nel frattempo puo' essere stato
+    sostituito (a run finita l'utente rifà il podcast: il video vecchio resta
+    montato sul primo).
+
+    Un valore non numerico, booleano, non finito o <= 0 vale come assente: e'
+    un report scritto da una versione che non lo garantiva, o corrotto.
+    """
+    valore = report.get("audio_duration")
+    if not isinstance(valore, (int, float)) or isinstance(valore, bool):
+        return None
+    durata = float(valore)
+    if not math.isfinite(durata) or durata <= 0:
+        return None
+    return durata
 
 
 def latest_transcript_words(cache_dir: Path | None = None, preferred_key: str | None = None) -> list[dict]:

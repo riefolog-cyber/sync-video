@@ -20,6 +20,59 @@ from unittest.mock import patch
 import hardware as hw
 
 
+class TestCacheDirCoerente(unittest.TestCase):
+    """`hardware.CACHE_DIR` e `config.CACHE_DIR` devono restare la stessa cartella.
+
+    La copia e' voluta: config importa hardware, quindi hardware non puo'
+    importare config (sarebbe un ciclo). Ma senza un test, il giorno in cui
+    config cambia la formula (un suffisso, un'altra variabile) hardware
+    continua a scrivere `hardware.json` nella vecchia cartella: il profilo
+    hardware smette di essere riusato e nessuno se ne accorge finche' una run
+    non ricalcola tutto da zero.
+    """
+
+    def test_le_due_espressioni_danno_la_stessa_cartella(self) -> None:
+        import config
+
+        self.assertEqual(hw.CACHE_DIR, config.CACHE_DIR)
+        self.assertEqual(hw.HARDWARE_CACHE, config.CACHE_DIR / "hardware.json")
+
+    def test_la_variabile_d_ambiente_vince_su_entrambe(self) -> None:
+        """Il caso che conta: la cache spostata (test end-to-end, --cache-dir).
+
+        Le due costanti sono lette all'import, quindi si riparte in un
+        interprete nuovo con SYNC_VIDEO_CACHE_DIR puntata a una cartella
+        temporanea: se una delle due formule la ignora, qui si vede.
+        """
+        import os
+        import subprocess
+        import sys
+        import tempfile
+
+        codice = (
+            "import config, hardware\n"
+            "print('HARDWARE', hardware.CACHE_DIR)\n"
+            "print('CONFIG', config.CACHE_DIR)\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            esito = subprocess.run(
+                [sys.executable, "-c", codice],
+                capture_output=True,
+                text=True,
+                env={**os.environ, "SYNC_VIDEO_CACHE_DIR": td},
+                cwd=Path(hw.__file__).resolve().parent,
+                timeout=120,
+                check=False,
+            )
+            self.assertEqual(esito.returncode, 0, esito.stderr)
+            valori: dict[str, Path] = {}
+            for riga in esito.stdout.splitlines():
+                etichetta, _, valore = riga.partition(" ")
+                if etichetta in {"HARDWARE", "CONFIG"} and valore:
+                    valori[etichetta] = Path(valore)
+            self.assertEqual(valori, {"HARDWARE": Path(td), "CONFIG": Path(td)})
+
+
 class TestMemoryTier(unittest.TestCase):
     """Le soglie: sotto 6 GB il batch scende, sotto 12 e' ancora accettabile."""
 

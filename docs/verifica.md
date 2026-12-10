@@ -67,6 +67,12 @@ segmento, confini che tagliano a metà parola, scostamento delle ancore
 "slide N" dichiarate, e confronto frame estratto vs slide renderizzata
 (scrive i frame in `.analysis_frames/`). Non modifica nulla.
 
+La durata audio non viene ridecodificata a ogni verifica: si legge
+`audio_duration` dal report della run, che è la durata su cui il video è stato
+montato (e non quella del file com'è adesso, se nel frattempo è stato
+sostituito). Solo se il report non ce l'ha — report vecchi — lo strumento torna
+a decodificare l'audio, e da ultimo ripiega sull'ultima parola trascritta.
+
 Ogni run salva inoltre `.cache/sync_report.json`: la tabella dei segmenti
 effettivamente mostrati (slide, inizio, fine, durata) con il verdetto di
 contenuto dei segmenti anomali (`coerente` / `disallineata` / `incerto`),

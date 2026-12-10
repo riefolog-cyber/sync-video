@@ -32,21 +32,10 @@ OPENVINO_MODEL_PREFIX = "whisper_openvino_"
 # e non li vede, quindi senza questa regola resterebbero per sempre.
 PARZIALI_DIR = "parziali"
 PARZIALI_MAX_GIORNI = 7
-# Chiavi che non sono cache di contenuto: vanno conservate (stesso elenco di
-# pipeline_cache.KEEP_CACHE_STEMS: il test di equivalenza li tiene allineati).
-KEEP_STEMS = frozenset(
-    {
-        "machine_setup",
-        "updates_check",
-        "fastembed_ab",
-        "sync_report",
-        "timeline_finale",
-        "hardware",
-        "openvino_attempt",
-        "pin_overrides",
-        "embedding_model_check",
-    }
-)
+# Le chiavi housekeeping (machine_setup, updates_check, sync_report...) NON
+# hanno un elenco qui: la pulizia passa da `pipeline_cache.clean_orphan_cache`,
+# che usa `KEEP_CACHE_STEMS`. Tenerne una copia in questo modulo voleva dire
+# due elenchi da allineare a mano, letti solo dal test di equivalenza.
 
 
 def _model_dirs(cache_dir: Path) -> list[str]:
@@ -150,8 +139,9 @@ def clean_cache(
     """Pulizia sicura. Ritorna conteggi {'orphan_json': n, 'embed_npz': n,
     'verify_frames': n, 'parziali': n, 'model_bytes': b}.
 
-    Non tocca mai: chiavi KEEP_STEMS, modelli pesanti (salvo
-    include_models=True), parziali di trascrizione recenti (la ripresa li usa).
+    Non tocca mai: chiavi housekeeping (`pipeline_cache.KEEP_CACHE_STEMS`),
+    modelli pesanti (salvo include_models=True), parziali di trascrizione
+    recenti (la ripresa li usa).
     """
     from pipeline_cache import clean_orphan_cache as _clean_orphan_cache
     from pipeline_cache import load_sync_report as _load_sync_report

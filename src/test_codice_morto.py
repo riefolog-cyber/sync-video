@@ -17,9 +17,12 @@ perde la spiegazione, questo test fallisce.
 
 Nello stesso spirito c'e' l'altro capo del problema (`TestImportCheMorira`):
 non il codice che sembra morto ed e' vivo, ma il codice che sembra vivo ed
-ha gia' una data di scadenza — gli import di API deprecate o rimosse. E c'e'
-un terzo capo (`TestParametriCheNessunoLegge`): il parametro che il corpo non
-legge mai, invisibile a ruff (non e' un import) e a mypy (il tipo e' giusto).
+ha gia' una data di scadenza — gli import di API deprecate o rimosse. Poi ci
+sono i morti che nessun altro strumento guarda: il **parametro** che il corpo
+non legge mai (`TestParametriCheNessunoLegge`), il **campo del report**
+scritto su disco e mai riletto (`TestCampiDelReportCheNessunoLegge`) e la
+funzione di `main.py` che serve ormai solo a chi testa
+(`TestNessunoShimSoloTest`).
 
 Esegui con: python -m unittest test_codice_morto -v
 """
@@ -196,7 +199,7 @@ _CACHE_CITATI: set[str] | None = None
 _CACHE_LETTI: set[str] | None = None
 
 
-def _nomi_citati(extra: Sequence[Path] = ()) -> set[str]:
+def _nomi_citati(extra: Sequence[Path] = (), *, includi_test: bool = True) -> set[str]:
     """Ogni nome che compare nei sorgenti, come identificatore o come stringa.
 
     Le stringhe contano: `mock.patch("main.funzione")` e le liste di nomi dei
@@ -208,12 +211,18 @@ def _nomi_citati(extra: Sequence[Path] = ()) -> set[str]:
     che i rilevatori funzionino davvero, su un file finto). Con ``extra`` vuoto
     il risultato si ricorda: i sorgenti non cambiano durante una run di test e
     ogni rilevatore li richiede.
+
+    ``includi_test=False`` guarda SOLO la produzione: serve a distinguere "lo
+    nomina qualcuno" da "lo nomina il prodotto" (vedi
+    ``_funzioni_di_main_solo_test``).
     """
     global _CACHE_CITATI
-    if not extra and _CACHE_CITATI is not None:
+    if not extra and includi_test and _CACHE_CITATI is not None:
         return _CACHE_CITATI
     citati: set[str] = set()
     for path in list(_sorgenti()) + list(extra):
+        if not includi_test and path.name.startswith("test_"):
+            continue
         albero = _albero(path)
         for nodo in ast.walk(albero):
             if isinstance(nodo, ast.Name):
@@ -231,7 +240,7 @@ def _nomi_citati(extra: Sequence[Path] = ()) -> set[str]:
                     citati.add(alias.asname or alias.name.split(".")[0])
             elif isinstance(nodo, ast.Constant) and isinstance(nodo.value, str):
                 citati.update(parola for parola in re.split(r"\W+", nodo.value) if parola)
-    if not extra:
+    if not extra and includi_test:
         _CACHE_CITATI = citati
     return citati
 
@@ -256,6 +265,28 @@ def _funzioni_orfane() -> list[tuple[str, int, str]]:
     return orfane
 
 
+def _funzioni_di_main_solo_test() -> list[tuple[str, int, str]]:
+    """Funzioni di ``main.py`` che NESSUN file di produzione nomina.
+
+    E' il caso di `main._load_sync_report` (tolto nel batch 107): lo shim era
+    rimasto in piedi quando i chiamanti erano gia' passati a
+    `pipeline_cache.load_sync_report`, e a nominarlo erano rimasti solo i test.
+    `_funzioni_orfane` non poteva vederlo — "qualcuno lo nomina" era vero,
+    erano i test — quindi `main` continuava a esportare una porta che il
+    prodotto non usava piu', e chi leggeva credeva che il report si leggesse
+    da li'.
+    """
+    citati = _nomi_citati(includi_test=False)
+    orfane: list[tuple[str, int, str]] = []
+    for nodo in _albero(SRC / "main.py").body:
+        if not isinstance(nodo, ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        if nodo.name in citati:
+            continue
+        orfane.append(("main.py", nodo.lineno, nodo.name))
+    return orfane
+
+
 # Globali ammessi a restare scritti-e-mai-letti: nome -> perche'. Vuoto oggi;
 # un'eccezione va motivata qui, non in un commento sparso nel modulo.
 GLOBALI_ESENTI: dict[str, str] = {}
@@ -268,18 +299,24 @@ def _percorsi_da_esaminare(percorsi: Sequence[Path] | None) -> list[Path]:
     return [p for p in _sorgenti() if not p.name.startswith("test_")]
 
 
-def _letture(extra: Sequence[Path] = ()) -> set[str]:
+def _letture(extra: Sequence[Path] = (), *, includi_test: bool = True) -> set[str]:
     """Nomi LETTI davvero: `X`, `modulo.X` e `X += 1`.
 
     Un `global X` non e' una lettura. E' il buco che nascondeva
     `semantic_sync._TEXT_EMBEDDING`: scritto una volta, mai usato, invisibile a
     ruff (una globale assegnata non e' un import inutilizzato) e a mypy.
+
+    ``includi_test=False`` guarda solo la produzione: serve a distinguere "lo
+    legge qualcuno" da "lo legge il prodotto" (vedi
+    ``_globali_letti_solo_dai_test``).
     """
     global _CACHE_LETTI
-    if not extra and _CACHE_LETTI is not None:
+    if not extra and includi_test and _CACHE_LETTI is not None:
         return _CACHE_LETTI
     letti: set[str] = set()
     for path in list(_sorgenti()) + list(extra):
+        if not includi_test and path.name.startswith("test_"):
+            continue
         albero = _albero(path)
         for nodo in ast.walk(albero):
             if isinstance(nodo, ast.Name) and isinstance(nodo.ctx, ast.Load):
@@ -288,7 +325,7 @@ def _letture(extra: Sequence[Path] = ()) -> set[str]:
                 letti.add(nodo.attr)
             elif isinstance(nodo, ast.AugAssign) and isinstance(nodo.target, ast.Name):
                 letti.add(nodo.target.id)
-    if not extra:
+    if not extra and includi_test:
         _CACHE_LETTI = letti
     return letti
 
@@ -319,6 +356,38 @@ def _globali_morti(percorsi: Sequence[Path] | None = None) -> list[tuple[str, in
                 continue
             morti.append((path.name, nodo.lineno, nome))
     return morti
+
+
+def _globali_letti_solo_dai_test(
+    percorsi_scrittura: Sequence[Path] | None = None,
+    percorsi_test: Sequence[Path] | None = None,
+) -> list[tuple[str, int, str]]:
+    """Globali di modulo che la produzione scrive ma legge solo la suite.
+
+    Ruff non le vede (una globale assegnata non e' un import), mypy nemmeno, e
+    nemmeno ``_globali_morti``: per quel controllo una lettura nei test e' una
+    lettura. Ma una costante che serve solo a un'asserzione e' codice di test
+    che vive nel file di produzione — e il guaio non e' il drift, e' credere
+    che il prodotto usi quella lista (vedi `cache_maintenance.KEEP_STEMS`,
+    copia di `pipeline_cache.KEEP_CACHE_STEMS`, letta da un solo test di
+    equivalenza).
+    """
+    da_esaminare = _percorsi_da_esaminare(percorsi_scrittura)
+    letti_prod = _letture(
+        list(percorsi_scrittura) if percorsi_scrittura is not None else (), includi_test=False
+    )
+    letti_test = _letture(list(percorsi_test) if percorsi_test is not None else ())
+    solo_test: list[tuple[str, int, str]] = []
+    for path in da_esaminare:
+        albero = _albero(path)
+        for nodo in albero.body:
+            nome = _nome_assegnato(nodo)
+            if nome is None or nome.startswith("__"):
+                continue
+            if nome in letti_prod or nome not in letti_test or nome in GLOBALI_ESENTI:
+                continue
+            solo_test.append((path.name, nodo.lineno, nome))
+    return solo_test
 
 
 def _classi_morte(percorsi: Sequence[Path] | None = None) -> list[tuple[str, int, str]]:
@@ -435,6 +504,104 @@ def _parametri_morti(percorsi: Sequence[Path] | None = None) -> list[tuple[str, 
     return morti
 
 
+# Moduli in cui `report["x"] = ...` e' il sync_report. Altrove `report` e' un
+# altro artefatto (il report A/B di updates.py, il referto del monitor
+# modelli) e mescolarli falserebbe il conto.
+MODULI_CHE_SCRIVONO_IL_REPORT = frozenset({"main.py", "pipeline_review.py", "cache_maintenance.py"})
+
+# Nomi che nel progetto sono IL report della run.
+NOMI_DEL_REPORT = frozenset({"report", "sync_report", "sync_notes"})
+
+# Campi del report che restano scritti e mai riletti: nome -> perche'. Vuoto
+# oggi. Un campo che serve solo a chi apre il JSON si registra qui, non si
+# lascia passare in silenzio.
+CAMPI_REPORT_ESENTI: dict[str, str] = {}
+
+
+def _chiavi_scritte_del_report(percorsi: Sequence[Path] | None = None) -> dict[str, list[str]]:
+    """Chiavi di PRIMO LIVELLO del sync_report, coi punti dove sono scritte.
+
+    Tre sorgenti, tutte esplicite: il dict costruito in ``_build_sync_report``
+    (assegnato a ``report``), le assegnazioni ``sync_report["x"]`` /
+    ``sync_notes["x"]``, e ``report["x"]`` nei moduli che scrivono il report.
+    Le chiavi ANNIDATE (dentro ``segments``, ``anchors``, ``tempi``) restano
+    fuori: hanno lettori propri e qui sarebbero rumore.
+    """
+    da_esaminare = _percorsi_da_esaminare(percorsi)
+    scritte: dict[str, list[str]] = {}
+
+    def registra(chiave: object, dove: str) -> None:
+        if isinstance(chiave, str):
+            scritte.setdefault(chiave, []).append(dove)
+
+    for path in da_esaminare:
+        albero = _albero(path)
+        scrive_il_report = percorsi is not None or path.name in MODULI_CHE_SCRIVONO_IL_REPORT
+        # Fuori da questi moduli `report` e' un altro artefatto (il report A/B
+        # di updates.py): `sync_report` e `sync_notes` invece sono sempre il
+        # nostro, ovunque compaiano.
+        nomi_qui = NOMI_DEL_REPORT if scrive_il_report else frozenset({"sync_report", "sync_notes"})
+        for nodo in ast.walk(albero):
+            if isinstance(nodo, ast.Assign) and len(nodo.targets) == 1:
+                bersaglio, valore, riga = nodo.targets[0], nodo.value, nodo.lineno
+            elif isinstance(nodo, ast.AnnAssign) and nodo.value is not None:
+                bersaglio, valore, riga = nodo.target, nodo.value, nodo.lineno
+            else:
+                continue
+            if isinstance(bersaglio, ast.Name) and bersaglio.id in nomi_qui:
+                if isinstance(valore, ast.Dict):
+                    for chiave in valore.keys:
+                        if isinstance(chiave, ast.Constant):
+                            registra(chiave.value, f"{path.name}:{chiave.lineno}")
+            elif (
+                isinstance(bersaglio, ast.Subscript)
+                and isinstance(bersaglio.value, ast.Name)
+                and bersaglio.value.id in nomi_qui
+                and isinstance(bersaglio.slice, ast.Constant)
+            ):
+                registra(bersaglio.slice.value, f"{path.name}:{riga}")
+    return scritte
+
+
+def _chiavi_lette_dalla_produzione(percorsi: Sequence[Path] | None = None) -> set[str]:
+    """Ogni stringa usata come chiave di un dict nella produzione.
+
+    Permissivo per scelta: se la stessa stringa compare come chiave da qualche
+    parte, il campo non si dichiara morto. Meglio un falso negativo (un campo
+    "letto" da un dict diverso) che un falso positivo su codice vivo.
+    """
+    lette: set[str] = set()
+    for path in _percorsi_da_esaminare(percorsi):
+        for nodo in ast.walk(_albero(path)):
+            if isinstance(nodo, ast.Subscript) and isinstance(nodo.slice, ast.Constant):
+                if isinstance(nodo.slice.value, str):
+                    lette.add(nodo.slice.value)
+            elif (
+                isinstance(nodo, ast.Call)
+                and isinstance(nodo.func, ast.Attribute)
+                and nodo.func.attr in {"get", "pop", "setdefault"}
+                and nodo.args
+            ):
+                primo = nodo.args[0]
+                if isinstance(primo, ast.Constant) and isinstance(primo.value, str):
+                    lette.add(primo.value)
+    return lette
+
+
+def _campi_report_morti(
+    percorsi_scrittura: Sequence[Path] | None = None,
+    percorsi_lettura: Sequence[Path] | None = None,
+) -> list[tuple[str, str]]:
+    """Campi del report scritti e mai letti da nessun sorgente di produzione."""
+    scritte = _chiavi_scritte_del_report(percorsi_scrittura)
+    lette = _chiavi_lette_dalla_produzione(percorsi_lettura)
+    return [
+        (chiave, ", ".join(dove[:2]))
+        for chiave, dove in sorted(scritte.items())
+        if chiave not in lette and chiave not in CAMPI_REPORT_ESENTI
+    ]
+
+
 class TestNessunaFunzioneOrfana(unittest.TestCase):
     """Una funzione che nessuno nomina e' codice morto, e va tolta.
 
@@ -475,6 +642,52 @@ class TestNessunaFunzioneOrfana(unittest.TestCase):
         self.assertEqual(len(PROTOCOLLO_PYTHON), 5)
 
 
+class TestNessunoShimSoloTest(unittest.TestCase):
+    """Una funzione di `main.py` che solo i test nominano e' un ponte per i test.
+
+    `main.py` tiene gli shim che iniettano `CACHE_DIR` nelle primitive di
+    `pipeline_*`: e' voluto (i test patchano `main._load_cache` e il flusso
+    resta leggibile). Ma quando i chiamanti veri passano al modulo, lo shim
+    resta in piedi col solo "utente" che e' la suite — ed e' esattamente il
+    caso di `main._load_sync_report`, tolto nel batch 107. `_funzioni_orfane`
+    non lo vede: a nominarlo erano proprio i test. Qui il conto e' sulla
+    PRODUZIONE, che e' l'unica che puo' dire se la porta serve ancora.
+    """
+
+    def test_ogni_funzione_di_main_serve_alla_produzione(self) -> None:
+        sole = _funzioni_di_main_solo_test()
+        dettaglio = ", ".join(f"{dove}:{riga} {nome}" for dove, riga, nome in sole)
+        self.assertEqual(
+            sole,
+            [],
+            f"funzioni di main.py che solo i test nominano: {dettaglio}. "
+            "Se main non le usa piu', si tolgono insieme ai test che le "
+            "patchavano; se sono ganci di test dichiarati, si marcano e si "
+            "registrano in ORACOLI.",
+        )
+
+    def test_il_rilevatore_trova_davvero(self) -> None:
+        """Una funzione nominata SOLO dai test non deve risultare citata."""
+        with tempfile.TemporaryDirectory() as td:
+            produzione = Path(td) / "finto_produzione.py"
+            produzione.write_text(
+                "def usata_dal_prodotto():\n"
+                "    return 1\n"
+                "\n"
+                "\n"
+                "def chiama():\n"
+                "    return usata_dal_prodotto()\n",
+                encoding="utf-8",
+            )
+            ponte = Path(td) / "test_finto.py"
+            ponte.write_text(
+                "def test_qualcosa():\n    funzione_fantasma_solo_test()\n", encoding="utf-8"
+            )
+            citati = _nomi_citati((produzione,), includi_test=False)
+            self.assertIn("usata_dal_prodotto", citati)
+            self.assertNotIn("funzione_fantasma_solo_test", citati)
+
+
 class TestAltroCodiceMorto(unittest.TestCase):
     """Il rilevatore guardava solo le FUNZIONI di modulo. Mancava il resto.
 
@@ -497,6 +710,36 @@ class TestAltroCodiceMorto(unittest.TestCase):
             "Se servono davvero, registrale in GLOBALI_ESENTI con il motivo; "
             "altrimenti si tolgono.",
         )
+
+    def test_nessun_globale_letto_solo_dai_test(self) -> None:
+        """Una costante che serve solo a un'asserzione e' codice di test.
+
+        `cache_maintenance.KEEP_STEMS` era la copia di
+        `pipeline_cache.KEEP_CACHE_STEMS`; l'unico lettore era il test che
+        verificava che le due copie restassero uguali. Costava: un elenco in
+        piu' da aggiornare a ogni chiave nuova; e faceva credere che
+        `--clean-cache` usasse quella lista, mentre la pulizia passa
+        dall'altra. `_globali_morti` non poteva vederla: per lui una lettura
+        nei test e' una lettura.
+        """
+        solo_test = _globali_letti_solo_dai_test()
+        self.assertEqual(
+            solo_test,
+            [],
+            f"globali lette solo dai test: {self._dettaglio(solo_test)}. "
+            "Se sono un valore del prodotto, qualcuno in produzione deve "
+            "leggerle (altrimenti si tolgono); se sono un'eccezione "
+            "dichiarata, si registra in GLOBALI_ESENTI col motivo.",
+        )
+
+    def test_il_rilevatore_trova_anche_le_globali_solo_test(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            prod = Path(td) / "finto_modulo.py"
+            prod.write_text("SOLO_TEST = 1\nLETTA = 2\nprint(LETTA)\n", encoding="utf-8")
+            test_f = Path(td) / "test_finto.py"
+            test_f.write_text("print(SOLO_TEST, LETTA)\n", encoding="utf-8")
+            trovati = [nome for _, _, nome in _globali_letti_solo_dai_test([prod], [test_f])]
+            self.assertEqual(trovati, ["SOLO_TEST"])
 
     def test_nessuna_classe_morta(self) -> None:
         morte = _classi_morte()
@@ -632,6 +875,65 @@ class TestParametriCheNessunoLegge(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(_parametri_morti([finto]), [])
+
+
+class TestCampiDelReportCheNessunoLegge(unittest.TestCase):
+    """Un campo scritto nel report e mai riletto e' peso morto su disco.
+
+    E' cosi' che e' saltato fuori `audio_duration`: scritto da ogni run in
+    `_build_sync_report`, riletto SOLO dai test. `analysis_sync.py`, che pure
+    ne aveva bisogno, ridecodificava l'audio per ricavare la stessa cifra —
+    lento, e se il file era stato sostituito anche sbagliato. Ora lo legge
+    (`pipeline_cache.audio_duration_from_report`) e il campo ha un lettore
+    vero.
+
+    Il conto e' sui campi di PRIMO LIVELLO: le chiavi annidate (dentro
+    `segments`, `anchors`, `tempi`) hanno lettori propri e qui sarebbero
+    rumore.
+    """
+
+    def test_nessun_campo_scritto_e_mai_letto(self) -> None:
+        morti = _campi_report_morti()
+        dettaglio = ", ".join(f"{dove} {chiave}" for chiave, dove in morti)
+        self.assertEqual(
+            morti,
+            [],
+            f"campi del sync_report che nessuno legge: {dettaglio}. "
+            "Se servono a chi apre il JSON si registrano in CAMPI_REPORT_ESENTI "
+            "col motivo; altrimenti si smettono di scrivere.",
+        )
+
+    def test_il_rilevatore_trova_davvero(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            scrittore = Path(td) / "finto_scrittore.py"
+            scrittore.write_text(
+                "def costruisci(report):\n"
+                "    report['letto'] = 1\n"
+                "    report['morto'] = 2\n"
+                "    return report\n",
+                encoding="utf-8",
+            )
+            lettore = Path(td) / "finto_lettore.py"
+            lettore.write_text(
+                "def usa(report):\n    return report.get('letto')\n", encoding="utf-8"
+            )
+            trovati = [chiave for chiave, _ in _campi_report_morti([scrittore], [lettore])]
+            self.assertIn("morto", trovati)
+            self.assertNotIn("letto", trovati)
+
+    def test_solo_il_primo_livello(self) -> None:
+        """Le chiavi dentro `segments` non entrano nel conto."""
+        with tempfile.TemporaryDirectory() as td:
+            finto = Path(td) / "finto_report.py"
+            finto.write_text(
+                "def costruisci():\n"
+                "    segmento = {'start': 0.0, 'end': 1.0}\n"
+                "    report = {'segments': [segmento]}\n"
+                "    return report\n",
+                encoding="utf-8",
+            )
+            scritte = _chiavi_scritte_del_report([finto])
+            self.assertEqual(list(scritte), ["segments"])
 
 
 class TestImportCheMorira(unittest.TestCase):

@@ -52,7 +52,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2063 test)
+# Test (suite completa, unittest - 2080 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Type-check (mypy: codice di produzione e test, tranne la deny-list in mypy.ini;
@@ -77,12 +77,16 @@ fallback OCR, bootstrap).
 funzioni, **classi, metodi e globali** che nessun sorgente nomina (per le
 globali conta le *letture*: un `global X` che assegna non è un uso), i
 **parametri** che il corpo di una funzione non legge mai (ruff controlla gli
-import, non i parametri), più gli import di API rimosse. Le eccezioni
-legittime si registrano in `ORACOLI` (funzioni), in `GLOBALI_ESENTI`
-(globali) o in `PARAMETRI_ESENTI` (parametri) con il motivo scritto accanto —
-e un test verifica che il registro non sia decorativo. L'esenzione per gli
-hook che invoca Python (`__getattr__`, PEP 562) e per gli stub dei `Protocol`
-è chiusa: qualunque altro nome resta sorvegliato.
+import, non i parametri), i **campi del `sync_report`** scritti e mai riletti
+in produzione, le funzioni di `main.py` che ormai nomina **solo la suite**
+(gli shim rimasti quando i chiamanti sono passati a `pipeline_*`), più gli
+import di API rimosse. Le eccezioni legittime si registrano in `ORACOLI`
+(funzioni), `GLOBALI_ESENTI` (globali), `PARAMETRI_ESENTI` (parametri) o
+`CAMPI_REPORT_ESENTI` (campi del report) con il motivo scritto accanto — e un
+test verifica che il registro non sia decorativo. Le esenzioni per gli hook
+che invoca Python (`__getattr__`, PEP 562), per gli stub dei `Protocol` e per
+le chiavi annidate del report sono chiuse: qualunque altro nome resta
+sorvegliato.
 
 ### File generati (temporanei, auto-puliti)
 

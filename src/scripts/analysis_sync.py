@@ -53,7 +53,7 @@ from config import (
     DEFAULT_EMBEDDING_MODEL_ALTERNATE,
     STOPWORDS_ITA,
 )
-from pipeline_cache import load_sync_report
+from pipeline_cache import audio_duration_from_report, load_sync_report
 from pipeline_inputs import find_audio_file
 from semantic_sync import _clean_slide_text, _load_embed_model, _make_embed_fn, segment_verdict
 from timeline import extract_slide_anchors
@@ -168,23 +168,37 @@ if not VIDEO.is_file():
     sys.exit(2)
 FRAMES_DIR = BASE / ".analysis_frames"
 
-# Durata audio: dal file della run se disponibile, altrimenti dall'ultima parola.
-# Il nome "podcast.m4a" era scritto a mano e faceva fallire l'import su qualsiasi
-# cartella con un audio diverso: la pipeline usa `find_audio_file`, e qui si fa
-# la stessa cosa. Le parole raw della pipeline hanno solo "start" (nessun "end"):
-# usare w["end"] faceva sollevare KeyError proprio nel ripiego.
-try:
-    from pydub import AudioSegment
+# Durata audio: quella che la RUN ha usato, scritta nel report.
+# Non e' una micro-ottimizzazione: `AUDIO_DURATION` decide la fine dell'ultimo
+# segmento, le finestre di parlato e il taglio a fine audio, e il video e' stato
+# montato su QUELLA durata. Ridecodificare il file (pydub decodifica tutto:
+# secondi-minuti su un podcast) darebbe il valore del file com'è ADESSO, che se
+# e' stato sostituito descrive un altro audio. Il campo e' scritto da ogni run
+# (`_build_sync_report`); per i report vecchi restano i due ripieghi.
+_report_run = load_sync_report(cache_dir=CACHE) or {}
+_durata_run = audio_duration_from_report(_report_run)
+if _durata_run is not None:
+    AUDIO_DURATION = _durata_run
+    print(f"[Verifica] Durata audio dal report della run: {AUDIO_DURATION:.1f}s")
+else:
+    # Ripiego storico: dal file della run se disponibile, altrimenti
+    # dall'ultima parola. Il nome "podcast.m4a" era scritto a mano e faceva
+    # fallire l'import su qualsiasi cartella con un audio diverso: la pipeline
+    # usa `find_audio_file`, e qui si fa la stessa cosa. Le parole raw della
+    # pipeline hanno solo "start" (nessun "end"): usare w["end"] faceva
+    # sollevare KeyError proprio nel ripiego.
+    try:
+        from pydub import AudioSegment
 
-    _audio = find_audio_file(BASE)
-    if _audio is None:
-        raise FileNotFoundError("nessun audio trovato")
-    AUDIO_DURATION = len(AudioSegment.from_file(_audio)) / 1000.0
-except Exception:
-    tmp_tc = json.loads(TRANSCRIPT_FILE.read_text(encoding="utf-8"))
-    AUDIO_DURATION = (
-        max(float(w.get("end") or w.get("start") or 0.0) for w in tmp_tc["words_raw"]) + 5.0
-    )
+        _audio = find_audio_file(BASE)
+        if _audio is None:
+            raise FileNotFoundError("nessun audio trovato")
+        AUDIO_DURATION = len(AudioSegment.from_file(_audio)) / 1000.0
+    except Exception:
+        tmp_tc = json.loads(TRANSCRIPT_FILE.read_text(encoding="utf-8"))
+        AUDIO_DURATION = (
+            max(float(w.get("end") or w.get("start") or 0.0) for w in tmp_tc["words_raw"]) + 5.0
+        )
 WORD_GAP_CUT = 0.4  # secondi: gap < soglia => taglio "a meta frase"
 # Il confronto frame-vs-slide non usa una dimensione propria: riusa
 # `video._reference_matrix` / `_similarities`, così ha lo stesso metro (e lo

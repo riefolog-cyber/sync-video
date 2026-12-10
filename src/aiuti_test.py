@@ -89,3 +89,21 @@ def prepara_tesseract() -> str | None:
 
         pytesseract.pytesseract.tesseract_cmd = percorso
     return percorso
+
+
+def progetto_finto_accanto(cartella: str | Path) -> Path:
+    """Un BASE_DIR finto accanto alle cartelle di prova, non sopra di loro.
+
+    Serve ai test che dipendono da "questo percorso NON e' nel progetto".
+    Dove finisce il temp dipende dalla macchina: in una sandbox dove %TEMP%
+    non e' scrivibile `tempfile.gettempdir()` ripiega sulla cwd, cioe' sul
+    progetto (vedi .gitignore, `/tmp*/`), quindi una cartella creata con
+    `TemporaryDirectory()` nasce DENTRO il progetto vero e la guardia
+    risponde per l'altro ramo — giusto anche quello, ma non quello che il
+    test dichiara (batch 108: due test rossi per questo, non per il codice).
+
+    Il percorso restituito sta nella cartella temporanea del test ma non
+    contiene (ne' e' contenuto in) le cartelle di prova: usato come BASE_DIR
+    patchato, il ramo verificato e' sempre quello scritto nel test.
+    """
+    return Path(cartella) / "progetto_finto"

@@ -21,6 +21,7 @@ from unittest import mock
 import config
 from pipeline_cache import (
     KEEP_CACHE_STEMS,
+    audio_duration_from_report,
     cache_path,
     clean_orphan_cache,
     file_hash,
@@ -38,6 +39,27 @@ class _CacheTemp(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
+
+
+class TestDurataDalReport(unittest.TestCase):
+    """Il campo `audio_duration` del report: chi lo legge si fida solo dei numeri.
+
+    `analysis_sync` appoggia la verifica su questa cifra: un valore sporco
+    (stringa, booleano, NaN) farebbe crollare la verifica o, peggio, userebbe
+    una durata inventata. Il contratto e' "float positivo, oppure None".
+    """
+
+    def test_numero_valido(self) -> None:
+        self.assertEqual(audio_duration_from_report({"audio_duration": 984.0}), 984.0)
+        self.assertEqual(audio_duration_from_report({"audio_duration": 12}), 12.0)
+
+    def test_valori_sporchi_valgono_come_assenti(self) -> None:
+        for sporco in ("984", True, False, 0, 0.0, -5.0, float("nan"), float("inf")):
+            with self.subTest(valore=sporco):
+                self.assertIsNone(audio_duration_from_report({"audio_duration": sporco}))
+
+    def test_campo_assente(self) -> None:
+        self.assertIsNone(audio_duration_from_report({}))
 
 
 class TestSaveFinalTimeline(_CacheTemp):
@@ -118,13 +140,14 @@ class TestSaveSyncReport(_CacheTemp):
 
 
 class TestKeepCacheStems(_CacheTemp):
-    def test_housekeeping_equivalente_a_cache_maintenance(self) -> None:
-        # Due moduli elencano le chiavi housekeeping. Se divergono, la
-        # pulizia --clean-cache (cache_maintenance.KEEP_STEMS) e quella
-        # durante la run (pipeline_cache.KEEP_CACHE_STEMS) salvano cose
-        # diverse: il test fissa la lista corretta e la scopre al primo slide.
-        from cache_maintenance import KEEP_STEMS
-
+    def test_housekeeping_e_la_lista_dichiarata(self) -> None:
+        # La lista delle chiavi housekeeping ha UNA casa (pipeline_cache): la
+        # pulizia di --clean-cache passa da `clean_orphan_cache`, che usa
+        # questa. Fino al batch 109 cache_maintenance teneva una copia
+        # (`KEEP_STEMS`) che nessuno leggeva in produzione: due elenchi da
+        # tenere allineati a mano, e un test che garantiva solo che restassero
+        # uguali. Qui si fissa la lista corretta: se qualcuno la cambia senza
+        # pensarci, il test lo scopre.
         self.assertEqual(
             KEEP_CACHE_STEMS,
             frozenset(
@@ -141,7 +164,6 @@ class TestKeepCacheStems(_CacheTemp):
                 }
             ),
         )
-        self.assertEqual(KEEP_STEMS, KEEP_CACHE_STEMS)
 
     def test_chiavi_housekeeping_sono_protette(self) -> None:
         for nome in KEEP_CACHE_STEMS:
