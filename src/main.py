@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, NamedTuple, NoReturn, cast
 
 import config as _config
+import ui
 from blocco_run import NON_DISPONIBILE, OCCUPATO, BloccoRun
 from config import (
     AUTO_BEAM_AB_MARGIN,
@@ -3743,7 +3744,18 @@ def _main_impl(argv: list | None = None) -> None:
     if args.version:
         print(_versione)
         return
-    log.info("Sync Video %s", _versione)
+    # Il banner e' la prima cosa che l'utente vede: nome, cosa fa e con quale
+    # versione. Un solo `log.info` multi-riga (come `print_timing`) perche' il
+    # prefisso del logger non si ripeta su ogni riga del riquadro.
+    modalita = "dry-run (nessun video)" if getattr(args, "dry_run", False) else "run completa"
+    log.info(
+        "\n"
+        + ui.banner(
+            "Sync Video",
+            "slide → audio · sincronizzazione semantica offline",
+            [f"versione {_versione}", f"modalita' {modalita}"],
+        )
+    )
 
     # --- Solo il riepilogo: riscrive la pagina dal report, senza pipeline ---
     # Serve dopo aver cambiato una frase del riepilogo, o per recuperare la

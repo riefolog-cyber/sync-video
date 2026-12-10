@@ -4,9 +4,12 @@ chcp 65001 > NUL
 cd /d "%~dp0"
 title Sync Video: librerie CUDA per la GPU
 
-echo ========================================
-echo    Librerie CUDA per la trascrizione su GPU
-echo ========================================
+echo ==============================================================
+echo.
+echo    S Y N C   V I D E O
+echo    CUDA . librerie GPU per faster-whisper
+echo.
+echo ==============================================================
 echo.
 echo Installa cuBLAS 12 e cuDNN 9 nel Python usato dal programma,
 echo aggiunge le loro cartelle al PATH dell'utente e verifica che

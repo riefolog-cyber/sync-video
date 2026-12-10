@@ -34,10 +34,12 @@ shift
 goto parse
 
 :run
-echo ========================================
-echo    Sync Video: Slide -^> Audio
-echo    Sincronizzazione semantica (offline)
-echo ========================================
+echo ==============================================================
+echo.
+echo    S Y N C   V I D E O
+echo    Slide -^> Audio . sincronizzazione semantica offline
+echo.
+echo ==============================================================
 echo.
 
 echo Avvio pipeline: OCR -^> Trascrizione -^> Sincronizzazione semantica -^> Video

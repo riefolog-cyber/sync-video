@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Tema di console: un banner, una palette, una larghezza.
+
+La "UI" di questo programma e' cio' che si legge in console: l'intestazione
+della run, i riquadri del riepilogo tempi e il banner dei launcher `.bat`.
+Prima erano tre stili diversi (`====`, `────`, nessun titolo). Qui c'e' una
+sola geometria — 66 colonne, entra in un cmd 80x25 — e una sola palette.
+
+Regole:
+
+- Niente codici ANSI quando l'output non e' un terminale (redirect su file,
+  pipe, suite di test) o quando `NO_COLOR` e' impostata: un log su file non
+  deve contenere ESC.
+- Solo caratteri che `chcp 65001` (lo impostano tutti i `.bat`) renderizza:
+  ``─ │ ╭ ╮ ╰ ╯``, gli stessi che ``pipeline_report.print_timing`` usa da
+  sempre.
+
+Nessuna dipendenza: il tema e' puro testo.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+from collections.abc import Sequence
+
+LARGHEZZA = 66
+
+# Palette ANSI. `colora()` non fa niente quando i colori sono spenti, quindi
+# chi chiama non deve sapere che tipo di terminale c'e' sotto. Solo i codici
+# che il tema USA davvero: un colore definito e mai usato e' codice morto
+# (il guard-rail di test_codice_morto lo segnala, giustamente).
+RESET = "\033[0m"
+GRASSETTO = "\033[1m"
+GRIGIO = "\033[90m"
+CIANO = "\033[36m"
+
+_VT_RICHIESTO = False
+_ANSI = re.compile(r"\033\[[0-9;]*m")
+
+
+def _abilita_vt_su_windows() -> None:
+    """Chiede a Windows il supporto ANSI una volta sola (best effort).
+
+    Senza, i codici ESC comparirebbero come testo (`←[36m`). Se la console non
+    li supporta — o non siamo su Windows — non succede niente: si stampa senza
+    colore, che e' sempre leggibile.
+    """
+    global _VT_RICHIESTO
+    if _VT_RICHIESTO or os.name != "nt":
+        return
+    _VT_RICHIESTO = True
+    try:
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+        modo = ctypes.c_uint32()
+        if kernel32.GetConsoleMode(handle, ctypes.byref(modo)) == 0:
+            return
+        kernel32.SetConsoleMode(handle, modo.value | 0x0004)  # ENABLE_VIRTUAL_TERMINAL_PROCESSING
+    except Exception:  # noqa: BLE001 - console esotica: si resta senza colore
+        return
+
+
+def colori_attivi() -> bool:
+    """True se ha senso emettere ANSI: terminale vero e `NO_COLOR` assente."""
+    if os.environ.get("NO_COLOR"):
+        return False
+    if os.environ.get("TERM", "").lower() == "dumb":
+        return False
+    if not getattr(sys.stdout, "isatty", lambda: False)():
+        return False
+    _abilita_vt_su_windows()
+    return True
+
+
+def colora(testo: str, *codici: str) -> str:
+    """`testo` con i codici ANSI dati, o com'e' se i colori sono spenti."""
+    if not codici or not colori_attivi():
+        return testo
+    return "".join(codici) + testo + RESET
+
+
+def larghezza_visibile(testo: str) -> int:
+    """Lunghezza senza codici ANSI (per allineare i bordi del riquadro)."""
+    return len(_ANSI.sub("", testo))
+
+
+def _tronca(testo: str, larghezza: int) -> str:
+    if larghezza <= 0:
+        return ""
+    if len(testo) <= larghezza:
+        return testo
+    return testo[: max(0, larghezza - 1)] + "…"
+
+
+def banner(titolo: str, sottotitolo: str = "", dettagli: Sequence[str] = ()) -> str:
+    """Riquadro d'apertura: titolo, una riga di contesto, i dettagli.
+
+    Ogni riga e' larga esattamente ``LARGHEZZA`` caratteri VISIBILI (i codici
+    di colore non contano) e i dettagli troppo lunghi vengono troncati con
+    ``…``: il banner non deve mai andare a capo, altrimenti il riquadro si
+    sfascia in un terminale stretto.
+    """
+    interno = LARGHEZZA - 4  # "│ " + contenuto + " │"
+    righe = [colora("╭" + "─" * (LARGHEZZA - 2) + "╮", CIANO)]
+
+    def contenuto(testo: str, *codici: str) -> str:
+        visibile = _tronca(testo, interno)
+        riempimento = " " * (interno - len(visibile))
+        return colora("│ ", CIANO) + colora(visibile, *codici) + riempimento + colora(" │", CIANO)
+
+    righe.append(contenuto(titolo, GRASSETTO))
+    if sottotitolo:
+        righe.append(contenuto(sottotitolo, GRIGIO))
+    for dettaglio in dettagli:
+        righe.append(contenuto(dettaglio, GRIGIO))
+    righe.append(colora("╰" + "─" * (LARGHEZZA - 2) + "╯", CIANO))
+    return "\n".join(righe)
+
+
+def sezione(titolo: str, *, larghezza: int = LARGHEZZA) -> str:
+    """Riga di separazione col titolo: ``── TITOLO ─────…``.
+
+    Sostituisce le tre varianti sparse nel codice (``"=" * 50``,
+    ``"─" * 50`` con il titolo su una riga a parte, nessuna riga): il lettore
+    trova sempre lo stesso segnale per "cambia argomento".
+    """
+    testa = f"── {titolo} "
+    coda = "─" * max(0, larghezza - len(testa))
+    return colora(testa + coda, CIANO)

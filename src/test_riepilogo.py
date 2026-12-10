@@ -39,6 +39,24 @@ def _report(**extra: object) -> dict[str, object]:
     return report
 
 
+class TestStatoDelFoglio(unittest.TestCase):
+    """La riga di stato in cima: prima lo stato andava dedotto dalla tabella.
+
+    Un dry-run senza le righe "Esito"/"Video" sembrava una run riuscita; ora
+    c'e' una riga sola che lo dice, e ogni caso ha il suo verdetto.
+    """
+
+    def test_i_quattro_stati(self) -> None:
+        interrotta = riepilogo_markdown(
+            _report(motivo_interruzione="trascrizione_troncata"), "video_finale.mp4"
+        )
+        self.assertIn("❌ run interrotta", interrotta)
+        self.assertIn("🧪 dry-run", riepilogo_markdown(_report(), "video_finale.mp4", dry_run=True))
+        assente = riepilogo_markdown(_report(), "video_finale.mp4", video_presente=False)
+        self.assertIn("⚠️ video assente", assente)
+        self.assertIn("✅ video generato", riepilogo_markdown(_report(), "video_finale.mp4"))
+
+
 class TestRiepilogo(unittest.TestCase):
     def test_dice_pagine_ancore_e_pagina_piu_corta(self) -> None:
         testo = riepilogo_markdown(_report(), "video_finale.mp4")

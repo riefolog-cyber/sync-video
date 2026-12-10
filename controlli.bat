@@ -35,10 +35,12 @@ shift
 goto parse
 
 :run
-echo ========================================
-echo    Sync Video: Controlli del codice
-echo    CI + mypy 3 piattaforme + debug hardware
-echo ========================================
+echo ==============================================================
+echo.
+echo    S Y N C   V I D E O
+echo    Controlli del codice . CI + mypy 3 piattaforme
+echo.
+echo ==============================================================
 
 rem --- Scelta Python: helper condiviso (vedi _python.bat) ---
 rem Se non c'e' nessun Python il helper prova a installarlo con winget ed

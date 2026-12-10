@@ -53,10 +53,12 @@ set "EXIT=2"
 goto fine
 :parsed
 
-echo ========================================
-echo    Sync Video: Aggiornamento pacchetti
-echo    Verifica versioni PyPI e installa
-echo ========================================
+echo ==============================================================
+echo.
+echo    S Y N C   V I D E O
+echo    Aggiornamenti . pacchetti e modelli
+echo.
+echo ==============================================================
 echo.
 
 rem --- Scelta Python: helper condiviso (preferisce .venv, vedi _python.bat) ---

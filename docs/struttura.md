@@ -4,6 +4,7 @@
 src/                      ← Tutto il codice Python (moduli e test insieme)
 main.py                  ← Orchestratore (auto-detection, cache, timing)
 config.py                ← Bootstrap auto-dipendenze + costanti + CLI
+ui.py                    ← Tema di console: banner, sezioni e colori (niente dipendenze)
 chunks.py                ← Finestre temporali condivise (semantic_sync)
 ocr.py                   ← Fase 1: PDF → immagini → OCR
 transcription.py         ← Fase 2: Audio → Whisper → trascrizione
@@ -62,7 +63,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2088 test)
+# Test (suite completa, unittest - 2102 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Type-check (mypy: codice di produzione e test, tranne la deny-list in mypy.ini;

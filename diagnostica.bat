@@ -31,10 +31,12 @@ if /i "%~1"=="--no-pause" (set "PAUSE_IT=0"& shift & goto parse)
 goto run
 
 :run
-echo ========================================
-echo    Sync Video: Diagnostica
-echo    Prepara il file da inviare a chi ti assiste
-echo ========================================
+echo ==============================================================
+echo.
+echo    S Y N C   V I D E O
+echo    Diagnostica . informazioni per l'assistenza
+echo.
+echo ==============================================================
 
 rem --- Scelta Python: helper condiviso (vedi _python.bat) ---
 rem Qui non si installa nulla: l'opt-out dice all'helper di limitarsi ad

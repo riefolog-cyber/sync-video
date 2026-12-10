@@ -74,7 +74,7 @@ class TestDownloadTraineddata(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.dir = Path(self._tmp.name)
         self.dest = self.dir / "ita.traineddata"
-        self.url = "https://esempio/ita.traineddata"
+        self.url = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/ita.traineddata"
         # Payload plausibile secondo la guardia grossolana della produzione.
         self.payload = b"x" * (config._TRAINEDDATA_MIN_BYTES + 1)
 
@@ -114,6 +114,65 @@ class TestDownloadTraineddata(unittest.TestCase):
             config._download_traineddata(self.url, self.dest)
         self.assertFalse(self.dest.exists())
         self.assertEqual(list(self.dir.glob("*.part")), [])
+
+
+class TestOrigineTraineddata(unittest.TestCase):
+    """Il modello arriva in HTTPS dagli host di tessdata, redirect compreso.
+
+    L'URL e' una costante del progetto, ma `urllib` segue i redirect: senza
+    questo controllo un endpoint compromesso poteva consegnare un binario che
+    Tesseract interpreta, da qualunque host. Il file deve inoltre restare
+    intatto quando l'origine non e' ammessa.
+    """
+
+    def test_url_non_https_viene_rifiutata(self) -> None:
+        with self.assertRaises(ValueError):
+            config._verifica_origine_traineddata(
+                "http://github.com/tesseract-ocr/tessdata_fast/raw/main/ita.traineddata"
+            )
+
+    def test_host_estraneo_viene_rifiutato(self) -> None:
+        with self.assertRaises(ValueError):
+            config._verifica_origine_traineddata("https://evil.example/ita.traineddata")
+
+    def test_host_del_progetto_sono_ammessi(self) -> None:
+        for url in (
+            "https://github.com/tesseract-ocr/tessdata_fast/raw/main/ita.traineddata",
+            "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/ita.traineddata",
+        ):
+            with self.subTest(url=url):
+                config._verifica_origine_traineddata(url)
+
+    def test_redirect_su_host_estraneo_non_scrive_nulla(self) -> None:
+        class _Risposta:
+            def __init__(self, payload: bytes) -> None:
+                self._dati = io.BytesIO(payload)
+
+            def geturl(self) -> str:
+                return "https://evil.example/ita.traineddata"
+
+            def read(self, quanti: int = -1) -> bytes:
+                return self._dati.read(quanti)
+
+            def __enter__(self) -> "_Risposta":
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+        payload = b"x" * (config._TRAINEDDATA_MIN_BYTES + 1)
+        with tempfile.TemporaryDirectory() as td:
+            dest = Path(td) / "ita.traineddata"
+            with (
+                mock.patch("urllib.request.urlopen", return_value=_Risposta(payload)),
+                self.assertRaises(ValueError),
+            ):
+                config._download_traineddata(
+                    "https://github.com/tesseract-ocr/tessdata_fast/raw/main/ita.traineddata",
+                    dest,
+                )
+            self.assertFalse(dest.exists())
+            self.assertEqual(list(Path(td).glob("*.part")), [])
 
 
 class TestLogFile(unittest.TestCase):

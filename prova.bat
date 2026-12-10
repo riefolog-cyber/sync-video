@@ -14,10 +14,12 @@ shift
 goto parse
 
 :run
-echo ========================================
-echo    Sync Video: Test rapido (dry-run)
-echo    Timeline senza generare il video
-echo ========================================
+echo ==============================================================
+echo.
+echo    S Y N C   V I D E O
+echo    Prova . run senza generare il video
+echo.
+echo ==============================================================
 echo.
 
 rem --- Scelta Python: helper condiviso (vedi _python.bat) ---

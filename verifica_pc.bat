@@ -33,10 +33,12 @@ if /i "%~1"=="--no-pause" (set "PAUSE_IT=0"& shift & goto parse)
 goto run
 
 :run
-echo ========================================
-echo    Sync Video: Verifica del computer
-echo    Questo PC e' in grado di fare un video?
-echo ========================================
+echo ==============================================================
+echo.
+echo    S Y N C   V I D E O
+echo    Verifica del PC . cosa manca a questa macchina
+echo.
+echo ==============================================================
 
 rem --- Scelta Python: helper condiviso (vedi _python.bat) ---
 rem Qui non si installa nulla: l'opt-out dice all'helper di limitarsi ad

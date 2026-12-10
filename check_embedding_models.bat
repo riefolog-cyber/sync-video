@@ -4,10 +4,12 @@ chcp 65001 > NUL
 title Check Modello Embedding (regola e5)
 cd /d "%~dp0"
 
-echo ========================================
-echo    Controllo modello embedding (regola e5)
-echo    Verifica aggiornamenti HuggingFace
-echo ========================================
+echo ==============================================================
+echo.
+echo    S Y N C   V I D E O
+echo    Modello embedding . controllo e regola e5
+echo.
+echo ==============================================================
 echo.
 
 rem --- Scelta Python: helper condiviso (vedi _python.bat) ---

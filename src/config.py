@@ -2084,6 +2084,33 @@ def _rifiuta_python_troppo_recente() -> None:
 _TRAINEDDATA_MIN_BYTES = 100_000
 _TRAINEDDATA_MAX_BYTES = 50_000_000
 
+# Host da cui si accetta il modello. L'URL e' una costante del progetto, ma
+# `urllib` segue i redirect: un endpoint compromesso o un DNS dirottato puo'
+# far arrivare il file da un altro host. `ita.traineddata` e' un binario che
+# Tesseract interpreta, quindi si controlla sia l'URL richiesto sia quello
+# FINALE (github.com/.../raw/... reindirizza a raw.githubusercontent.com).
+_TRAINEDDATA_HOSTS = frozenset({"github.com", "raw.githubusercontent.com"})
+
+
+def _verifica_origine_traineddata(url: str) -> None:
+    """Rifiuta un modello che non arriva in HTTPS dagli host di tessdata.
+
+    Raises:
+        ValueError: schema diverso da HTTPS, o host fuori da
+            ``_TRAINEDDATA_HOSTS``.
+    """
+    import urllib.parse
+
+    parti = urllib.parse.urlsplit(url)
+    host = (parti.hostname or "").lower()
+    if parti.scheme != "https":
+        raise ValueError(f"ita.traineddata va scaricato in HTTPS, non da {url!r}")
+    if host not in _TRAINEDDATA_HOSTS:
+        raise ValueError(
+            f"host non ammesso per ita.traineddata: {host!r} "
+            f"(ammessi: {', '.join(sorted(_TRAINEDDATA_HOSTS))})"
+        )
+
 
 def _download_traineddata(url: str, dest: Path) -> None:
     """Scarica `url` in `dest` in modo atomico (temporaneo `.part` + os.replace).
@@ -2097,14 +2124,22 @@ def _download_traineddata(url: str, dest: Path) -> None:
     a chi decide come avvisare (bootstrap): il file finale resta intatto.
     Il download ha un timeout di 30 secondi: con `urlretrieve` una rete ferma
     bloccava il bootstrap per sempre, senza distinguerlo da un file enorme.
+    L'origine (schema e host) si controlla PRIMA e DOPO i redirect: vedi
+    ``_verifica_origine_traineddata``.
     """
     import urllib.request
 
+    _verifica_origine_traineddata(url)
     fd, tmp_name = tempfile.mkstemp(dir=dest.parent, prefix=dest.name + ".", suffix=".part")
     os.close(fd)  # il file viene riaperto in 'wb': su Windows un fd aperto bloccherebbe
     tmp = Path(tmp_name)
     try:
         with urllib.request.urlopen(url, timeout=30) as risposta, tmp.open("wb") as out:
+            # `geturl()` e' l'URL FINALE dopo i redirect. I fake dei test che
+            # non lo espongono ricadono sull'URL richiesto, gia' verificato.
+            geturl = getattr(risposta, "geturl", None)
+            if callable(geturl):
+                _verifica_origine_traineddata(str(geturl()))
             shutil.copyfileobj(risposta, out, length=65536)
         size = tmp.stat().st_size
         if not _TRAINEDDATA_MIN_BYTES <= size <= _TRAINEDDATA_MAX_BYTES:

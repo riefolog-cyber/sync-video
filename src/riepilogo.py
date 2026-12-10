@@ -115,6 +115,22 @@ def _data_lezione(output_path: Path) -> str:
         return ""
 
 
+def _badge_stato(motivo: str, dry_run: bool, video_presente: bool) -> str:
+    """La riga di stato del foglio: com'e' finita la run, in una parola.
+
+    Prima lo stato andava dedotto dalla tabella (la riga "Esito" o "Video"):
+    un dry-run senza quelle righe sembrava una run riuscita. Ora c'e' una riga
+    sola che lo dice, e l'emoji la rende riconoscibile a colpo d'occhio.
+    """
+    if motivo:
+        return "**Stato:** ❌ run interrotta — vedi «Cosa guardare a mano»"
+    if dry_run:
+        return "**Stato:** 🧪 dry-run — nessun video generato"
+    if not video_presente:
+        return "**Stato:** ⚠️ video assente dalla cartella"
+    return "**Stato:** ✅ video generato"
+
+
 def riepilogo_markdown(
     report: dict[str, object],
     nome_video: str = "",
@@ -184,7 +200,8 @@ def riepilogo_markdown(
     versione = report.get("versione")
     if versione:
         righe.append(f"Versione del programma: `{versione}`")
-    righe += ["", "| Cosa | Valore |", "|---|---|"]
+    righe += ["", _badge_stato(motivo, dry_run, video_presente), ""]
+    righe += ["| Cosa | Valore |", "|---|---|"]
     if motivo:
         etichetta = {
             "audio_sostituito_durante_la_run": "interrotto: podcast sostituito durante la run",
@@ -267,6 +284,34 @@ def riepilogo_markdown(
     if correzioni:
         righe += ["", "## Nomi corretti nella trascrizione", ""]
         righe += [f"- `{c}`" for c in correzioni[:20]]
+
+    # Legenda in fondo: il foglio si legge fra sei mesi, quando nessuno
+    # ricorda cosa vuol dire "ancore usate" o perche' una pagina non ha
+    # annuncio. Sta in fondo perche' chi lo conosce non deve scorrerla, e
+    # nomina SOLO le sezioni che questo foglio ha davvero: citare una riga
+    # assente manda il lettore a cercarla (vedi il test del batch 38).
+    legenda = ["- **Stato**: com'e' finita la run, in una riga."]
+    if transitions:
+        legenda.append(
+            '- **Ancore usate**: quante transizioni sono state misurate a voce con un'
+            ' annuncio "slide N". Le pagine senza annuncio sono stimate dal contenuto.'
+        )
+    legenda.append(
+        "- **Cosa guardare a mano**: le uniche cose che chiedono un occhio umano."
+        ' Se dice "Niente", non c\'e\' niente da controllare.'
+    )
+    if tempi:
+        legenda.append(
+            "- **Tempi della run**: quanto e' costata ogni fase; con la cache calda OCR"
+            " e trascrizione scendono."
+        )
+    if correzioni:
+        legenda.append(
+            "- **Nomi corretti**: le parole dell'ASR sostituite col vocabolario della"
+            " presentazione."
+        )
+    righe += ["", "---", "", "## Come si legge questo foglio", ""]
+    righe += legenda
 
     righe.append("")
     return "\n".join(righe)

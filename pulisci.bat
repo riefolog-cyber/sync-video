@@ -52,9 +52,12 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo ========================================
-echo    Sync Video: Pulizia
-echo ========================================
+echo ==============================================================
+echo.
+echo    S Y N C   V I D E O
+echo    Pulizia . cache, slide temporanee, output
+echo.
+echo ==============================================================
 echo.
 echo Verranno cancellati, se presenti:
 echo   cache .cache, .mypy_cache, .ruff_cache, __pycache__, *.pyc
