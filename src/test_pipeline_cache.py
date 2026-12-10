@@ -21,6 +21,7 @@ from unittest import mock
 import config
 from pipeline_cache import (
     KEEP_CACHE_STEMS,
+    audio_duration_drift,
     audio_duration_from_report,
     cache_path,
     clean_orphan_cache,
@@ -60,6 +61,30 @@ class TestDurataDalReport(unittest.TestCase):
 
     def test_campo_assente(self) -> None:
         self.assertIsNone(audio_duration_from_report({}))
+
+
+class TestScartoDurataAudio(unittest.TestCase):
+    """Lo scarto fra durata della run e durata del file, quando conta.
+
+    Serve al caso "l'audio in cartella e' stato sostituito dopo la run": la
+    verifica usa (giustamente) la durata del video, ma un file diverso va
+    DETTO, altrimenti i mismatch che ne derivano sembrano un difetto della
+    sincronizzazione.
+    """
+
+    def test_scarto_oltre_la_tolleranza(self) -> None:
+        self.assertEqual(audio_duration_drift(120.0, 150.0), 30.0)
+        self.assertEqual(audio_duration_drift(150.0, 120.0), 30.0)
+        self.assertEqual(audio_duration_drift(120.0, 122.0, tolerance=1.5), 2.0)
+
+    def test_scarto_dentro_la_tolleranza(self) -> None:
+        # I muxer arrotondano al frame: un secondo non e' un audio diverso.
+        self.assertIsNone(audio_duration_drift(120.0, 120.4))
+        self.assertIsNone(audio_duration_drift(120.0, 119.2))
+
+    def test_file_non_misurabile(self) -> None:
+        self.assertIsNone(audio_duration_drift(120.0, None))
+        self.assertIsNone(audio_duration_drift(120.0, float("nan")))
 
 
 class TestSaveFinalTimeline(_CacheTemp):

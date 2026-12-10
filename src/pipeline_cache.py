@@ -229,6 +229,22 @@ def audio_duration_from_report(report: Mapping[str, object]) -> float | None:
     return durata
 
 
+def audio_duration_drift(
+    run_seconds: float, file_seconds: float | None, *, tolerance: float = 1.0
+) -> float | None:
+    """Scarto fra la durata della run e quella del file audio, se conta.
+
+    ``None`` quando il file non e' misurabile (ffmpeg assente, file sparito) o
+    lo scarto sta nella tolleranza. La tolleranza e' 1s: i muxer arrotondano al
+    frame e un video corretto non deve far gridare al lupo, mentre un audio
+    sostituito sbaglia di decine di secondi.
+    """
+    if file_seconds is None:
+        return None
+    scarto = abs(float(file_seconds) - float(run_seconds))
+    return scarto if scarto > tolerance else None
+
+
 def latest_transcript_words(cache_dir: Path | None = None, preferred_key: str | None = None) -> list[dict]:
     """Parole della trascrizione più recente in cache (vuota se non c'è).
 

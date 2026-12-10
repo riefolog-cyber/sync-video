@@ -316,24 +316,6 @@ def _save_cache(key: str, data: dict) -> None:
 
 
 # =====================================================================
-# SHIM INPUTS (P1): ricerca materiali in pipeline_inputs.py, re-esportata qui
-# per retro-compatibilita' con i test (stesso schema di pipeline_cache).
-# =====================================================================
-
-
-# =====================================================================
-# UTILITY: Parse transcript_raw (in cache, uno per audio) come fallback per words_raw
-# (corpo in pipeline_inputs._parse_transcript_raw, re-esportato sopra)
-# =====================================================================
-
-
-# =====================================================================
-# PULIZIA FILE STALE
-# (corpo in pipeline_inputs._clean_directory, re-esportato sopra)
-# =====================================================================
-
-
-# =====================================================================
 # ERRORE FATALE: blocca il pipeline con messaggio uniforme
 # =====================================================================
 def _rimuovi_timeline_non_renderizzata() -> None:
@@ -2243,9 +2225,6 @@ def _build_sync_report(
     return report
 
 
-# (Spostata in pipeline_cache.save_sync_report, re-esportata come shim sopra.)
-
-
 # =====================================================================
 # CACHE SYSTEM (primitive in pipeline_cache.py, re-esportate sopra)
 # =====================================================================
@@ -2803,13 +2782,10 @@ def _transcribe_with_accurate_beam(
     return transcript, words, {"accurate_beam": beam, "accurate_seconds": round(seconds, 1)}
 
 
-# (Spostate in pipeline_cache.py: _cache_path, _load_cache, _save_cache.)
-
-
 # =====================================================================
 # AUTO-DETECTION FLUSSO
 # =====================================================================
-def _detect_flow(transcript: str, words: list[Word] | None = None) -> str | None:
+def _detect_flow(transcript: str, words: list[Word] | None) -> str | None:
     """
     Auto-rileva il flusso di sincronizzazione dal contenuto della trascrizione.
 
@@ -3426,7 +3402,7 @@ def _prefetch_models(args: Any) -> bool:
 
 
 def _primo_avvio_senza_materiali(
-    args: Any, *, manca_presentazione: bool = True, manca_audio: bool = True
+    args: Any, *, manca_presentazione: bool, manca_audio: bool
 ) -> None:
     """Prepara il PC al primo video anche senza i file di partenza, poi esce.
 
@@ -3511,8 +3487,6 @@ def _primo_avvio_senza_materiali(
         ]
     )
     log.info("\n".join(righe))
-
-
 
 
 def _apply_slide_offset(

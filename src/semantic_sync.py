@@ -1579,7 +1579,7 @@ def build_candidates(
 def _close_anchor_gaps(
     cands: list[list[int]],
     anchor_block: Mapping[int, int],
-    min_gap: int = 1,
+    min_gap: int,
 ) -> int:
     """Richiude le slide non ancorate fra due ancore consecutive nei blocchi compresi.
 

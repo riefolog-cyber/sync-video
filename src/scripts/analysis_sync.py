@@ -53,11 +53,11 @@ from config import (
     DEFAULT_EMBEDDING_MODEL_ALTERNATE,
     STOPWORDS_ITA,
 )
-from pipeline_cache import audio_duration_from_report, load_sync_report
+from pipeline_cache import audio_duration_drift, audio_duration_from_report, load_sync_report
 from pipeline_inputs import find_audio_file
 from semantic_sync import _clean_slide_text, _load_embed_model, _make_embed_fn, segment_verdict
 from timeline import extract_slide_anchors
-from video import _extract_frames_batch, _letterbox_references, _reference_matrix, _similarities
+from video import _extract_frames_batch, _letterbox_references, _reference_matrix, _similarities, durata_audio
 
 # La pipeline usa config.CACHE_DIR (spostabile con SYNC_VIDEO_CACHE_DIR):
 # leggere sempre RADICE/".cache" analizzava una run vecchia, o nessuna.
@@ -180,6 +180,26 @@ _durata_run = audio_duration_from_report(_report_run)
 if _durata_run is not None:
     AUDIO_DURATION = _durata_run
     print(f"[Verifica] Durata audio dal report della run: {AUDIO_DURATION:.1f}s")
+    # La verifica usa la durata del VIDEO (giusto: e' quello che si controlla),
+    # ma l'audio in cartella puo' essere stato sostituito dopo la run. Qui si
+    # legge solo l'header con ffmpeg (nessuna decodifica): se il file ora dura
+    # altro, tanto vale dirlo — altrimenti i mismatch che ne derivano
+    # sembrano un difetto della sincronizzazione.
+    _file_audio = find_audio_file(BASE)
+    if _file_audio is not None:
+        _durata_file: float | None = None
+        try:
+            _durata_file = durata_audio(_file_audio)
+        except (RuntimeError, OSError):
+            _durata_file = None
+        _scarto = audio_duration_drift(AUDIO_DURATION, _durata_file)
+        if _scarto is not None:
+            print(
+                f"[Verifica] ATTENZIONE: l'audio in cartella dura {_durata_file:.1f}s, "
+                f"quello della run {AUDIO_DURATION:.1f}s (differenza {_scarto:.1f}s). "
+                "Il video e' montato sull'audio della run: se l'hai sostituito, "
+                "rigenera il video."
+            )
 else:
     # Ripiego storico: dal file della run se disponibile, altrimenti
     # dall'ultima parola. Il nome "podcast.m4a" era scritto a mano e faceva

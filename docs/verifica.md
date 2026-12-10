@@ -72,6 +72,10 @@ La durata audio non viene ridecodificata a ogni verifica: si legge
 montato (e non quella del file com'è adesso, se nel frattempo è stato
 sostituito). Solo se il report non ce l'ha — report vecchi — lo strumento torna
 a decodificare l'audio, e da ultimo ripiega sull'ultima parola trascritta.
+Quando la durata del report c'è, la verifica confronta comunque l'header del
+file in cartella (ffmpeg, nessuna decodifica): se l'audio è stato sostituito lo
+dice con un `ATTENZIONE`, invece di lasciare che i mismatch facciano pensare a
+un difetto della sincronizzazione.
 
 Ogni run salva inoltre `.cache/sync_report.json`: la tabella dei segmenti
 effettivamente mostrati (slide, inizio, fine, durata) con il verdetto di

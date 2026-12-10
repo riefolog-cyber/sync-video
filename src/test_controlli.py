@@ -228,6 +228,27 @@ class TestGuardrailTipizzazione(unittest.TestCase):
         senza_codice = [dove for dove, corpo in tutti if not corpo[len("type: ignore") :].lstrip().startswith("[")]
         self.assertEqual(senza_codice, [], "questi `type: ignore` non dicono cosa silenziano")
 
+class TestTettiCoerenti(unittest.TestCase):
+    """I tetti interni devono stare sotto il tetto del passo che li lancia."""
+
+    def test_i_tre_mypy_di_debug_hardware_stanno_nel_passo(self) -> None:
+        """3 mypy da 300s = 900s era ESATTAMENTE il tetto del passo.
+
+        Con la somma pari al tetto, un mypy appeso sulla prima piattaforma
+        faceva uccidere il passo dal timeout esterno: il genitore vede un
+        "TIMEOUT: 'debug hardware' non e' terminato entro 900s" e perde il
+        messaggio interno che dice QUALE mypy era appeso.
+        """
+        import _debug_hardware
+
+        passo = next(c for c in controlli._passi() if "debug hardware" in c.nome.lower())
+        self.assertLess(
+            3 * _debug_hardware._MYPY_TIMEOUT,
+            passo.timeout,
+            "la somma dei mypy interni non lascia margine al passo",
+        )
+
+
 class TestTimeoutFigli(unittest.TestCase):
     """Nessun passo puo' restare appeso per sempre senza un KO che lo spieghi."""
 

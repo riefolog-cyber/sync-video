@@ -155,6 +155,14 @@ def scenario(
     return ok
 
 
+_MYPY_TIMEOUT = 240
+# 3 piattaforme x 240s = 720s: sotto il passo "debug hardware" di controlli.py
+# (900s) e sotto lo step CI (15 minuti). Con 300s la somma era ESATTAMENTE il
+# tetto esterno: un mypy appeso sulla prima piattaforma faceva morire il passo
+# per timeout del genitore, e il messaggio "TIMEOUT: mypy..." delle altre due
+# non arrivava mai. `test_controlli` verifica che la somma resti sotto il tetto.
+
+
 def _mypy_cross_platform() -> bool:
     """mypy sulle TRE piattaforme, non solo su quella di sviluppo.
 
@@ -179,11 +187,11 @@ def _mypy_cross_platform() -> bool:
                 # Anche qui serve un tetto: senza, un mypy appeso blocca
                 # `_debug_hardware.py` (e il passo "debug hardware" dei
                 # controlli) per sempre, invece di dare un KO con motivo.
-                timeout=300,
+                timeout=_MYPY_TIMEOUT,
             )
         except subprocess.TimeoutExpired:
             buono = False
-            riga = "TIMEOUT: mypy non e' terminato entro 300s"
+            riga = f"TIMEOUT: mypy non e' terminato entro {_MYPY_TIMEOUT}s"
             dettagli: list[str] = []
         else:
             # Unire i due flussi: su Windows CI il messaggio di errore puo'

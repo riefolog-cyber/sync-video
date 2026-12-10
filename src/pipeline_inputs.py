@@ -123,7 +123,7 @@ def _parse_transcript_raw(raw_path: Path) -> list[Word] | None:
     return words if words else None
 
 
-def _clean_directory(directory: Path, pattern: str = "*.png") -> int:
+def _clean_directory(directory: Path, pattern: str) -> int:
     """Rimuove tutti i file che corrispondono al pattern nella directory.
     Restituisce il numero di file effettivamente rimossi: un file aperto da
     un altro processo (tipico su Windows) non fa fallire la pulizia, ma non
