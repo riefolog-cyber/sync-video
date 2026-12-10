@@ -27,8 +27,10 @@ run.lock
 # Output generati
 video_finale.mp4
 video_finale (precedente).mp4
-# Riepilogo della lezione (rigenerabile con --solo-riepilogo)
+# Riepilogo della lezione (rigenerabile con --solo-riepilogo), in markdown e
+# come pagina web: sono artefatti, non sorgenti.
 riepilogo.md
+riepilogo.html
 diagnostica-*.zip
 
 # Log e frame di analisi post-run

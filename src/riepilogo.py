@@ -12,6 +12,7 @@ lezione, quindi non serve un nome per lezione.
 
 from __future__ import annotations
 
+import html
 import json
 import math
 import time
@@ -115,20 +116,353 @@ def _data_lezione(output_path: Path) -> str:
         return ""
 
 
+def _testo_stato(motivo: str, dry_run: bool, video_presente: bool) -> str:
+    """Lo stato in una riga, senza markdown: lo usano il foglio e la pagina."""
+    if motivo:
+        return "❌ run interrotta — vedi «Cosa guardare a mano»"
+    if dry_run:
+        return "🧪 dry-run — nessun video generato"
+    if not video_presente:
+        return "⚠️ video assente dalla cartella"
+    return "✅ video generato"
+
+
 def _badge_stato(motivo: str, dry_run: bool, video_presente: bool) -> str:
-    """La riga di stato del foglio: com'e' finita la run, in una parola.
+    """La riga di stato del foglio markdown: `**Stato:** …`.
 
     Prima lo stato andava dedotto dalla tabella (la riga "Esito" o "Video"):
     un dry-run senza quelle righe sembrava una run riuscita. Ora c'e' una riga
     sola che lo dice, e l'emoji la rende riconoscibile a colpo d'occhio.
     """
+    return "**Stato:** " + _testo_stato(motivo, dry_run, video_presente)
+
+
+def _etichetta_motivo(motivo: str) -> str:
+    """La causa di un abort in parole leggibili (una sola mappa, due renderer)."""
+    return {
+        "audio_sostituito_durante_la_run": "interrotto: podcast sostituito durante la run",
+        "trascrizione_troncata": "interrotto: trascrizione incompleta",
+        "allineamento_sospetto": "interrotto: allineamento sospetto",
+        "prima_sezione_disallineata": "interrotto: prima sezione disallineata",
+        "encoding_fallito": "interrotto: generazione del video fallita",
+        "verifica_frame_incompleta": "interrotto: verifica frame incompleta (video generato, non certificato)",
+        "verifica_frame_fallita": "interrotto: verifica frame fallita (video generato, non certificato)",
+    }.get(motivo, f"interrotto: {motivo}")
+
+
+def _cosa_guardare(
+    pagine: int, anchors: dict[str, Any], notes: dict[str, Any]
+) -> list[str]:
+    """Le righe di "Cosa guardare a mano": le STESSE per markdown e HTML.
+
+    Stava dentro `riepilogo_markdown`; la pagina HTML mostra la stessa lista,
+    e due copie della logica sarebbero derivate al primo ritocco. Le frasi
+    sono quelle fissate dai test: cambiarle qui le cambia in entrambi i fogli.
+    """
+    dubbi = _dubbi(anchors)
+    coda = notes.get("coda_senza_parole")
+    coda_secondi = _float_sicuro(coda)
+    if coda_secondi > 60 and not _tutte_ancorate(anchors):
+        dubbi = [
+            f"Il testo si ferma {format_time(coda_secondi)} prima della fine dell'audio: "
+            "gli ultimi confini non sono verificabili col parlato.",
+            *dubbi,
+        ]
+    if pagine <= 1:
+        # Con una pagina sola non esistono confini, ma la trascrizione può
+        # essere troncata: in quel caso c'e' COMUNQUE qualcosa da controllare.
+        if dubbi:
+            return dubbi
+        if pagine == 0:
+            return ["Nessuna pagina: nessun confine da controllare."]
+        return ["Una sola pagina: non c'è nessun confine da controllare."]
+    if dubbi:
+        return dubbi
+    transitions = _intero_sicuro(anchors.get("transitions") or 0)
+    anchored = _intero_sicuro(anchors.get("anchored") or 0)
+    if transitions and anchored >= transitions:
+        return ["Niente: tutti i confini sono quelli annunciati a voce."]
+    if transitions:
+        return ["Alcuni confini sono stimati dal contenuto (vedi le pagine senza annuncio)."]
+    return ["Alcuni confini sono stimati dal contenuto."]
+
+
+_CSS_RIEPILOGO = """
+:root {
+  color-scheme: dark light;
+  --bg: #0b1220; --pannello: #111a2e; --bordo: #223050;
+  --testo: #e6edf7; --tenue: #93a4bf;
+  --accento: #38bdf8; --ok: #34d399; --attesa: #fbbf24; --ko: #f87171; --prova: #a78bfa;
+  --ancora: #38bdf8; --stimata: #3f5170;
+  --raggio: 14px;
+  --ombra: 0 8px 24px rgba(0, 0, 0, .28);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f6f8fb; --pannello: #ffffff; --bordo: #dde5f0;
+    --testo: #0f172a; --tenue: #5b6b84;
+    --stimata: #cbd5e1;
+    --ombra: 0 8px 24px rgba(15, 23, 42, .08);
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--testo);
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+  -webkit-font-smoothing: antialiased; }
+main { max-width: 960px; margin: 0 auto; padding: 40px 24px 72px; }
+h1 { font-size: clamp(1.7rem, 4vw, 2.5rem); line-height: 1.15; margin: 0 0 10px; letter-spacing: -.02em; }
+h2 { font-size: .82rem; letter-spacing: .12em; text-transform: uppercase; color: var(--tenue);
+  margin: 40px 0 14px; }
+code { font: .9em ui-monospace, SFMono-Regular, Consolas, monospace;
+  background: rgba(148, 163, 184, .16); padding: .1em .4em; border-radius: 6px; }
+.occhiello { margin: 0 0 8px; color: var(--accento); font-size: .76rem;
+  letter-spacing: .16em; text-transform: uppercase; font-weight: 700; }
+.sorgenti { margin: 0 0 16px; color: var(--tenue); }
+.stato { display: inline-block; margin: 0; padding: .38rem .85rem; border-radius: 999px;
+  font-weight: 600; font-size: .92rem; border: 1px solid; }
+.stato.ok { color: var(--ok); background: rgba(52, 211, 153, .12); border-color: rgba(52, 211, 153, .45); }
+.stato.prova { color: var(--prova); background: rgba(167, 139, 250, .12); border-color: rgba(167, 139, 250, .45); }
+.stato.manca { color: var(--attesa); background: rgba(251, 191, 36, .12); border-color: rgba(251, 191, 36, .45); }
+.stato.ko { color: var(--ko); background: rgba(248, 113, 113, .12); border-color: rgba(248, 113, 113, .45); }
+.meta { margin: 14px 0 0; color: var(--tenue); font-size: .92rem; }
+.kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 26px; }
+.scheda { background: var(--pannello); border: 1px solid var(--bordo); border-radius: var(--raggio);
+  padding: 14px 16px; box-shadow: var(--ombra); }
+.scheda .etichetta { display: block; color: var(--tenue); font-size: .78rem;
+  letter-spacing: .06em; text-transform: uppercase; }
+.scheda .valore { display: block; margin-top: 4px; font-size: 1.45rem; font-weight: 700; letter-spacing: -.01em; }
+.timeline { display: flex; gap: 2px; height: 52px; padding: 0; margin: 0;
+  border: 1px solid var(--bordo); border-radius: 10px; overflow: hidden; background: var(--pannello); }
+.segmento { display: flex; align-items: center; justify-content: center; min-width: 2px;
+  overflow: hidden; font-size: .7rem; font-weight: 700; color: #04121f; background: var(--ancora); }
+.segmento.stimata { background: var(--stimata); color: var(--testo); }
+.legenda-timeline { display: flex; gap: 18px; margin: 10px 0 0; color: var(--tenue); font-size: .85rem; }
+.chiave { display: inline-block; width: 12px; height: 12px; border-radius: 3px;
+  margin-right: 6px; vertical-align: -1px; }
+.chiave.ancora { background: var(--ancora); }
+.chiave.stimata { background: var(--stimata); }
+.dubbi { margin: 0; padding-left: 20px; }
+.dubbi li { margin: 6px 0; }
+.dubbi.nessuno { list-style: none; padding-left: 0; color: var(--ok); }
+.tempi { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.tempi li { display: grid; grid-template-columns: 130px 1fr 70px; align-items: center; gap: 12px; }
+.tempi .barra { height: 9px; border-radius: 999px; background: linear-gradient(90deg, var(--accento), var(--prova)); }
+.tempi .cifra { text-align: right; color: var(--tenue); font-variant-numeric: tabular-nums; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.chips li { background: var(--pannello); border: 1px solid var(--bordo); border-radius: 999px;
+  padding: .28rem .7rem; font-size: .86rem; }
+footer { margin-top: 44px; padding-top: 18px; border-top: 1px solid var(--bordo);
+  color: var(--tenue); font-size: .86rem; }
+footer p { margin: 6px 0; }
+@media print {
+  body { background: #fff; color: #000; }
+  .scheda, .timeline, .chips li { box-shadow: none; }
+}
+"""
+
+
+def _esc(valore: object) -> str:
+    """Testo sicuro per HTML e per gli attributi.
+
+    Il report contiene nomi di file scelti dall'utente: senza escape, un file
+    chiamato `<img onerror=...>.pdf` inietterebbe markup nella pagina.
+    """
+    return html.escape(str(valore), quote=True)
+
+
+def _stato_css(motivo: str, dry_run: bool, video_presente: bool) -> str:
+    """La classe CSS dello stato: le stesse quattro situazioni del badge."""
     if motivo:
-        return "**Stato:** ❌ run interrotta — vedi «Cosa guardare a mano»"
+        return "ko"
     if dry_run:
-        return "**Stato:** 🧪 dry-run — nessun video generato"
+        return "prova"
     if not video_presente:
-        return "**Stato:** ⚠️ video assente dalla cartella"
-    return "**Stato:** ✅ video generato"
+        return "manca"
+    return "ok"
+
+
+def riepilogo_html(
+    report: dict[str, object],
+    nome_video: str = "",
+    data: str = "",
+    dry_run: bool = False,
+    video_presente: bool = True,
+) -> str:
+    """La pagina HTML del riepilogo: stessa sostanza del markdown, in una UI.
+
+    Perche' un file HTML e non un'applicazione: la pipeline e' un CLI, e il
+    foglio si guarda accanto al video. La pagina e' AUTOCONSISTENTE (nessun
+    font, script o immagine esterna: si apre offline, anche da una chiavetta),
+    segue il tema chiaro/scuro di sistema e stampa bene. Ogni valore che
+    arriva dal report passa da ``html.escape``.
+    """
+    segmenti = [s for s in _lista_sicura(report.get("segments")) if isinstance(s, dict)]
+    anchors_grezzi = report.get("anchors")
+    anchors: dict[str, Any] = anchors_grezzi if isinstance(anchors_grezzi, dict) else {}
+    notes: dict[str, Any] = dict(report)
+    annidate = report.get("notes")
+    if isinstance(annidate, dict):
+        notes = {**annidate, **notes}
+    motivo = str(report.get("motivo_interruzione") or "").strip()
+    if motivo:
+        dry_run = False
+
+    pagine, totale, minima, corto = _numeri(segmenti)
+    media = totale / pagine if pagine else 0.0
+    transitions = _intero_sicuro(anchors.get("transitions") or 0)
+    anchored = _intero_sicuro(anchors.get("anchored") or 0)
+    senza = sorted(_intero_sicuro(s) for s in _lista_sicura(anchors.get("unanchored_slides")))
+    stato = _stato_css(motivo, dry_run, video_presente)
+
+    schede: list[tuple[str, str]] = [("Pagine", str(pagine)), ("Parlato", format_time(totale))]
+    if pagine:
+        schede.append(("Durata media", format_time(media)))
+        schede.append(
+            ("Pagina più breve", f"{_intero_sicuro(corto.get('slide'))} · {format_time(minima)}")
+        )
+    if transitions:
+        schede.append(("Ancore usate", f"{anchored} su {transitions}"))
+        schede.append(("Pagine senza annuncio", ", ".join(str(s) for s in senza) or "nessuna"))
+    dpi = notes.get("dpi_effettivo")
+    if dpi:
+        schede.append(("DPI effettivo", str(_intero_sicuro(dpi))))
+    ripresa = notes.get("ripresa_da")
+    if ripresa:
+        schede.append(("Trascrizione ripresa", format_time(_float_sicuro(ripresa))))
+    schede_html = "\n".join(
+        f'<div class="scheda"><span class="etichetta">{_esc(etichetta)}</span>'
+        f'<span class="valore">{_esc(valore)}</span></div>'
+        for etichetta, valore in schede
+    )
+
+    # Timeline: una barra per segmento, proporzionale alla durata. Le slide
+    # senza annuncio hanno un colore diverso: si vede a colpo d'occhio quanta
+    # parte della lezione e' stimata invece che misurata.
+    barre: list[str] = []
+    for segmento in segmenti:
+        numero = _intero_sicuro(segmento.get("slide"))
+        inizio = _float_sicuro(segmento.get("start"))
+        fine = _float_sicuro(segmento.get("end"))
+        durata = max(0.0, fine - inizio)
+        classe = "stimata" if numero in senza else "ancora"
+        descrizione = (
+            f"Slide {numero} · {format_time(inizio)} → {format_time(fine)} "
+            f"({format_time(durata)})"
+        )
+        barre.append(
+            f'<div class="segmento {classe}" style="flex:{durata:.3f}" '
+            f'title="{_esc(descrizione)}"><span>{numero}</span></div>'
+        )
+    timeline = ""
+    if barre:
+        timeline = (
+            '<section><h2>La lezione in una riga di tempo</h2>'
+            '<div class="timeline" role="img" aria-label="Sequenza delle slide e loro '
+            'durata">' + "".join(barre) + "</div>"
+            '<p class="legenda-timeline"><span><span class="chiave ancora"></span>'
+            "annunciata a voce</span>"
+            '<span><span class="chiave stimata"></span>stimata dal contenuto</span></p>'
+            "</section>"
+        )
+
+    # Tempi: barra proporzionale alla fase piu' lenta.
+    tempi_html = ""
+    tempi_grezzi = notes.get("tempi")
+    tempi = tempi_grezzi if isinstance(tempi_grezzi, dict) else {}
+    voci_tempi = [
+        (nome, _float_sicuro(tempi[nome]))
+        for nome in TempiPerFase.__annotations__
+        if nome in tempi
+    ]
+    if voci_tempi:
+        massimo = max(valore for _, valore in voci_tempi) or 1.0
+        righe_tempi = "\n".join(
+            f'<li><span>{_esc(nome)}</span>'
+            f'<span class="barra" style="width:{(valore / massimo * 100):.1f}%"></span>'
+            f'<span class="cifra">{format_time(valore)}</span></li>'
+            for nome, valore in voci_tempi
+        )
+        tempi_html = (
+            f'<section><h2>Tempi della run</h2><ul class="tempi">{righe_tempi}</ul></section>'
+        )
+
+    # "Cosa guardare a mano": stessa lista del markdown, verde quando e' vuota.
+    da_guardare = _cosa_guardare(pagine, anchors, notes)
+    nessun_dubbio = len(da_guardare) == 1 and da_guardare[0].startswith(
+        ("Niente", "Nessuna pagina", "Una sola pagina")
+    )
+    classe_dubbi = "dubbi nessuno" if nessun_dubbio else "dubbi"
+    elenco_dubbi = "".join(f"<li>{_esc(riga)}</li>" for riga in da_guardare)
+    dubbi_html = (
+        f'<section><h2>Cosa guardare a mano</h2><ul class="{classe_dubbi}">'
+        f"{elenco_dubbi}</ul></section>"
+    )
+
+    correzioni_grezze = notes.get("correzioni_nomi")
+    correzioni = correzioni_grezze if isinstance(correzioni_grezze, (list, tuple)) else []
+    correzioni_html = ""
+    if correzioni:
+        voci = "".join(f"<li><code>{_esc(c)}</code></li>" for c in correzioni[:20])
+        correzioni_html = (
+            '<section><h2>Nomi corretti nella trascrizione</h2>'
+            f'<ul class="chips">{voci}</ul></section>'
+        )
+
+    sorgenti = report.get("sorgenti")
+    pezzi: list[str] = []
+    if isinstance(sorgenti, dict):
+        if sorgenti.get("pdf"):
+            pezzi.append(f"slide da <code>{_esc(sorgenti['pdf'])}</code>")
+        if sorgenti.get("audio"):
+            pezzi.append(f"voce da <code>{_esc(sorgenti['audio'])}</code>")
+    sorgenti_html = " · ".join(pezzi) or "sorgenti non dichiarate"
+    versione = report.get("versione")
+    meta_pezzi: list[str] = []
+    if data:
+        meta_pezzi.append(f"Lezione del {_esc(data)}")
+    if versione:
+        meta_pezzi.append(f"versione <code>{_esc(versione)}</code>")
+    meta_html = " · ".join(meta_pezzi)
+    meta_finale = f" · {meta_html}" if meta_html else ""
+
+    titolo = _esc(nome_video or "Riepilogo della lezione")
+    return f"""<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="sync-video">
+<meta name="color-scheme" content="dark light">
+<title>Riepilogo · {titolo}</title>
+<style>{_CSS_RIEPILOGO}</style>
+</head>
+<body>
+<main>
+<header>
+<p class="occhiello">Sync Video · riepilogo della lezione</p>
+<h1>Riepilogo della lezione</h1>
+<p class="sorgenti">{sorgenti_html}</p>
+<p class="stato {stato}">{_esc(_testo_stato(motivo, dry_run, video_presente))}</p>
+<p class="meta">Video: <code>{titolo}</code>{meta_finale}</p>
+</header>
+<div class="kpi">
+{schede_html}
+</div>
+{timeline}
+{dubbi_html}
+{tempi_html}
+{correzioni_html}
+<footer>
+<p><strong>Come si legge questo foglio.</strong> Le schede in alto sono i numeri
+della lezione; la riga di tempo mostra la sequenza delle slide (blu = annunciata
+a voce, grigio = stimata dal contenuto).</p>
+<p>«Cosa guardare a mano» elenca le uniche cose che chiedono un occhio umano:
+se è verde, non c'è niente da controllare.</p>
+</footer>
+</main>
+</body>
+</html>
+"""
 
 
 def riepilogo_markdown(
@@ -203,15 +537,7 @@ def riepilogo_markdown(
     righe += ["", _badge_stato(motivo, dry_run, video_presente), ""]
     righe += ["| Cosa | Valore |", "|---|---|"]
     if motivo:
-        etichetta = {
-            "audio_sostituito_durante_la_run": "interrotto: podcast sostituito durante la run",
-            "trascrizione_troncata": "interrotto: trascrizione incompleta",
-            "allineamento_sospetto": "interrotto: allineamento sospetto",
-            "prima_sezione_disallineata": "interrotto: prima sezione disallineata",
-            "encoding_fallito": "interrotto: generazione del video fallita",
-            "verifica_frame_incompleta": "interrotto: verifica frame incompleta (video generato, non certificato)",
-            "verifica_frame_fallita": "interrotto: verifica frame fallita (video generato, non certificato)",
-        }.get(motivo, f"interrotto: {motivo}")
+        etichetta = _etichetta_motivo(motivo)
         righe.append(f"| Esito | **{etichetta}** |")
     righe.append(f"| Pagine | {pagine} |")
     righe.append(f"| Parlato | {format_time(totale)} |")
@@ -235,31 +561,7 @@ def riepilogo_markdown(
         righe.append("| Video | **non creato** (dry-run) |")
 
     righe += ["", "## Cosa guardare a mano", ""]
-    dubbi = _dubbi(anchors)
-    coda = notes.get("coda_senza_parole")
-    coda_secondi = _float_sicuro(coda)
-    if coda_secondi > 60 and not _tutte_ancorate(anchors):
-        dubbi = [f"Il testo si ferma {format_time(coda_secondi)} prima della fine dell'audio: "
-                 "gli ultimi confini non sono verificabili col parlato.", *dubbi]
-    if pagine <= 1:
-        # Con una pagina sola non esistono confini, ma la trascrizione può
-        # essere troncata: in quel caso c'e' COMUNQUE qualcosa da controllare.
-        if dubbi:
-            righe += dubbi
-        elif pagine == 0:
-            righe.append("Nessuna pagina: nessun confine da controllare.")
-        else:
-            righe.append("Una sola pagina: non c'è nessun confine da controllare.")
-    elif dubbi:
-        righe += dubbi
-    elif transitions and anchored >= transitions:
-        righe.append("Niente: tutti i confini sono quelli annunciati a voce.")
-    elif transitions:
-        righe.append("Alcuni confini sono stimati dal contenuto (vedi le pagine senza annuncio).")
-    else:
-        # Senza conteggio delle ancore la tabella "pagine senza annuncio" non
-        # viene stampata: non puntare l'utente a una riga inesistente.
-        righe.append("Alcuni confini sono stimati dal contenuto.")
+    righe += _cosa_guardare(pagine, anchors, notes)
 
     # Un report vecchio/scritto a mano puo' avere questi campi con la forma
     # sbagliata: senza i controlli di tipo, TypeError cancellava l'intero
@@ -354,6 +656,24 @@ def scrivi_riepilogo(
             ),
         )
         log.info("   Riepilogo della lezione: %s", path)
+        # La pagina HTML e' la UI della lezione: si apre col browser accanto al
+        # video. Un errore qui non deve togliere il markdown, che resta il
+        # contratto (i test e la rigenerazione leggono quello).
+        pagina = path.with_suffix(".html")
+        try:
+            atomic_write_text(
+                pagina,
+                riepilogo_html(
+                    report,
+                    output_path.name,
+                    giorno,
+                    dry_run,
+                    video_presente=video_presente,
+                ),
+            )
+            log.info("   Pagina della lezione: %s", pagina)
+        except Exception as e:  # noqa: BLE001 - la pagina non e' il contratto
+            log.warning("   Pagina HTML non scritta: %s", e)
         return path
     except Exception as e:  # noqa: BLE001 - cortesia: mai fatale
         log.warning("   Riepilogo non scritto (%s): %s", output_path.parent, e)

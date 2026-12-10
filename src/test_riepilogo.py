@@ -17,7 +17,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from pipeline_report import print_timing
-from riepilogo import riepilogo_markdown, rigenera, scrivi_riepilogo
+from riepilogo import riepilogo_html, riepilogo_markdown, rigenera, scrivi_riepilogo
 
 
 def _report(**extra: object) -> dict[str, object]:
@@ -55,6 +55,62 @@ class TestStatoDelFoglio(unittest.TestCase):
         assente = riepilogo_markdown(_report(), "video_finale.mp4", video_presente=False)
         self.assertIn("⚠️ video assente", assente)
         self.assertIn("✅ video generato", riepilogo_markdown(_report(), "video_finale.mp4"))
+
+
+class TestPaginaHtml(unittest.TestCase):
+    """La pagina HTML: autoconsistente, sicura, con la timeline dei segmenti."""
+
+    def test_e_autoconsistente(self) -> None:
+        """Nessuna risorsa esterna: si apre offline, anche da una chiavetta."""
+        pagina = riepilogo_html(_report(), "video_finale.mp4")
+        self.assertTrue(pagina.startswith("<!DOCTYPE html>"))
+        self.assertIn('<html lang="it">', pagina)
+        self.assertIn("<title>Riepilogo", pagina)
+        for vietato in ("<script", "http://", "https://", "src=", "<link"):
+            self.assertNotIn(vietato, pagina)
+
+    def test_tema_chiaro_e_scuro(self) -> None:
+        pagina = riepilogo_html(_report(), "video_finale.mp4")
+        self.assertIn("prefers-color-scheme", pagina)
+        self.assertIn("color-scheme", pagina)
+
+    def test_i_nomi_del_report_sono_escapati(self) -> None:
+        """Un nome file non deve poter iniettare markup (il report e' input)."""
+        report = _report(
+            sorgenti={"pdf": "<script>alert(1)</script>.pdf", "audio": "voce.m4a"},
+            versione="1.0 & <b>",
+        )
+        pagina = riepilogo_html(report, '<img src=x onerror=alert(1)>.mp4')
+        self.assertNotIn("<script>", pagina)
+        self.assertNotIn("<img src=x", pagina)
+        self.assertIn("&lt;script&gt;", pagina)
+        self.assertIn("&amp;", pagina)
+
+    def test_una_barra_per_segmento(self) -> None:
+        pagina = riepilogo_html(_report(), "video_finale.mp4")
+        self.assertEqual(pagina.count('class="segmento'), 2)
+        self.assertIn("La lezione in una riga di tempo", pagina)
+
+    def test_lo_stato_ha_la_sua_classe(self) -> None:
+        self.assertIn('class="stato ok"', riepilogo_html(_report(), "video_finale.mp4"))
+        self.assertIn(
+            'class="stato manca"',
+            riepilogo_html(_report(), "video_finale.mp4", video_presente=False),
+        )
+        interrotta = _report(motivo_interruzione="trascrizione_troncata")
+        self.assertIn('class="stato ko"', riepilogo_html(interrotta, "video_finale.mp4"))
+
+    def test_scrivi_riepilogo_scrive_anche_la_pagina(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            output = Path(td) / "video_finale.mp4"
+            output.write_bytes(b"finto")
+            path = scrivi_riepilogo(_report(), output)
+            self.assertIsNotNone(path)
+            assert path is not None  # per mypy
+            self.assertTrue(path.exists())
+            pagina = path.with_suffix(".html")
+            self.assertTrue(pagina.exists(), "la pagina accanto al video non e' stata scritta")
+            self.assertIn("Riepilogo della lezione", pagina.read_text(encoding="utf-8"))
 
 
 class TestRiepilogo(unittest.TestCase):

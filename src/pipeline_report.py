@@ -14,6 +14,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import TypedDict
 
+import ui
 from config import (
     CACHE_DIR,
     DEFAULT_EMBED_BATCH,
@@ -146,9 +147,9 @@ def print_timing(
     tempi e leggevano il peso nella cache vera.
     """
     cd = cache_dir if cache_dir is not None else CACHE_DIR
-    log.info("\n" + "─" * 50)
-    log.info(" ⏱️  RIEPILOGO TEMPI")
-    log.info("─" * 50)
+    # Una geometria sola: la riga di sezione arriva dal tema (ui.sezione), non
+    # da tre `log.info` con `"─" * 50` scritto a mano.
+    log.info("\n" + ui.sezione("RIEPILOGO TEMPI"))
     log.info("   OCR / Slide   │ %s", format_time(t_ocr))
     log.info("   Trascrizione  │ %s", format_time(t_transcribe))
     log.info("   Sincronizzaz. │ %s", format_time(t_sync))

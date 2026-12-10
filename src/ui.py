@@ -122,12 +122,7 @@ def banner(titolo: str, sottotitolo: str = "", dettagli: Sequence[str] = ()) -> 
 
 
 def sezione(titolo: str, *, larghezza: int = LARGHEZZA) -> str:
-    """Riga di separazione col titolo: ``── TITOLO ─────…``.
-
-    Sostituisce le tre varianti sparse nel codice (``"=" * 50``,
-    ``"─" * 50`` con il titolo su una riga a parte, nessuna riga): il lettore
-    trova sempre lo stesso segnale per "cambia argomento".
-    """
+    """Riga di separazione col titolo: ``── TITOLO ─────…``."""
     testa = f"── {titolo} "
     coda = "─" * max(0, larghezza - len(testa))
     return colora(testa + coda, CIANO)
