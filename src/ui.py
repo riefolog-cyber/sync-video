@@ -24,6 +24,7 @@ import os
 import re
 import sys
 from collections.abc import Sequence
+from typing import Any
 
 LARGHEZZA = 66
 
@@ -54,7 +55,13 @@ def _abilita_vt_su_windows() -> None:
     try:
         import ctypes
 
-        kernel32 = ctypes.windll.kernel32
+        # `ctypes.windll` esiste SOLO su Windows: gli accessi Windows-only del
+        # progetto passano da una variabile `Any` (stessa convenzione di
+        # config._physical_cpus), cosi' il type-check con `--platform linux`
+        # non cerca un attributo che su quel sistema non c'e' e non serve un
+        # `type: ignore` legato alla piattaforma.
+        windows: Any = ctypes
+        kernel32 = windows.windll.kernel32
         handle = kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
         modo = ctypes.c_uint32()
         if kernel32.GetConsoleMode(handle, ctypes.byref(modo)) == 0:
