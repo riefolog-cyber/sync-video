@@ -152,6 +152,49 @@ class TestPaginaHtml(unittest.TestCase):
         self.assertIn("verdetto-disallineata", pagina)
         self.assertIn("verdetto-incerto", pagina)
 
+    def test_frame_senza_ancore_non_ha_il_bordo(self) -> None:
+        """Se non c'e' l'anello, il blocco video non deve iniziare con un bordo."""
+        report = _report(
+            anchors={"transitions": 0, "anchored": 0, "unanchored_slides": []},
+            frame_check={"checked": 2, "coherent": 2, "mismatches": []},
+        )
+        pagina = riepilogo_html(report, "video_finale.mp4")
+        self.assertIn("frame nudo", pagina)
+        self.assertIn("2 su 2 frame coerenti", pagina)
+
+    def test_nessun_marcatore_pericoloso(self) -> None:
+        """Il report e' input: niente markup attivo, neanche nei nuovi campi.
+
+        `javascript:` come TESTO e' innocuo (e resta leggibile): pericoloso e'
+        solo in un attributo `href`/`src`, che qui non viene mai costruito da
+        dati del report.
+        """
+        report = _report(
+            sorgenti={"pdf": "javascript:alert(1)", "audio": "voce.m4a"},
+            versione='<iframe src="x"></iframe>',
+        )
+        pagina = riepilogo_html(report, '<svg onload="alert(1)">.mp4')
+        for pericoloso in (
+            "<iframe",
+            "<svg",
+            "<object",
+            "<embed",
+            'onerror="',
+            'onload="',
+            'href="javascript:',
+            'src="javascript:',
+        ):
+            self.assertNotIn(pericoloso, pagina)
+        self.assertIn("&lt;iframe", pagina)
+        self.assertIn("javascript:alert(1)</code>", pagina)
+
+    def test_i_due_fogli_raccontano_lo_stesso_stato(self) -> None:
+        """Markdown e pagina derivano dagli stessi dati (`_dati`)."""
+        foglio = riepilogo_markdown(_report(), "video_finale.mp4")
+        pagina = riepilogo_html(_report(), "video_finale.mp4")
+        for testo in (foglio, pagina):
+            self.assertIn("✅ video generato", testo)
+
     def test_scrivi_riepilogo_scrive_anche_la_pagina(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             output = Path(td) / "video_finale.mp4"

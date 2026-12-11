@@ -6,8 +6,11 @@ strumenti (`analysis_sync.py`, `--review`). Chi produce una lezione vuole una
 pagina da leggere: quante pagine, con quante ancore, la sezione piu' corta e
 cosa conviene guardare a mano.
 
-Il file e' `riepilogo.md`, nella stessa cartella del video: una cartella = una
-lezione, quindi non serve un nome per lezione.
+Due renderer, una sola derivazione (`_dati`): `riepilogo.md` (testo, il
+contratto letto da test e `--solo-riepilogo`) e `riepilogo.html` (la pagina
+web autoconsistente, con l'anello dei confini misurati, la riga di tempo e la
+verifica del video). Stanno entrambi nella cartella del video: una cartella =
+una lezione, quindi non serve un nome per lezione.
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ import json
 import math
 import time
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 from config import atomic_write_text, log
 from pipeline_report import TempiPerFase, format_time
@@ -286,6 +289,7 @@ section { margin-top: 30px; }
 .salute p { margin: 0 0 6px; }
 .salute .nota, .frame .nota { color: var(--tenue); font-size: .9rem; margin: 0; }
 .frame { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--bordo); }
+.frame.nudo { margin-top: 0; padding-top: 0; border-top: 0; }
 .barra-frame { height: 8px; border-radius: 999px; background: var(--bordo); overflow: hidden; margin: 8px 0 6px; }
 .barra-frame i { display: block; height: 100%; border-radius: 999px; background: var(--ok); }
 .timeline { position: relative; height: 58px; border-radius: 12px; }
@@ -300,6 +304,7 @@ section { margin-top: 30px; }
 .dubbi li { margin: 8px 0; }
 .dubbi.nessuno { font-weight: 600; }
 @media print {
+  @page { margin: 16mm; }
   body { background: #fff; color: #000; }
   .nav { display: none; }
   .blocco, .scheda, .timeline, .chips li { box-shadow: none; }
@@ -372,7 +377,7 @@ def _salute(transitions: int, anchored: int, frame_check: object) -> str:
                 "in .analysis_frames/, da guardare a occhio."
             )
         corpo += (
-            '<div class="frame"><p><strong>Verifica del video</strong> — '
+            f'<div class="{"frame" if pezzi else "frame nudo"}"><p><strong>Verifica del video</strong> — '
             f"{coerenti} su {controllati} frame coerenti</p>"
             f'<div class="barra-frame"><i style="width:{percentuale}%"></i></div>'
             f'<p class="nota">{_esc(nota)}</p></div>'
@@ -451,6 +456,66 @@ def _timeline(
     )
 
 
+class DatiFoglio(NamedTuple):
+    """I numeri che il foglio (markdown) e la pagina (HTML) devono dire uguali.
+
+    Erano calcolati due volte, uno per renderer: bastava un ritocco a uno dei
+    due per far raccontare al foglio e alla pagina due cose diverse. Qui la
+    derivazione e' una sola; i renderer cambiano solo il modo di scriverla.
+    """
+
+    segmenti: list[dict[str, Any]]
+    anchors: dict[str, Any]
+    notes: dict[str, Any]
+    motivo: str
+    dry_run: bool
+    pagine: int
+    totale: float
+    minima: float
+    corto: dict[str, Any]
+    media: float
+    transitions: int
+    anchored: int
+    senza: list[int]
+
+
+def _dati(report: dict[str, object], dry_run: bool) -> DatiFoglio:
+    """Deriva dai dati grezzi tutto cio' che serve a scrivere un riepilogo."""
+    segmenti = [s for s in _lista_sicura(report.get("segments")) if isinstance(s, dict)]
+    anchors_grezzi = report.get("anchors")
+    anchors: dict[str, Any] = anchors_grezzi if isinstance(anchors_grezzi, dict) else {}
+    # ATTENZIONE: `_build_sync_report` fa `report.update(notes)`, quindi nel
+    # report VERO le note (tempi, sorgenti, ripresa) stanno in cima, non sotto
+    # "notes". Cercarle solo annidate rendeva invisibili i tempi nei riepiloghi
+    # reali (i test passavano perché il report finto era annidato). Si parte
+    # dall'annidata e si sovrappongono i campi veri, che sono autorevoli.
+    notes: dict[str, Any] = dict(report)
+    annidate = report.get("notes")
+    if isinstance(annidate, dict):
+        notes = {**annidate, **notes}
+    # Un abort per audio sostituito / trascrizione troncata NON e' un dry-run:
+    # dirlo nel riepilogo e' importante quanto non generare il video.
+    motivo = str(report.get("motivo_interruzione") or "").strip()
+    if motivo:
+        dry_run = False
+    pagine, totale, minima, corto = _numeri(segmenti)
+    return DatiFoglio(
+        segmenti=segmenti,
+        anchors=anchors,
+        notes=notes,
+        motivo=motivo,
+        dry_run=dry_run,
+        pagine=pagine,
+        totale=totale,
+        minima=minima,
+        corto=corto,
+        media=totale / pagine if pagine else 0.0,
+        transitions=_intero_sicuro(anchors.get("transitions") or 0),
+        anchored=_intero_sicuro(anchors.get("anchored") or 0),
+        senza=sorted(_intero_sicuro(s) for s in _lista_sicura(anchors.get("unanchored_slides"))),
+    )
+
+
 def riepilogo_html(
     report: dict[str, object],
     nome_video: str = "",
@@ -466,22 +531,21 @@ def riepilogo_html(
     segue il tema chiaro/scuro di sistema e stampa bene. Ogni valore che
     arriva dal report passa da ``html.escape``.
     """
-    segmenti = [s for s in _lista_sicura(report.get("segments")) if isinstance(s, dict)]
-    anchors_grezzi = report.get("anchors")
-    anchors: dict[str, Any] = anchors_grezzi if isinstance(anchors_grezzi, dict) else {}
-    notes: dict[str, Any] = dict(report)
-    annidate = report.get("notes")
-    if isinstance(annidate, dict):
-        notes = {**annidate, **notes}
-    motivo = str(report.get("motivo_interruzione") or "").strip()
-    if motivo:
-        dry_run = False
-
-    pagine, totale, minima, corto = _numeri(segmenti)
-    media = totale / pagine if pagine else 0.0
-    transitions = _intero_sicuro(anchors.get("transitions") or 0)
-    anchored = _intero_sicuro(anchors.get("anchored") or 0)
-    senza = sorted(_intero_sicuro(s) for s in _lista_sicura(anchors.get("unanchored_slides")))
+    (
+        segmenti,
+        anchors,
+        notes,
+        motivo,
+        dry_run,
+        pagine,
+        totale,
+        minima,
+        corto,
+        media,
+        transitions,
+        anchored,
+        senza,
+    ) = _dati(report, dry_run)
     stato = _stato_css(motivo, dry_run, video_presente)
 
     schede: list[tuple[str, str]] = [("Pagine", str(pagine)), ("Parlato", format_time(totale))]
@@ -647,33 +711,23 @@ def riepilogo_markdown(
     video_presente: bool = True,
 ) -> str:
     """Il riepilogo in markdown, a partire da `sync_report.json`."""
-    segmenti = [s for s in _lista_sicura(report.get("segments")) if isinstance(s, dict)]
-    anchors = cast("dict[str, Any]", report.get("anchors") or {})
-    if not isinstance(anchors, dict):
-        anchors = {}
-    # ATTENZIONE: `_build_sync_report` fa `report.update(notes)`, quindi nel
-    # report VERO le note (tempi, sorgenti, ripresa) stanno in cima, non sotto
-    # "notes". Cercarle solo in `report["notes"]` rendeva invisibili i tempi e
-    # la ripresa nei riepiloghi reali (i test passavano perché il report finto
-    # era annidato). Si accettano entrambe le forme.
-    notes: dict[str, Any] = dict(report)
-    annidate = report.get("notes")
-    if isinstance(annidate, dict):
-        # Il report VERO ha i valori in cima (report.update(notes)); se una
-        # copia annidata vecchia e' rimasta, NON deve sovrascrivere i valori
-        # autorevoli. Si parte dall'annidata e si sovrappongono i campi veri.
-        notes = {**annidate, **notes}
-    # Un abort per audio sostituito / trascrizione troncata NON e' un dry-run:
-    # dirlo nel riepilogo e' importante quanto non generare il video.
-    motivo = str(report.get("motivo_interruzione") or "").strip()
-    if motivo:
-        dry_run = False
-
-    pagine, totale, minima, corto = _numeri(segmenti)
-    media = totale / pagine if pagine else 0.0
-    transitions = _intero_sicuro(anchors.get("transitions") or 0)
-    anchored = _intero_sicuro(anchors.get("anchored") or 0)
-    senza = sorted(_intero_sicuro(s) for s in _lista_sicura(anchors.get("unanchored_slides")))
+    (
+        # `segmenti` serve solo alla pagina HTML (riga di tempo): qui è il
+        # resto della derivazione che conta.
+        _segmenti,
+        anchors,
+        notes,
+        motivo,
+        dry_run,
+        pagine,
+        totale,
+        minima,
+        corto,
+        media,
+        transitions,
+        anchored,
+        senza,
+    ) = _dati(report, dry_run)
 
     righe: list[str] = ["# Riepilogo della lezione", ""]
     if nome_video:
