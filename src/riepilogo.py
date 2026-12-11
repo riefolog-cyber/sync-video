@@ -6,11 +6,11 @@ strumenti (`analysis_sync.py`, `--review`). Chi produce una lezione vuole una
 pagina da leggere: quante pagine, con quante ancore, la sezione piu' corta e
 cosa conviene guardare a mano.
 
-Due renderer, una sola derivazione (`_dati`): `riepilogo.md` (testo, il
-contratto letto da test e `--solo-riepilogo`) e `riepilogo.html` (la pagina
-web autoconsistente, con l'anello dei confini misurati, la riga di tempo e la
-verifica del video). Stanno entrambi nella cartella del video: una cartella =
-una lezione, quindi non serve un nome per lezione.
+Un solo artefatto, `riepilogo.html`: pagina web autoconsistente (nessun font o
+script esterno), con l'anello dei confini misurati, la riga di tempo e la
+verifica del video. Prima esisteva anche un `riepilogo.md`: due renderer per
+la stessa lezione, e la pagina era sempre un passo indietro. Il markdown e'
+stato tolto (batch 117).
 """
 
 from __future__ import annotations
@@ -130,16 +130,6 @@ def _testo_stato(motivo: str, dry_run: bool, video_presente: bool) -> str:
     return "✅ video generato"
 
 
-def _badge_stato(motivo: str, dry_run: bool, video_presente: bool) -> str:
-    """La riga di stato del foglio markdown: `**Stato:** …`.
-
-    Prima lo stato andava dedotto dalla tabella (la riga "Esito" o "Video"):
-    un dry-run senza quelle righe sembrava una run riuscita. Ora c'e' una riga
-    sola che lo dice, e l'emoji la rende riconoscibile a colpo d'occhio.
-    """
-    return "**Stato:** " + _testo_stato(motivo, dry_run, video_presente)
-
-
 def _etichetta_motivo(motivo: str) -> str:
     """La causa di un abort in parole leggibili (una sola mappa, due renderer)."""
     return {
@@ -156,11 +146,10 @@ def _etichetta_motivo(motivo: str) -> str:
 def _cosa_guardare(
     pagine: int, anchors: dict[str, Any], notes: dict[str, Any]
 ) -> list[str]:
-    """Le righe di "Cosa guardare a mano": le STESSE per markdown e HTML.
+    """Le righe di "Cosa guardare a mano".
 
-    Stava dentro `riepilogo_markdown`; la pagina HTML mostra la stessa lista,
-    e due copie della logica sarebbero derivate al primo ritocco. Le frasi
-    sono quelle fissate dai test: cambiarle qui le cambia in entrambi i fogli.
+    Stavano dentro il vecchio renderer markdown: ora le usa la pagina, e le
+    frasi sono fissate dai test (cambiarle qui le cambia sul foglio).
     """
     dubbi = _dubbi(anchors)
     coda = notes.get("coda_senza_parole")
@@ -254,9 +243,12 @@ code { font: .9em ui-monospace, SFMono-Regular, Consolas, monospace;
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .chips li { background: var(--pannello); border: 1px solid var(--bordo); border-radius: 999px;
   padding: .28rem .7rem; font-size: .86rem; }
-footer { margin-top: 44px; padding-top: 18px; border-top: 1px solid var(--bordo);
+.leggi { margin-top: 44px; padding-top: 18px; border-top: 1px solid var(--bordo);
   color: var(--tenue); font-size: .86rem; }
-footer p { margin: 6px 0; }
+.leggi summary { cursor: pointer; color: var(--tenue); font-weight: 600; margin-bottom: 8px; }
+.leggi p { margin: 6px 0; }
+.motivo { margin: 16px 0 0; padding: .6rem .95rem; border-left: 3px solid var(--ko);
+  background: rgba(248, 113, 113, .08); border-radius: 8px; font-size: .92rem; }
 /* --- restyling batch 114: hero, navigazione, anello, marker --- */
 body { background:
   radial-gradient(1100px 520px at 10% -10%, rgba(56, 189, 248, .14), transparent 60%),
@@ -314,11 +306,17 @@ section { margin-top: 30px; }
 
 
 def _esc(valore: object) -> str:
-    """Testo sicuro per HTML e per gli attributi.
+    """Testo sicuro per un NODO HTML (fra `<` e `>`).
 
-    Il report contiene nomi di file scelti dall'utente: senza escape, un file
-    chiamato `<img onerror=...>.pdf` inietterebbe markup nella pagina.
+    Qui `"` e `'` restano leggibili: in un nodo di testo non possono chiudere
+    niente. Il report contiene nomi di file scelti dall'utente, quindi `<` e
+    `&` vanno comunque neutralizzati.
     """
+    return html.escape(str(valore), quote=False)
+
+
+def _attrib(valore: object) -> str:
+    """Testo sicuro dentro un ATTRIBUTO (`title="..."`): qui anche le virgolette."""
     return html.escape(str(valore), quote=True)
 
 
@@ -416,7 +414,7 @@ def _timeline(
         etichetta = f"<span>{numero}</span>" if durata / durata_totale >= 0.05 else ""
         barre.append(
             f'<div class="segmento {classi}" style="flex:{durata:.3f}" '
-            f'title="{_esc(descrizione)}">{etichetta}</div>'
+            f'title="{_attrib(descrizione)}">{etichetta}</div>'
         )
     tacche: list[str] = []
     for item in _lista_sicura(mentions_off):
@@ -435,8 +433,8 @@ def _timeline(
         )
         tacche.append(
             f'<span class="scarto" style="left:{inizio:.2f}%;width:{larghezza:.2f}%" '
-            f'title="{_esc(descrizione)}"></span>'
-            f'<span class="marker" style="left:{inizio:.2f}%" title="{_esc(descrizione)}"></span>'
+            f'title="{_attrib(descrizione)}"></span>'
+            f'<span class="marker" style="left:{inizio:.2f}%" title="{_attrib(descrizione)}"></span>'
         )
     asse = "".join(
         f"<span>{_orologio(durata_totale * frazione)}</span>"
@@ -662,6 +660,25 @@ def riepilogo_html(
         voci_nav.append(("nomi", "Nomi"))
 
     titolo = _esc(nome_video or "Riepilogo della lezione")
+    # Il motivo dell'interruzione era solo nel vecchio foglio markdown: sulla
+    # pagina deve stare in chiaro, non solo dentro la pillola di stato. E con
+    # esso la distinzione che il foglio faceva: video NON generato, oppure
+    # generato ma non certificato (abort dopo il rendering).
+    motivo_html = ""
+    if motivo:
+        etichetta_motivo = _etichetta_motivo(motivo)
+        if bool(report.get("senza_video", True)):
+            etichetta_motivo += " — nessun video generato per questa timeline"
+        else:
+            etichetta_motivo += " — video generato, non certificato"
+        motivo_html = f'<p class="motivo">{_esc(etichetta_motivo)}</p>'
+    if report.get("da_run_precedente"):
+        # Marcatore scritto dagli abort prima del rendering: senza questa riga
+        # restava nel JSON senza nessun lettore.
+        motivo_html += (
+            '<p class="motivo">Dati della run precedente '
+            "(quella corrente è stata interrotta)</p>"
+        )
     return f"""<!DOCTYPE html>
 <html lang="it">
 <head>
@@ -684,6 +701,7 @@ def riepilogo_html(
 </div>
 <p class="stato {stato}">{_esc(_testo_stato(motivo, dry_run, video_presente))}</p>
 </header>
+{motivo_html}
 {_nav(voci_nav)}
 <div class="kpi">
 {schede_html}
@@ -693,165 +711,20 @@ def riepilogo_html(
 {dubbi_html}
 {tempi_html}
 {correzioni_html}
-<footer>
-<p><strong>Come si legge questo foglio.</strong> Le schede in alto sono i numeri
-della lezione; la riga di tempo mostra la sequenza delle slide (blu = annunciata
-a voce, grigio = stimata dal contenuto, bordo rosso o giallo = verdetto sospetto).</p>
-<p>Le tacche gialle sulla riga di tempo sono i punti in cui l'annuncio è stato
-pronunciato; la barretta rossa è lo scarto rispetto a dove la slide appare.</p>
-<p>«Cosa guardare a mano» elenca le uniche cose che chiedono un occhio umano:
-se è verde, non c'è niente da controllare.</p>
-</footer>
+<details class="leggi" open>
+<summary>Come si legge questo foglio</summary>
+<p><strong>Le schede</strong> in alto sono i numeri della lezione; <strong>la riga
+di tempo</strong> mostra la sequenza delle slide (blu = annunciata a voce, grigio =
+stimata dal contenuto, bordo rosso o giallo = verdetto sospetto).</p>
+<p>Le tacche gialle sono i punti in cui l'annuncio è stato pronunciato; la
+barretta rossa è lo scarto rispetto a dove la slide appare.</p>
+<p><strong>«Cosa guardare a mano»</strong> elenca le uniche cose che chiedono un
+occhio umano: se è verde, non c'è niente da controllare.</p>
+</details>
 </main>
 </body>
 </html>
 """
-
-
-def riepilogo_markdown(
-    report: dict[str, object],
-    nome_video: str = "",
-    data: str = "",
-    dry_run: bool = False,
-    video_presente: bool = True,
-) -> str:
-    """Il riepilogo in markdown, a partire da `sync_report.json`."""
-    (
-        # `segmenti` serve solo alla pagina HTML (riga di tempo): qui è il
-        # resto della derivazione che conta.
-        _segmenti,
-        anchors,
-        notes,
-        motivo,
-        dry_run,
-        pagine,
-        totale,
-        minima,
-        corto,
-        media,
-        transitions,
-        anchored,
-        senza,
-        _frame_check,
-        _mentions_off,
-    ) = _dati(report, dry_run)
-
-    righe: list[str] = ["# Riepilogo della lezione", ""]
-    if nome_video:
-        # Il nome c'e' ma il file puo' non esserci piu' (spostato, cancellato
-        # dopo la run). Un riepilogo che dice "Video: ..." e basta faceva
-        # credere che ci fosse: e' successo davvero, e il file e' l'unico
-        # posto dove l'utente lo legge.
-        manca = ""
-        if motivo and report.get("senza_video", True):
-            # Abort PRIMA del rendering: vale anche se un video VECCHIO e'
-            # ancora li' accanto. Dopo il rendering (`senza_video=False`)
-            # il video esiste con questa timeline, pur non essendo certificato.
-            manca = " — **nessun video generato per questa timeline**"
-        elif not video_presente and not dry_run:
-            manca = " — **assente dalla cartella**"
-        righe.append(f"Video: `{nome_video}`{manca}")
-    if data:
-        righe.append(f"Lezione del {data}")
-    if report.get("da_run_precedente"):
-        # Il marcatore e' scritto dagli abort prima del rendering: senza
-        # questa riga restava nel JSON senza nessun lettore.
-        righe.append("**Dati della run precedente** (quella corrente e' stata interrotta)")
-    sorgenti = report.get("sorgenti")
-    if isinstance(sorgenti, dict) and (sorgenti.get("pdf") or sorgenti.get("audio")):
-        etichette = {"pdf": "slide da", "audio": "voce da"}
-        pezzi = [
-            f"{etichette[chiave]} `{sorgenti[chiave]}`"
-            for chiave in ("pdf", "audio")
-            if sorgenti.get(chiave)
-        ]
-        righe.append("Sorgenti: " + ", ".join(pezzi))
-    versione = report.get("versione")
-    if versione:
-        righe.append(f"Versione del programma: `{versione}`")
-    righe += ["", _badge_stato(motivo, dry_run, video_presente), ""]
-    righe += ["| Cosa | Valore |", "|---|---|"]
-    if motivo:
-        etichetta = _etichetta_motivo(motivo)
-        righe.append(f"| Esito | **{etichetta}** |")
-    righe.append(f"| Pagine | {pagine} |")
-    righe.append(f"| Parlato | {format_time(totale)} |")
-    if pagine:
-        righe.append(f"| Durata media per pagina | {format_time(media)} |")
-        righe.append(
-            f"| Pagina più breve | {_intero_sicuro(corto.get('slide'))} ({format_time(minima)}) |"
-        )
-    if transitions:
-        righe.append(f"| Ancore usate | {anchored} su {transitions} |")
-        righe.append(f"| Pagine senza annuncio | {', '.join(str(s) for s in senza) or 'nessuna'} |")
-    dpi = notes.get("dpi_effettivo")
-    if dpi:
-        righe.append(f"| DPI effettivo | {dpi} |")
-    ripresa = notes.get("ripresa_da")
-    if ripresa:
-        righe.append(
-            f"| Trascrizione ripresa da | {format_time(_float_sicuro(ripresa))} |"
-        )
-    if dry_run:
-        righe.append("| Video | **non creato** (dry-run) |")
-
-    righe += ["", "## Cosa guardare a mano", ""]
-    righe += _cosa_guardare(pagine, anchors, notes)
-
-    # Un report vecchio/scritto a mano puo' avere questi campi con la forma
-    # sbagliata: senza i controlli di tipo, TypeError cancellava l'intero
-    # riepilogo invece di saltare solo la sezione non leggibile.
-    tempi_grezzi = notes.get("tempi")
-    tempi = tempi_grezzi if isinstance(tempi_grezzi, dict) else {}
-    if tempi:
-        righe += ["", "## Tempi della run", ""]
-        righe.append(
-            " · ".join(
-                f"{nome} {tempi[nome]}s"
-                # Le chiavi vengono dal TIPO (`TempiPerFase`), non da un elenco
-                # copiato qui: un rinominamento nel writer si vede subito, e
-                # non resta una sezione vuota a meta' riepilogo.
-                for nome in TempiPerFase.__annotations__
-                if nome in tempi
-            )
-        )
-
-    correzioni_grezze = notes.get("correzioni_nomi")
-    correzioni = correzioni_grezze if isinstance(correzioni_grezze, (list, tuple)) else []
-    if correzioni:
-        righe += ["", "## Nomi corretti nella trascrizione", ""]
-        righe += [f"- `{c}`" for c in correzioni[:20]]
-
-    # Legenda in fondo: il foglio si legge fra sei mesi, quando nessuno
-    # ricorda cosa vuol dire "ancore usate" o perche' una pagina non ha
-    # annuncio. Sta in fondo perche' chi lo conosce non deve scorrerla, e
-    # nomina SOLO le sezioni che questo foglio ha davvero: citare una riga
-    # assente manda il lettore a cercarla (vedi il test del batch 38).
-    legenda = ["- **Stato**: com'e' finita la run, in una riga."]
-    if transitions:
-        legenda.append(
-            '- **Ancore usate**: quante transizioni sono state misurate a voce con un'
-            ' annuncio "slide N". Le pagine senza annuncio sono stimate dal contenuto.'
-        )
-    legenda.append(
-        "- **Cosa guardare a mano**: le uniche cose che chiedono un occhio umano."
-        ' Se dice "Niente", non c\'e\' niente da controllare.'
-    )
-    if tempi:
-        legenda.append(
-            "- **Tempi della run**: quanto e' costata ogni fase; con la cache calda OCR"
-            " e trascrizione scendono."
-        )
-    if correzioni:
-        legenda.append(
-            "- **Nomi corretti**: le parole dell'ASR sostituite col vocabolario della"
-            " presentazione."
-        )
-    righe += ["", "---", "", "## Come si legge questo foglio", ""]
-    righe += legenda
-
-    righe.append("")
-    return "\n".join(righe)
 
 
 def scrivi_riepilogo(
@@ -862,14 +735,14 @@ def scrivi_riepilogo(
     dry_run: bool = False,
     video_presente: bool = True,
 ) -> Path | None:
-    """Scrive `riepilogo.md` accanto al video. Non interrompe MAI la run.
+    """Scrive `riepilogo.html` accanto al video. Non interrompe MAI la run.
 
     Qualunque errore resta un avviso, compreso un report malformato: il file e'
     una cortesia scritta DOPO il video, e un traceback qui rovinerebbe una run
     gia' riuscita.
     """
     try:
-        path = output_path.parent / "riepilogo.md"
+        path = output_path.parent / "riepilogo.html"
         giorno = _data_lezione(output_path) if data is None else data
         if not giorno:
             # La run normale scrive il riepilogo PRIMA del video: stat fallisce
@@ -878,7 +751,7 @@ def scrivi_riepilogo(
             giorno = time.strftime("%d/%m/%Y")
         atomic_write_text(
             path,
-            riepilogo_markdown(
+            riepilogo_html(
                 report,
                 output_path.name,
                 giorno,
@@ -890,25 +763,7 @@ def scrivi_riepilogo(
                 video_presente=video_presente,
             ),
         )
-        log.info("   Riepilogo della lezione: %s", path)
-        # La pagina HTML e' la UI della lezione: si apre col browser accanto al
-        # video. Un errore qui non deve togliere il markdown, che resta il
-        # contratto (i test e la rigenerazione leggono quello).
-        pagina = path.with_suffix(".html")
-        try:
-            atomic_write_text(
-                pagina,
-                riepilogo_html(
-                    report,
-                    output_path.name,
-                    giorno,
-                    dry_run,
-                    video_presente=video_presente,
-                ),
-            )
-            log.info("   Pagina della lezione: %s", pagina)
-        except Exception as e:  # noqa: BLE001 - la pagina non e' il contratto
-            log.warning("   Pagina HTML non scritta: %s", e)
+        log.info("   Pagina della lezione: %s", path)
         return path
     except Exception as e:  # noqa: BLE001 - cortesia: mai fatale
         log.warning("   Riepilogo non scritto (%s): %s", output_path.parent, e)
@@ -916,7 +771,7 @@ def scrivi_riepilogo(
 
 
 def rigenera(cache_dir: Path, output_path: Path) -> int:
-    """Riscrive `riepilogo.md` dal report dell'ultima run (`--solo-riepilogo`).
+    """Riscrive `riepilogo.html` dal report dell'ultima run (`--solo-riepilogo`).
 
     Esce 0 se il file e' scritto, 1 se manca il report: la pipeline non gira,
     quindi costa un secondo invece di una trascrizione.

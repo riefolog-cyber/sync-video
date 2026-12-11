@@ -292,7 +292,7 @@ class TestAbortCoerente(unittest.TestCase):
     def setUp(self) -> None:
         # `_STATO_RUN` e' uno stato di PROCESSO: porta l'output dell'ultima run fatta
         # nello stesso interprete. Un test che abortisce dopo un altro scriveva
-        # `riepilogo.md` accanto al video di quel test (spesso in una cartella
+        # `riepilogo.html` accanto al video di quel test (spesso in una cartella
         # temporanea gia' cancellata, che veniva ricreata).
         super().setUp()
         cartella = tempfile.TemporaryDirectory()

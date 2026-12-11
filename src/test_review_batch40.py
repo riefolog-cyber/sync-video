@@ -162,7 +162,7 @@ class TestRegressioniBatch39(unittest.TestCase):
             vecchio = getattr(main._STATO_RUN, "output_path", None)
             main._STATO_RUN.output_path = video_path
             self.addCleanup(setattr, main._STATO_RUN, "output_path", vecchio)
-            pagina = base / "riepilogo.md"
+            pagina = base / "riepilogo.html"
             with (
                 mock.patch.object(main, "CACHE_DIR", base),
                 self.assertRaises(SystemExit),

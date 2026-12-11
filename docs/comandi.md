@@ -153,7 +153,7 @@ python -m unittest discover -s src -p "test_*.py"
 | `--frozen-report` | — | Diagnostica i pacchetti **fermi**: per ognuno elenca chi lo vincola (tutti i vincoli dei pacchetti installati), il tetto raggiungibile in questo ambiente e a quali versioni si arriverebbe sciogliendo i vincoli **uno alla volta**. Legge PyPI, non installa nulla e non chiede conferme: stampa il referto ed esce. Stesso interruttore in `aggiornamenti.bat` |
 | `--semantic-cache-dir` | `.cache/embedding_model` | Cartella dei modelli embedding |
 | `--log-file` | — | Scrivi anche il log su file |
-| `--solo-riepilogo` | — | Riscrive `riepilogo.md` dal report dell'ultima run, senza rifare la pipeline (esce 0 se lo scrive, 1 se il report non c'è) |
+| `--solo-riepilogo` | — | Riscrive `riepilogo.html` dal report dell'ultima run, senza rifare la pipeline (esce 0 se lo scrive, 1 se il report non c'è) |
 | `--no-ripresa` | — | Non riprende una trascrizione interrotta: decodifica tutto da capo (utile se sospetti un parziale avvelenato) |
 
 ## Codici di uscita
@@ -167,7 +167,7 @@ python -m unittest discover -s src -p "test_*.py"
 
 Una run concorrente sulla stessa cartella **si ferma con errore e codice 1** dopo aver aspettato fino a 15 minuti: non è solo un avviso.
 
-Una run che finisce scrive anche `riepilogo.md` accanto al video: pagine,
+Una run che finisce scrive anche `riepilogo.html` accanto al video: pagine,
 ancore, sezione più corta, sorgenti e cosa guardare a mano. Se una run
 precedente si era interrotta, la trascrizione riprende da dove era arrivata e
 il riepilogo lo dice ("Trascrizione ripresa da 12m00s"); con `--no-ripresa`

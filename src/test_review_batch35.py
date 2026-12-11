@@ -367,7 +367,7 @@ class TestRiepilogoAbort(unittest.TestCase):
             "segments": [{"slide": 1, "start": 0.0, "end": 10.0}],
             "motivo_interruzione": "audio sostituito durante la run",
         }
-        testo = riepilogo.riepilogo_markdown(
+        testo = riepilogo.riepilogo_html(
             report, "video_finale.mp4", video_presente=False
         )
         self.assertNotIn("assente dalla cartella", testo)
@@ -377,7 +377,7 @@ class TestRiepilogoAbort(unittest.TestCase):
         report: dict[str, object] = {
             "segments": [{"slide": 1, "start": 0.0, "end": 10.0}],
         }
-        testo = riepilogo.riepilogo_markdown(
+        testo = riepilogo.riepilogo_html(
             report, "video_finale.mp4", video_presente=False
         )
         self.assertIn("assente dalla cartella", testo)

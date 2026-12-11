@@ -14,7 +14,7 @@ embedder.py              ← Interfaccia embedding (Protocol `Embedder`, backend
 video.py                 ← Fase 4: Assemblaggio MP4 (1080p)
 pipeline_cache.py        ← Hash/caricamento/salvataggio cache (estratto da main)
 pipeline_report.py       ← Formattazione tempi + report (estratto da main)
-riepilogo.py             ← `riepilogo.md` accanto al video (una pagina per lezione)
+riepilogo.py             ← `riepilogo.html` accanto al video (una pagina per lezione)
 cache_maintenance.py     ← `--cache-du` / `--clean-cache` (peso e pulizia sicura)
 controlli.py             ← Verifica completa in un comando (CI + mypy 3 piattaforme + debug)
 test_sync.py             ← Suite di test unitari
@@ -104,8 +104,7 @@ sorvegliato.
 | File | Descrizione |
 |---|---|
 | `video_finale.mp4` | Output video |
-| `riepilogo.md` | Riepilogo della lezione, accanto al video (`--solo-riepilogo` lo rigenera) |
-| `riepilogo.html` | La lezione come pagina web autoconsistente: anello dei confini misurati, riga di tempo con asse e tacche, verifica del video |
+| `riepilogo.html` | La lezione come pagina web autoconsistente: stato e motivo, anello dei confini misurati, riga di tempo con asse e tacche, verifica del video (`--solo-riepilogo` la rigenera) |
 | `temp_slides/` | Slide renderizzate, tenute finché la cache le trova (le cancella `pulisci.bat`) |
 | `.cache/transcript_raw_<hash>.txt` | Trascrizione RAW (`parola [1.2s]`), per debug e come fallback delle parole: l'hash è il percorso dell'audio, così due podcast nella stessa cartella non si sovrascrivono |
 | `.cache/embedding_cache/` | Vettori embedding content-addressed (`.npz`); potatura per **byte** (300 MB) e per **età** (30 giorni) |

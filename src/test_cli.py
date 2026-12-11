@@ -99,7 +99,7 @@ class TestFlagVersione(unittest.TestCase):
             mock.patch.object(m, "machine_setup") as setup,
             # `main()` deposita l'output scelto in uno stato di processo:
             # lasciarlo puntato all'output predefinito (la cartella del
-            # progetto) faceva scrivere `riepilogo.md` li' a ogni test
+            # progetto) faceva scrivere `riepilogo.html` li' a ogni test
             # successivo che abortisce.
             mock.patch.object(m._STATO_RUN, "output_path", None, create=True),
             io.StringIO() as buf,

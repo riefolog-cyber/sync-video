@@ -170,11 +170,11 @@ class TestOrchestrazione(unittest.TestCase):
             },
             "coda_senza_parole": 120.0,
         }
-        testo = riepilogo.riepilogo_markdown(report, "video.mp4")
+        testo = riepilogo.riepilogo_html(report, "video.mp4")
         self.assertNotIn("non sono verificabili", testo)
 
     def test_riepilogo_legge_il_marcatore_da_run_precedente(self) -> None:
-        testo = riepilogo.riepilogo_markdown(
+        testo = riepilogo.riepilogo_html(
             {"da_run_precedente": True, "motivo_interruzione": "gate"}, "video.mp4"
         )
         self.assertIn("run precedente", testo)

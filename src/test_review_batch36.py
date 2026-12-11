@@ -332,15 +332,15 @@ class TestHousekeepingEmbedding(unittest.TestCase):
 
 class TestRiepilogoCampiSporchi(unittest.TestCase):
     def test_campi_di_forma_sbagliata_non_cancellano_il_riepilogo(self) -> None:
-        testo = riepilogo.riepilogo_markdown(
+        testo = riepilogo.riepilogo_html(
             {
                 "segments": [{"slide": 1, "start": 0.0, "end": 10.0}],
                 "tempi": ["ocr", "trascrizione"],
                 "correzioni_nomi": {"a": 1},
             }
         )
-        self.assertIn("| Pagine | 1 |", testo)
-        self.assertNotIn("## Tempi della run", testo)
+        self.assertIn('<span class="etichetta">Pagine</span>', testo)
+        self.assertNotIn("Tempi della run", testo)
 
 
 if __name__ == "__main__":

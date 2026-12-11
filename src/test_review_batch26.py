@@ -132,8 +132,8 @@ class TestRiepilogoEStato(unittest.TestCase):
             }
             pipeline_cache.save_sync_report(report, cache_dir=base)
             self.assertEqual(riepilogo.rigenera(base, video), 0)
-            testo = (base / "riepilogo.md").read_text(encoding="utf-8")
-            self.assertIn("non creato", testo)
+            testo = (base / "riepilogo.html").read_text(encoding="utf-8")
+            self.assertIn("nessun video generato", testo)
 
     def test_refine_ultima_decisione_vince(self) -> None:
         semantic_sync.reset_refine_diagnostics()

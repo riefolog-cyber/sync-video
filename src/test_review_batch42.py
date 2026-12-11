@@ -137,7 +137,7 @@ class TestOrchestrazione(unittest.TestCase):
             base = Path(tmp)
             (base / "sync_report.json").write_text(json.dumps({"segments": []}), encoding="utf-8")
             (base / "timeline_finale.json").write_text("[]", encoding="utf-8")
-            page = base / "riepilogo.md"
+            page = base / "riepilogo.html"
             page.write_text("video pronto", encoding="utf-8")
             with (
                 mock.patch.object(main, "CACHE_DIR", base),

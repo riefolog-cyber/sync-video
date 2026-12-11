@@ -63,7 +63,7 @@ class TestRegressioniBatch22(unittest.TestCase):
                 mock.patch("cache_maintenance.clean_cache", return_value={}) as pulizia,
                 # La run vera mette l'output scelto in uno stato di processo:
                 # lasciarlo puntato al predefinito (la cartella del progetto)
-                # faceva scrivere `riepilogo.md` li' a ogni test successivo che
+                # faceva scrivere `riepilogo.html` li' a ogni test successivo che
                 # abortisce. L'output va in tmp anche per la pagina leggibile.
                 mock.patch.object(main._STATO_RUN, "output_path", None, create=True),
                 self.assertLogs("slide2video", level="WARNING") as log,

@@ -130,12 +130,12 @@ class TestReportEVideo(unittest.TestCase):
     def test_riepilogo_campi_non_iterabili_non_lo_cancellano(self) -> None:
         for valore in (5, 1.5, True):
             with self.subTest(valore=valore):
-                testo = riepilogo.riepilogo_markdown(
+                testo = riepilogo.riepilogo_html(
                     {"segments": valore, "anchors": {"mentions_off": valore, "unanchored_slides": valore}},
                     "video.mp4",
                     "28/11/2026",
                 )
-                self.assertIn("| Pagine |", testo)
+                self.assertIn('<span class="etichetta">Pagine</span>', testo)
 
     def test_slide_uno_a_zero_da_file_copiato_e_accettata(self) -> None:
         nuova, mosse = timeline_override.applica_override(

@@ -262,14 +262,14 @@ class TestReportDiagnostica(unittest.TestCase):
             self.assertTrue(secondo.exists())
 
     def test_zero_pagine_non_e_una_sola_pagina(self) -> None:
-        testo = riepilogo.riepilogo_markdown(
+        testo = riepilogo.riepilogo_html(
             {"segments": [], "motivo_interruzione": "encoding_fallito"}
         )
         self.assertNotIn("Una sola pagina", testo)
         self.assertIn("Nessuna pagina", testo)
 
     def test_riepilogo_non_punta_a_riga_inesistente(self) -> None:
-        testo = riepilogo.riepilogo_markdown(
+        testo = riepilogo.riepilogo_html(
             {
                 "segments": [
                     {"slide": 1, "start": 0.0, "end": 10.0},

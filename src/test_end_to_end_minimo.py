@@ -207,8 +207,8 @@ class TestPipelineCompleta(unittest.TestCase):
                 float(timeline[-1]["end"]), _durata_audio(AUDIO), delta=6.0
             )
 
-            # 5. Il riepilogo leggibile e' accanto al video.
-            self.assertTrue((base / "riepilogo.md").exists(), "manca riepilogo.md")
+            # 5. Il riepilogo leggibile e' accanto al video (solo HTML).
+            self.assertTrue((base / "riepilogo.html").exists(), "manca riepilogo.html")
 
             # 6. Il video precedente non esisteva: nessun backup da creare.
             self.assertFalse((base / "video_finale (precedente).mp4").exists())
@@ -252,8 +252,8 @@ class TestPipelineCompleta(unittest.TestCase):
             timeline = json.loads((cache / "timeline_finale.json").read_text(encoding="utf-8"))
             self.assertEqual([s["slide"] for s in timeline], list(range(1, PAGINE + 1)))
             # Il riepilogo lo dice: il testo viene da due passate.
-            riepilogo = (base / "riepilogo.md").read_text(encoding="utf-8")
-            self.assertIn("Trascrizione ripresa da", riepilogo)
+            riepilogo = (base / "riepilogo.html").read_text(encoding="utf-8")
+            self.assertIn("Trascrizione ripresa", riepilogo)
 
     @slow("pipeline intera con --no-ripresa")
     def test_no_ripresa_decodifica_tutto(self) -> None:

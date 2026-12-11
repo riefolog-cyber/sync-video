@@ -266,7 +266,7 @@ class TestMotivoInterruzione(unittest.TestCase):
             "senza_video": True,
             "motivo_interruzione": "audio_sostituito_durante_la_run",
         }
-        testo = riepilogo.riepilogo_markdown(report, "lezione.mp4", "26/11/2026", dry_run=True)
+        testo = riepilogo.riepilogo_html(report, "lezione.mp4", "26/11/2026", dry_run=True)
         self.assertNotIn("dry-run", testo)
         self.assertIn("podcast sostituito", testo)
 
@@ -323,7 +323,7 @@ class TestMotivoInterruzione(unittest.TestCase):
     def test_motivi_stabili_riconosciuti_da_review_e_riepilogo(self) -> None:
         for motivo in ("allineamento_sospetto", "prima_sezione_disallineata"):
             with self.subTest(motivo=motivo):
-                testo = riepilogo.riepilogo_markdown(
+                testo = riepilogo.riepilogo_html(
                     {"segments": [], "motivo_interruzione": motivo}, "lezione.mp4", "26/11/2026"
                 )
                 self.assertIn("interrotto", testo)
@@ -365,7 +365,7 @@ class TestMotivoInterruzione(unittest.TestCase):
             "anchors": {"transitions": 1, "anchored": 0},
             "coda_senza_parole": 338.3,
         }
-        testo = riepilogo.riepilogo_markdown(report, "lezione.mp4", "26/11/2026")
+        testo = riepilogo.riepilogo_html(report, "lezione.mp4", "26/11/2026")
         self.assertIn("prima della fine dell'audio", testo)
         self.assertNotIn("Niente: tutti i confini", testo)
 
@@ -374,7 +374,7 @@ class TestMotivoInterruzione(unittest.TestCase):
             "segments": [{"slide": 1, "start": 0.0, "end": 60.0, "duration": 60.0}],
             "coda_senza_parole": 60.4,
         }
-        testo = riepilogo.riepilogo_markdown(report, "lezione.mp4", "26/11/2026")
+        testo = riepilogo.riepilogo_html(report, "lezione.mp4", "26/11/2026")
         self.assertIn("prima della fine dell'audio", testo)
 
 

@@ -117,8 +117,8 @@ class TestOrchestrazione(unittest.TestCase):
             },
             "coda_senza_parole": 120.0,
         }
-        testo = riepilogo.riepilogo_markdown(report, "v.mp4")
-        self.assertIn("| Ancore usate | 0 su 1 |", testo)
+        testo = riepilogo.riepilogo_html(report, "v.mp4")
+        self.assertIn('<span class="etichetta">Ancore usate</span><span class="valore">0 su 1</span>', testo)
         self.assertIn("non sono verificabili", testo)
         self.assertNotIn("inf", testo.lower())
 
@@ -136,7 +136,7 @@ class TestOrchestrazione(unittest.TestCase):
                     encoding="utf-8",
                 )
                 # Il video sta DENTRO la cartella temporanea: con un percorso
-                # relativo il riepilogo finiva in `riepilogo.md` accanto al
+                # relativo il riepilogo finiva in `riepilogo.html` accanto al
                 # progetto, sovrascrivendo quello vero dell'utente a ogni suite.
                 esito = pipeline_review._review_boundary_doubts(cache / "v.mp4", cache_dir=cache)
                 if campo == "mentions_off":

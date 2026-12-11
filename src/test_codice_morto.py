@@ -463,7 +463,7 @@ PARAMETRI_ESENTI: dict[str, str] = {}
 
 # Perche' qui NON si controllano i "default che usa solo la suite": misurati
 # nel batch 111 sono ~100, e sono default d'API (`transcribe_audio(...)`,
-# `riepilogo_markdown(...)`, `verify_anchor_mapping_embedding(...)`): le suite
+# `riepilogo_html(...)`, `verify_anchor_mapping_embedding(...)`): le suite
 # li usano per chiamare una funzione con meno cerimonia, e un chiamante nuovo
 # fara' lo stesso. L'unica variante DIMOSTRABILE — funzione privata con un solo
 # riferimento in tutto il progetto, che passa tutti i parametri — e' stata

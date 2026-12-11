@@ -138,9 +138,9 @@ class TestFileProdotti(unittest.TestCase):
             "ripresa_da": "n/d",
             "versione": "v1",
         }
-        testo = riepilogo.riepilogo_markdown(report)
-        self.assertIn("| Pagine | 1 |", testo)
-        self.assertIn("| Trascrizione ripresa da |", testo)
+        testo = riepilogo.riepilogo_html(report)
+        self.assertIn('<span class="etichetta">Pagine</span><span class="valore">1</span>', testo)
+        self.assertIn("Trascrizione ripresa", testo)
 
     def test_find_audio_file_cartella_assente_restituisce_none(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

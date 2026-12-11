@@ -155,7 +155,7 @@ class TestOcrEConfig(unittest.TestCase):
 
 class TestReportUpdatesStrumenti(unittest.TestCase):
     def test_abort_prima_del_rendering_avvisa_anche_con_video_vecchio(self) -> None:
-        testo = riepilogo.riepilogo_markdown(
+        testo = riepilogo.riepilogo_html(
             {
                 "segments": [{"slide": 1, "start": 0.0, "end": 10.0}],
                 "senza_video": True,

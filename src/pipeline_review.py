@@ -93,7 +93,7 @@ def _salva_report_e_riepilogo(
     if not scritto_report:
         log.error("   [Revisione] Impossibile salvare report (%s).", report_path)
         return False
-    riepilogo_path = video_path.parent / "riepilogo.md"
+    riepilogo_path = video_path.parent / "riepilogo.html"
     try:
         originale_riepilogo = riepilogo_path.read_bytes()
     except OSError:

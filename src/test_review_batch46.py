@@ -143,7 +143,7 @@ class TestArtifactEReport(unittest.TestCase):
             report: dict[str, object] = {
                 "segments": [{"slide": 1, "start": 0.0, "end": 10.0}]
             }
-            testo = riepilogo.riepilogo_markdown(
+            testo = riepilogo.riepilogo_html(
                 report,
                 str(video),
                 data=time.strftime("%d/%m/%Y"),

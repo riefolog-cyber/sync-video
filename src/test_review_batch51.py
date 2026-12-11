@@ -102,7 +102,7 @@ class TestOrchestrazione(unittest.TestCase):
                     video_generato=True,
                 )
             dati = json.loads((cache / "sync_report.json").read_text(encoding="utf-8"))
-            testo = (base / "riepilogo.md").read_text(encoding="utf-8")
+            testo = (base / "riepilogo.html").read_text(encoding="utf-8")
         self.assertFalse(dati["senza_video"])
         self.assertNotIn("nessun video generato", testo)
 
@@ -121,11 +121,11 @@ class TestOrchestrazione(unittest.TestCase):
                 "anchors": {"mentions_off": [], "transitions": 0},
             }
             (cache / "sync_report.json").write_text(json.dumps(report), encoding="utf-8")
-            (base / "riepilogo.md").write_text(
-                "- slide 3: dubbio (anteprima: " + str(png) + ")", encoding="utf-8"
+            (base / "riepilogo.html").write_text(
+                "<li>slide 3: dubbio (anteprima: " + str(png) + ")</li>", encoding="utf-8"
             )
             pipeline_review._review_boundary_doubts(video_path, cache_dir=cache)
-            testo = (base / "riepilogo.md").read_text(encoding="utf-8")
+            testo = (base / "riepilogo.html").read_text(encoding="utf-8")
         self.assertFalse(png.exists())
         self.assertNotIn("anteprima:", testo)
 
@@ -144,7 +144,7 @@ class TestOrchestrazione(unittest.TestCase):
                 mock.patch.object(main, "CACHE_DIR", cache),
                 # `main()` lascia l'output scelto in uno stato di processo:
                 # senza isolarlo i test successivi che abortiscono scrivevano
-                # `riepilogo.md` nella cartella del progetto.
+                # `riepilogo.html` nella cartella del progetto.
                 mock.patch.object(main._STATO_RUN, "output_path", None, create=True),
                 mock.patch.object(cache_maintenance, "clean_cache", return_value={}) as pulisci,
                 contextlib.suppress(SystemExit),

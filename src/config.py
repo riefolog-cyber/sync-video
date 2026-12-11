@@ -3407,7 +3407,7 @@ Esempi:
         "--solo-riepilogo",
         dest="solo_riepilogo",
         action="store_true",
-        help="Rigenera solo riepilogo.md dal report dell'ultima run, senza rifare la pipeline",
+        help="Rigenera solo riepilogo.html dal report dell'ultima run, senza rifare la pipeline",
     )
     uscite_esclusive.add_argument(
         "--review",

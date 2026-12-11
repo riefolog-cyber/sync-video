@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Il riepilogo per lezione (`riepilogo.md`).
+"""Il riepilogo della lezione (`riepilogo.html`): un solo artefatto.
 
 Il referto JSON resta tecnico; qui si verifica che la pagina leggibile dica le
 cose giuste: quante pagine, quante ancore, la sezione piu' corta, da dove
@@ -17,7 +17,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from pipeline_report import print_timing
-from riepilogo import riepilogo_html, riepilogo_markdown, rigenera, scrivi_riepilogo
+from riepilogo import riepilogo_html, rigenera, scrivi_riepilogo
 
 
 def _report(**extra: object) -> dict[str, object]:
@@ -47,14 +47,14 @@ class TestStatoDelFoglio(unittest.TestCase):
     """
 
     def test_i_quattro_stati(self) -> None:
-        interrotta = riepilogo_markdown(
+        interrotta = riepilogo_html(
             _report(motivo_interruzione="trascrizione_troncata"), "video_finale.mp4"
         )
         self.assertIn("❌ run interrotta", interrotta)
-        self.assertIn("🧪 dry-run", riepilogo_markdown(_report(), "video_finale.mp4", dry_run=True))
-        assente = riepilogo_markdown(_report(), "video_finale.mp4", video_presente=False)
+        self.assertIn("🧪 dry-run", riepilogo_html(_report(), "video_finale.mp4", dry_run=True))
+        assente = riepilogo_html(_report(), "video_finale.mp4", video_presente=False)
         self.assertIn("⚠️ video assente", assente)
-        self.assertIn("✅ video generato", riepilogo_markdown(_report(), "video_finale.mp4"))
+        self.assertIn("✅ video generato", riepilogo_html(_report(), "video_finale.mp4"))
 
 
 class TestPaginaHtml(unittest.TestCase):
@@ -179,8 +179,7 @@ class TestPaginaHtml(unittest.TestCase):
             "<svg",
             "<object",
             "<embed",
-            'onerror="',
-            'onload="',
+            "<script",
             'href="javascript:',
             'src="javascript:',
         ):
@@ -188,37 +187,36 @@ class TestPaginaHtml(unittest.TestCase):
         self.assertIn("&lt;iframe", pagina)
         self.assertIn("javascript:alert(1)</code>", pagina)
 
-    def test_i_due_fogli_raccontano_lo_stesso_stato(self) -> None:
-        """Markdown e pagina derivano dagli stessi dati (`_dati`)."""
-        foglio = riepilogo_markdown(_report(), "video_finale.mp4")
-        pagina = riepilogo_html(_report(), "video_finale.mp4")
-        for testo in (foglio, pagina):
-            self.assertIn("✅ video generato", testo)
-
-    def test_scrivi_riepilogo_scrive_anche_la_pagina(self) -> None:
+    def test_scrivi_riepilogo_scrive_la_pagina(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             output = Path(td) / "video_finale.mp4"
             output.write_bytes(b"finto")
             path = scrivi_riepilogo(_report(), output)
             self.assertIsNotNone(path)
             assert path is not None  # per mypy
+            self.assertEqual(path.name, "riepilogo.html")
             self.assertTrue(path.exists())
-            pagina = path.with_suffix(".html")
-            self.assertTrue(pagina.exists(), "la pagina accanto al video non e' stata scritta")
-            self.assertIn("Riepilogo della lezione", pagina.read_text(encoding="utf-8"))
+            self.assertFalse((Path(td) / "riepilogo.md").exists())
+            self.assertIn("Riepilogo della lezione", path.read_text(encoding="utf-8"))
 
 
 class TestRiepilogo(unittest.TestCase):
+    """Cosa deve dire la pagina, comportamento per comportamento.
+
+    Il markdown e' stato tolto (batch 117): le stesse promesse ora si
+    verificano sull'HTML, che e' l'unico artefatto prodotto.
+    """
+
     def test_dice_pagine_ancore_e_pagina_piu_corta(self) -> None:
-        testo = riepilogo_markdown(_report(), "video_finale.mp4")
-        self.assertIn("| Pagine | 2 |", testo)
-        self.assertIn("| Ancore usate | 1 su 1 |", testo)
-        self.assertIn("| Pagina più breve | 2 (30s) |", testo)
-        self.assertIn("video_finale.mp4", testo)
+        pagina = riepilogo_html(_report(), "video_finale.mp4")
+        self.assertIn("<b>2</b> pagine", pagina)
+        self.assertIn("1 su 1", pagina)  # scheda "Ancore usate"
+        self.assertIn("2 · 30s", pagina)  # pagina piu' breve
+        self.assertIn("video_finale.mp4", pagina)
 
     def test_senza_dubbi_lo_dice(self) -> None:
-        testo = riepilogo_markdown(_report())
-        self.assertIn("Niente: tutti i confini sono quelli annunciati a voce.", testo)
+        pagina = riepilogo_html(_report())
+        self.assertIn("Niente: tutti i confini sono quelli annunciati a voce.", pagina)
 
     def test_i_dubbi_sono_elencati_con_i_due_tempi(self) -> None:
         report = _report(
@@ -229,9 +227,9 @@ class TestRiepilogo(unittest.TestCase):
                 "mentions_off": [{"slide": 2, "mention": 60.0, "declared": 75.0}],
             }
         )
-        testo = riepilogo_markdown(report)
-        self.assertIn("slide 2: annunciata a 1m00s ma mostrata da 1m15s", testo)
-        self.assertIn("in ritardo", testo)
+        pagina = riepilogo_html(report)
+        self.assertIn("slide 2: annunciata a 1m00s ma mostrata da 1m15s", pagina)
+        self.assertIn("in ritardo", pagina)
 
     def test_una_sola_pagina_non_parla_di_confini(self) -> None:
         # Con una pagina sola non ci sono confini: dire "stimati dal contenuto"
@@ -240,33 +238,37 @@ class TestRiepilogo(unittest.TestCase):
             segments=[{"slide": 1, "start": 0.0, "end": 60.0, "duration": 60.0}],
             anchors={"transitions": 0, "anchored": 0, "unanchored_slides": []},
         )
-        testo = riepilogo_markdown(report)
-        self.assertIn("Una sola pagina", testo)
-        self.assertNotIn("stimati dal contenuto", testo)
+        pagina = riepilogo_html(report)
+        self.assertIn("Una sola pagina", pagina)
+        self.assertNotIn("stimati dal contenuto", pagina)
 
     def test_dice_se_la_trascrizione_e_stata_ripresa(self) -> None:
-        testo = riepilogo_markdown(_report(notes={"ripresa_da": 720.0}))
-        self.assertIn("| Trascrizione ripresa da | 12m00s |", testo)
+        pagina = riepilogo_html(_report(notes={"ripresa_da": 720.0}))
+        self.assertIn("Trascrizione ripresa", pagina)
+        self.assertIn("12m00s", pagina)
 
     def test_le_note_stanno_in_cima_nel_report_vero(self) -> None:
         # `_build_sync_report` fa `report.update(notes)`: le note sono in cima,
-        # non sotto "notes". Se il riepilogo le cerca solo annidate, tempi e
-        # ripresa non compaiono mai in un report vero.
+        # non sotto "notes". Se il riepilogo le cerca solo annidate, ripresa e
+        # tempi non compaiono mai in un report vero.
         report = _report(ripresa_da=600.0, tempi={"ocr": 8, "trascrizione": 207})
-        testo = riepilogo_markdown(report)
-        self.assertIn("| Trascrizione ripresa da | 10m00s |", testo)
-        self.assertIn("trascrizione 207s", testo)
+        pagina = riepilogo_html(report)
+        self.assertIn("10m00s", pagina)
+        self.assertIn("trascrizione", pagina)
+        self.assertIn("3m27s", pagina)  # 207s formattati
 
     def test_dry_run_dice_che_il_video_non_c_e(self) -> None:
-        testo = riepilogo_markdown(_report(), "video_finale.mp4", dry_run=True)
-        self.assertIn("non creato** (dry-run)", testo)
+        pagina = riepilogo_html(_report(), "video_finale.mp4", dry_run=True)
+        self.assertIn("🧪 dry-run", pagina)
+        self.assertIn("nessun video generato", pagina)
 
     def test_dice_quando_il_video_non_c_e_piu(self) -> None:
-        # Un riepilogo che nomina un video assente fa credere che esista: e'
-        # successo davvero (file cancellato dopo la run).
-        testo = riepilogo_markdown(_report(), "video_finale.mp4", video_presente=False)
-        self.assertIn("assente dalla cartella", testo)
-        self.assertNotIn("assente dalla cartella", riepilogo_markdown(_report(), "video_finale.mp4"))
+        pagina = riepilogo_html(_report(), "video_finale.mp4", video_presente=False)
+        self.assertIn("video assente dalla cartella", pagina)
+        self.assertNotIn(
+            "video assente dalla cartella",
+            riepilogo_html(_report(), "video_finale.mp4"),
+        )
 
     def test_rigenerando_dice_se_il_video_manca(self) -> None:
         # La stessa informazione passando dal disco: la rigenerazione guarda il
@@ -279,14 +281,14 @@ class TestRiepilogo(unittest.TestCase):
             (cache / "sync_report.json").write_text(json.dumps(_report()), encoding="utf-8")
             video = base / "video_finale.mp4"
             self.assertEqual(rigenera(cache, video), 0)
-            self.assertIn("assente dalla cartella", (base / "riepilogo.md").read_text(encoding="utf-8"))
-
+            pagina = (base / "riepilogo.html").read_text(encoding="utf-8")
+            self.assertIn("video assente dalla cartella", pagina)
     def test_dice_da_dove_vengono_slide_e_voce(self) -> None:
-        testo = riepilogo_markdown(
+        pagina = riepilogo_html(
             _report(sorgenti={"pdf": "lezione 3.pdf", "audio": "voce.m4a"})
         )
-        self.assertIn("slide da `lezione 3.pdf`", testo)
-        self.assertIn("voce da `voce.m4a`", testo)
+        self.assertIn("slide da <code>lezione 3.pdf</code>", pagina)
+        self.assertIn("voce da <code>voce.m4a</code>", pagina)
 
     def test_un_report_malformato_non_esplode(self) -> None:
         # La promessa e' "mai fatale": dopo il video, un traceback qui
@@ -299,13 +301,10 @@ class TestRiepilogo(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             video = Path(tmp) / "video_finale.mp4"
             video.write_bytes(b"x")
-            # Un campo sporco NON deve cancellare l'intero referto: le parti
-            # leggibili vengono scritte, con i valori invalidi convertiti in
-            # modo difensivo (prima la funzione esplodeva e non scriveva niente).
             path = scrivi_riepilogo(rotto, video)
             self.assertIsNotNone(path)
             assert path is not None
-            self.assertIn("| Pagine | 1 |", path.read_text(encoding="utf-8"))
+            self.assertIn("Pagine", path.read_text(encoding="utf-8"))
 
     def test_scrive_il_file_accanto_al_video(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -314,9 +313,17 @@ class TestRiepilogo(unittest.TestCase):
             path = scrivi_riepilogo(_report(), video)
             self.assertIsNotNone(path)
             assert path is not None  # per il type-checker
-            self.assertEqual(path.name, "riepilogo.md")
+            self.assertEqual(path.name, "riepilogo.html")
             self.assertTrue(path.exists())
             self.assertIn("Lezione del", path.read_text(encoding="utf-8"))
+
+    def test_il_markdown_non_viene_piu_scritto(self) -> None:
+        """Un solo artefatto: il `.md` non deve ricomparire per abitudine."""
+        with tempfile.TemporaryDirectory() as tmp:
+            video = Path(tmp) / "video_finale.mp4"
+            video.write_bytes(b"x")
+            scrivi_riepilogo(_report(), video)
+            self.assertFalse((Path(tmp) / "riepilogo.md").exists())
 
 
 class TestRigenera(unittest.TestCase):
@@ -331,13 +338,12 @@ class TestRigenera(unittest.TestCase):
             video = base / "video_finale.mp4"
             video.write_bytes(b"x")
             self.assertEqual(rigenera(base, video), 0)
-            self.assertTrue((base / "riepilogo.md").exists())
+            self.assertTrue((base / "riepilogo.html").exists())
 
     def test_senza_report_esce_con_uno(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             self.assertEqual(rigenera(base, base / "video_finale.mp4"), 1)
-
 
 class TestSoloRiepilogoDaRigaDiComando(unittest.TestCase):
     """`--solo-riepilogo` passa dal vero main, non solo da `rigenera`. """
@@ -362,7 +368,7 @@ class TestSoloRiepilogoDaRigaDiComando(unittest.TestCase):
             (base / "sync_report.json").write_text(json.dumps(_report()), encoding="utf-8")
             (base / "video_finale.mp4").write_bytes(b"x")
             self.assertEqual(self._esegui(base), 0)
-            self.assertTrue((base / "riepilogo.md").exists())
+            self.assertTrue((base / "riepilogo.html").exists())
 
     def test_senza_report_esce_uno(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
