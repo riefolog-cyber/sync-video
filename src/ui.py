@@ -36,6 +36,9 @@ RESET = "\033[0m"
 GRASSETTO = "\033[1m"
 GRIGIO = "\033[90m"
 CIANO = "\033[36m"
+# Usati dal formatter del log (config._LivelloColorato).
+GIALLO = "\033[33m"
+ROSSO = "\033[31m"
 
 _VT_RICHIESTO = False
 _ANSI = re.compile(r"\033\[[0-9;]*m")

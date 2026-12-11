@@ -477,6 +477,8 @@ class DatiFoglio(NamedTuple):
     transitions: int
     anchored: int
     senza: list[int]
+    frame_check: object
+    mentions_off: object
 
 
 def _dati(report: dict[str, object], dry_run: bool) -> DatiFoglio:
@@ -513,6 +515,8 @@ def _dati(report: dict[str, object], dry_run: bool) -> DatiFoglio:
         transitions=_intero_sicuro(anchors.get("transitions") or 0),
         anchored=_intero_sicuro(anchors.get("anchored") or 0),
         senza=sorted(_intero_sicuro(s) for s in _lista_sicura(anchors.get("unanchored_slides"))),
+        frame_check=report.get("frame_check"),
+        mentions_off=anchors.get("mentions_off"),
     )
 
 
@@ -545,6 +549,8 @@ def riepilogo_html(
         transitions,
         anchored,
         senza,
+        frame_check,
+        mentions_off,
     ) = _dati(report, dry_run)
     stato = _stato_css(motivo, dry_run, video_presente)
 
@@ -570,7 +576,6 @@ def riepilogo_html(
     )
 
     # Timeline: barre proporzionali, tacche degli annunci e asse dei minuti.
-    mentions_off = anchors.get("mentions_off")
     timeline = _timeline(segmenti, senza, mentions_off, totale)
 
     # Tempi: barra proporzionale alla fase piu' lenta.
@@ -637,7 +642,7 @@ def riepilogo_html(
     # "Quanto e' misurato" e navigazione: si costruiscono solo i pezzi che
     # hanno dati (un anello a 0/0 o una pillola verso una sezione assente
     # sarebbero rumore).
-    salute = _salute(transitions, anchored, report.get("frame_check"))
+    salute = _salute(transitions, anchored, frame_check)
     sintesi_pezzi = [f"<b>{pagine}</b> pagine", f"<b>{format_time(totale)}</b> di parlato"]
     if transitions:
         sintesi_pezzi.append(f"<b>{anchored}/{transitions}</b> confini annunciati a voce")
@@ -727,6 +732,8 @@ def riepilogo_markdown(
         transitions,
         anchored,
         senza,
+        _frame_check,
+        _mentions_off,
     ) = _dati(report, dry_run)
 
     righe: list[str] = ["# Riepilogo della lezione", ""]

@@ -21,6 +21,7 @@ from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
+import ui
 from hardware import PYTHON_MAX as _PYTHON_MAX
 from hardware import PYTHON_MIN as _PYTHON_MIN
 from hardware import VIDEO_ENCODER_CHOICES, disk_free_bytes, memory_tier, project_root, ram_total_bytes
@@ -37,10 +38,41 @@ for _stream in (sys.stdout, sys.stderr):
 # lettura del .env che avviene durante l'import. Se un .env rotto facesse
 # scattare un avviso quando `log` non esiste ancora, l'NameError ucciderebbe
 # l'import e con lui --version, --help e verifica_pc.
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(levelname)-5s | %(message)s",
-)
+FORMATO_LOG = "%(levelname)-5s | %(message)s"
+_COLORE_LIVELLO = {
+    logging.DEBUG: ui.GRIGIO,
+    logging.INFO: ui.CIANO,
+    logging.WARNING: ui.GIALLO,
+    logging.ERROR: ui.ROSSO,
+    logging.CRITICAL: ui.ROSSO,
+}
+
+
+class _LivelloColorato(logging.Formatter):
+    """Colora il LIVELLO nel log, solo su un terminale vero.
+
+    Il colore lo decide `ui.colora()`, che non emette niente quando l'output
+    e' rediretto (file, pipe, suite di test) o con `NO_COLOR`: un log su disco
+    non deve contenere ESC. Il file handler ha il suo Formatter, quindi resta
+    pulito comunque.
+    """
+
+    def format(self, record: logging.LogRecord) -> str:
+        originale = record.levelname
+        colore = _COLORE_LIVELLO.get(record.levelno)
+        if colore:
+            record.levelname = ui.colora(originale, colore)
+        try:
+            return super().format(record)
+        finally:
+            # Il record e' condiviso con gli altri handler (file): va lasciato
+            # com'era, altrimenti anche il file si prenderebbe i codici ANSI.
+            record.levelname = originale
+
+
+logging.basicConfig(level=logging.INFO, format=FORMATO_LOG)
+for _handler in logging.getLogger().handlers:
+    _handler.setFormatter(_LivelloColorato(FORMATO_LOG))
 log = logging.getLogger("slide2video")
 
 

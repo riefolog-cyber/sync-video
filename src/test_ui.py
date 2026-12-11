@@ -10,10 +10,12 @@ Esegui con: python -m unittest test_ui -v
 
 from __future__ import annotations
 
+import logging
 import os
 import unittest
 from unittest import mock
 
+import config
 import ui
 
 
@@ -95,6 +97,29 @@ class TestSezione(unittest.TestCase):
         self.assertEqual(ui.larghezza_visibile(riga), ui.LARGHEZZA)
         self.assertIn("RIEPILOGO", riga)
         self.assertTrue(riga.startswith("── "))
+
+
+class TestLogColorato(unittest.TestCase):
+    """Il livello del log si colora solo su un terminale: un file non deve avere ESC."""
+
+    def _record(self, livello: int) -> logging.LogRecord:
+        return logging.LogRecord("x", livello, __file__, 1, "ciao", None, None)
+
+    def test_output_rediretto_nessun_escape(self) -> None:
+        formatter = config._LivelloColorato(config.FORMATO_LOG)
+        with mock.patch.object(ui, "colori_attivi", return_value=False):
+            testo = formatter.format(self._record(logging.WARNING))
+        self.assertNotIn("\033", testo)
+        self.assertIn("WARNING", testo)
+
+    def test_terminale_colora_il_livello_e_lascia_pulito_il_record(self) -> None:
+        formatter = config._LivelloColorato(config.FORMATO_LOG)
+        record = self._record(logging.ERROR)
+        with mock.patch.object(ui, "colori_attivi", return_value=True):
+            testo = formatter.format(record)
+        self.assertIn(ui.ROSSO, testo)
+        # Il record e' condiviso col file handler: deve restare senza ANSI.
+        self.assertEqual(record.levelname, "ERROR")
 
 
 if __name__ == "__main__":
