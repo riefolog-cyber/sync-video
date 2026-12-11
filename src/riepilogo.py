@@ -222,12 +222,20 @@ code { font: .9em ui-monospace, SFMono-Regular, Consolas, monospace;
   padding: 14px 16px; box-shadow: var(--ombra); }
 .scheda .etichetta { display: block; color: var(--tenue); font-size: .78rem;
   letter-spacing: .06em; text-transform: uppercase; }
-.scheda .valore { display: block; margin-top: 4px; font-size: 1.45rem; font-weight: 700; letter-spacing: -.01em; }
-.timeline { display: flex; gap: 2px; height: 52px; padding: 0; margin: 0;
-  border: 1px solid var(--bordo); border-radius: 10px; overflow: hidden; background: var(--pannello); }
-.segmento { display: flex; align-items: center; justify-content: center; min-width: 2px;
-  overflow: hidden; font-size: .7rem; font-weight: 700; color: #04121f; background: var(--ancora); }
-.segmento.stimata { background: var(--stimata); color: var(--testo); }
+.scheda .valore { display: block; margin-top: 4px; font-size: 1.45rem; font-weight: 750; letter-spacing: -.02em; }
+/* Riga di tempo in SVG: le posizioni sono numeri, non percentuali di flex. */
+.tempo-svg { display: block; width: 100%; height: auto; margin-top: 4px; overflow: visible; }
+.tempo-svg .segmento { stroke: var(--bg); stroke-width: 1; }
+.tempo-svg .segmento.ancora { fill: var(--ancora); }
+.tempo-svg .segmento.stimata { fill: var(--stimata); }
+.tempo-svg .verdetto-disallineata { stroke: var(--ko); stroke-width: 3; }
+.tempo-svg .verdetto-incerto { stroke: var(--attesa); stroke-width: 3; }
+.tempo-svg .numero { font-size: 12px; font-weight: 750; fill: #04121f; }
+.tempo-svg .numero.stimata { fill: var(--testo); }
+.tempo-svg .scarto { fill: var(--ko); opacity: .85; }
+.tempo-svg .marker { stroke: var(--attesa); stroke-width: 2; opacity: .9; }
+.tempo-svg line { stroke: var(--bordo2); stroke-width: 1; }
+.tempo-svg text.tacca { fill: var(--tenue); font-size: 12px; }
 .legenda-timeline { display: flex; gap: 18px; margin: 10px 0 0; color: var(--tenue); font-size: .85rem; }
 .chiave { display: inline-block; width: 12px; height: 12px; border-radius: 3px;
   margin-right: 6px; vertical-align: -1px; }
@@ -284,13 +292,6 @@ section { margin-top: 30px; }
 .frame.nudo { margin-top: 0; padding-top: 0; border-top: 0; }
 .barra-frame { height: 8px; border-radius: 999px; background: var(--bordo); overflow: hidden; margin: 8px 0 6px; }
 .barra-frame i { display: block; height: 100%; border-radius: 999px; background: var(--ok); }
-.timeline { position: relative; height: 58px; border-radius: 12px; }
-.segmento.verdetto-disallineata { outline: 2px solid var(--ko); outline-offset: -2px; }
-.segmento.verdetto-incerto { outline: 2px solid var(--attesa); outline-offset: -2px; }
-.marker { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--attesa); opacity: .85; }
-.scarto { position: absolute; top: 4px; height: 4px; border-radius: 2px; background: var(--ko); opacity: .8; }
-.asse { display: flex; justify-content: space-between; margin-top: 8px; color: var(--tenue);
-  font-size: .76rem; font-variant-numeric: tabular-nums; }
 .chiave.ko { background: transparent; box-shadow: inset 0 0 0 2px var(--ko); }
 .chiave.attesa { background: transparent; box-shadow: inset 0 0 0 2px var(--attesa); }
 .dubbi li { margin: 8px 0; }
@@ -299,25 +300,20 @@ section { margin-top: 30px; }
   @page { margin: 16mm; }
   body { background: #fff; color: #000; }
   .nav { display: none; }
-  .blocco, .scheda, .timeline, .chips li { box-shadow: none; }
+  .blocco, .scheda, .tempo-svg, .chips li { box-shadow: none; }
   section { break-inside: avoid; }
 }
 """
 
 
 def _esc(valore: object) -> str:
-    """Testo sicuro per un NODO HTML (fra `<` e `>`).
+    """Testo sicuro per un NODO HTML/SVG (fra `<` e `>`).
 
     Qui `"` e `'` restano leggibili: in un nodo di testo non possono chiudere
     niente. Il report contiene nomi di file scelti dall'utente, quindi `<` e
     `&` vanno comunque neutralizzati.
     """
     return html.escape(str(valore), quote=False)
-
-
-def _attrib(valore: object) -> str:
-    """Testo sicuro dentro un ATTRIBUTO (`title="..."`): qui anche le virgolette."""
-    return html.escape(str(valore), quote=True)
 
 
 def _stato_css(motivo: str, dry_run: bool, video_presente: bool) -> str:
@@ -391,17 +387,28 @@ def _timeline(
     mentions_off: object,
     totale: float,
 ) -> str:
-    """La riga di tempo: barre proporzionali, tacche degli annunci, asse dei minuti."""
+    """La riga di tempo in SVG: barre, tacche degli annunci, asse dei minuti.
+
+    SVG e non flex: ogni barra comincia dove comincia DAVVERO (x in unita' di
+    tempo, non "il 5% circa"), le tacche cadono al pixel giusto e la pagina
+    stampa senza sorprese. Nessuno script: `<title>` nativo per l'hover.
+    """
     if not segmenti:
         return ""
     durata_totale = totale or 1.0
-    barre: list[str] = []
+    larghezza = 1000.0
+    scala = larghezza / durata_totale
+    altezza = 54.0
+    pezzi: list[str] = []
     for segmento in segmenti:
         numero = _intero_sicuro(segmento.get("slide"))
         inizio = _float_sicuro(segmento.get("start"))
         fine = _float_sicuro(segmento.get("end"))
         durata = max(0.0, fine - inizio)
-        classi = "stimata" if numero in senza else "ancora"
+        x = inizio * scala
+        larghezza_barra = max(2.0, durata * scala)
+        stimata = numero in senza
+        classi = "segmento " + ("stimata" if stimata else "ancora")
         verdetto = segmento.get("verdict")
         if verdetto in {"disallineata", "incerto"}:
             classi += f" verdetto-{verdetto}"
@@ -409,14 +416,19 @@ def _timeline(
             f"Slide {numero} · {format_time(inizio)} → {format_time(fine)} "
             f"({format_time(durata)})"
         )
-        # Il numero dentro la barra solo se ci sta: su 15 slide una da 3s
-        # sarebbe una macchia illeggibile.
-        etichetta = f"<span>{numero}</span>" if durata / durata_totale >= 0.05 else ""
-        barre.append(
-            f'<div class="segmento {classi}" style="flex:{durata:.3f}" '
-            f'title="{_attrib(descrizione)}">{etichetta}</div>'
+        pezzi.append(
+            f'<rect class="{classi}" x="{x:.2f}" y="0" width="{larghezza_barra:.2f}" '
+            f'height="{altezza:.0f}" rx="3"><title>{_esc(descrizione)}</title></rect>'
         )
-    tacche: list[str] = []
+        # Il numero solo se ci sta davvero (>= 18 unita': una slide da 3s
+        # sarebbe una macchia illeggibile).
+        if larghezza_barra >= 18:
+            classi_numero = "numero stimata" if stimata else "numero"
+            pezzi.append(
+                f'<text class="{classi_numero}" x="{x + larghezza_barra / 2:.1f}" '
+                f'y="{altezza / 2 + 4:.1f}" text-anchor="middle">{numero}</text>'
+            )
+    # Tacche degli annunci: dove e' stato pronunciato e lo scarto col video.
     for item in _lista_sicura(mentions_off):
         if not isinstance(item, dict):
             continue
@@ -425,26 +437,34 @@ def _timeline(
         mostrato = _float_sicuro(item.get("declared"))
         if annuncio == mostrato:
             continue
-        inizio = min(annuncio, mostrato) / durata_totale * 100
-        larghezza = abs(mostrato - annuncio) / durata_totale * 100
+        x_inizio = min(annuncio, mostrato) * scala
+        larghezza_scarto = max(1.0, abs(mostrato - annuncio) * scala)
         descrizione = (
             f"Slide {numero}: annunciata a {format_time(annuncio)}, "
             f"mostrata da {format_time(mostrato)}"
         )
-        tacche.append(
-            f'<span class="scarto" style="left:{inizio:.2f}%;width:{larghezza:.2f}%" '
-            f'title="{_attrib(descrizione)}"></span>'
-            f'<span class="marker" style="left:{inizio:.2f}%" title="{_attrib(descrizione)}"></span>'
+        pezzi.append(
+            f'<rect class="scarto" x="{x_inizio:.2f}" y="3" '
+            f'width="{larghezza_scarto:.2f}" height="5" rx="2.5">'
+            f"<title>{_esc(descrizione)}</title></rect>"
+            f'<line class="marker" x1="{x_inizio:.2f}" y1="0" '
+            f'x2="{x_inizio:.2f}" y2="{altezza:.0f}"><title>{_esc(descrizione)}</title></line>'
         )
-    asse = "".join(
-        f"<span>{_orologio(durata_totale * frazione)}</span>"
-        for frazione in (0.0, 0.25, 0.5, 0.75, 1.0)
-    )
+    # Asse: tacche ai quarti, etichette mm:ss sotto la barra.
+    for frazione in (0.0, 0.25, 0.5, 0.75, 1.0):
+        x = larghezza * frazione
+        ancora = "start" if frazione == 0 else "end" if frazione == 1 else "middle"
+        pezzi.append(
+            f'<line x1="{x:.1f}" y1="{altezza:.0f}" x2="{x:.1f}" y2="{altezza + 5:.0f}"></line>'
+            f'<text class="tacca" x="{x:.1f}" y="{altezza + 18:.0f}" '
+            f'text-anchor="{ancora}">{_orologio(durata_totale * frazione)}</text>'
+        )
+    altezza_totale = altezza + 26
     return (
         '<section id="tempo" class="blocco"><h2>La lezione in una riga di tempo</h2>'
-        '<div class="timeline" role="img" aria-label="Sequenza delle slide e loro durata">'
-        + "".join(barre) + "".join(tacche) + "</div>"
-        f'<div class="asse">{asse}</div>'
+        f'<svg class="tempo-svg" viewBox="0 0 {larghezza:.0f} {altezza_totale:.0f}" '
+        'role="img" aria-label="Sequenza delle slide e loro durata">'
+        + "".join(pezzi) + "</svg>"
         '<p class="legenda-timeline">'
         '<span><span class="chiave ancora"></span>annunciata a voce</span>'
         '<span><span class="chiave stimata"></span>stimata dal contenuto</span>'
@@ -455,11 +475,11 @@ def _timeline(
 
 
 class DatiFoglio(NamedTuple):
-    """I numeri che il foglio (markdown) e la pagina (HTML) devono dire uguali.
+    """I numeri che la pagina deve raccontare, derivati una volta sola.
 
-    Erano calcolati due volte, uno per renderer: bastava un ritocco a uno dei
-    due per far raccontare al foglio e alla pagina due cose diverse. Qui la
-    derivazione e' una sola; i renderer cambiano solo il modo di scriverla.
+    Prima erano calcolati in due punti (foglio e pagina): bastava un ritocco a
+    uno dei due per far dire due cose diverse. Ora la derivazione e' una sola;
+    il renderer cambia solo il modo di scriverla.
     """
 
     segmenti: list[dict[str, Any]]

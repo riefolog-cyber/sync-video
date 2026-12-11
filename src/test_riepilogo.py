@@ -124,8 +124,9 @@ class TestPaginaHtml(unittest.TestCase):
 
     def test_asse_dei_minuti(self) -> None:
         pagina = riepilogo_html(_report(), "video_finale.mp4")
-        self.assertIn('class="asse"', pagina)
+        self.assertIn('class="tacca"', pagina)
         self.assertIn("0:00", pagina)
+        self.assertIn('viewBox="0 0 1000 80"', pagina)
 
     def test_i_marker_degli_annunci(self) -> None:
         """Dove l'annuncio e' stato pronunciato e di quanto sbaglia il video."""
@@ -176,15 +177,16 @@ class TestPaginaHtml(unittest.TestCase):
         pagina = riepilogo_html(report, '<svg onload="alert(1)">.mp4')
         for pericoloso in (
             "<iframe",
-            "<svg",
             "<object",
             "<embed",
             "<script",
+            '<svg onload',
             'href="javascript:',
             'src="javascript:',
         ):
             self.assertNotIn(pericoloso, pagina)
         self.assertIn("&lt;iframe", pagina)
+        self.assertIn("&lt;svg", pagina)
         self.assertIn("javascript:alert(1)</code>", pagina)
 
     def test_scrivi_riepilogo_scrive_la_pagina(self) -> None:
