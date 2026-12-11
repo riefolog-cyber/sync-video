@@ -254,9 +254,56 @@ code { font: .9em ui-monospace, SFMono-Regular, Consolas, monospace;
 footer { margin-top: 44px; padding-top: 18px; border-top: 1px solid var(--bordo);
   color: var(--tenue); font-size: .86rem; }
 footer p { margin: 6px 0; }
+/* --- restyling batch 114: hero, navigazione, anello, marker --- */
+body { background:
+  radial-gradient(1100px 520px at 10% -10%, rgba(56, 189, 248, .14), transparent 60%),
+  radial-gradient(900px 500px at 95% -5%, rgba(129, 140, 248, .12), transparent 55%), var(--bg); }
+main { max-width: 1000px; }
+h1 { font-size: clamp(1.8rem, 4.4vw, 2.7rem); line-height: 1.1; letter-spacing: -.025em; }
+h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; }
+h2::after { content: ""; flex: 1; height: 1px; background: var(--bordo); }
+.hero { display: grid; grid-template-columns: 1fr auto; gap: 26px; align-items: start; }
+@media (max-width: 640px) { .hero { grid-template-columns: 1fr; } }
+.sintesi { margin: 0; color: var(--tenue); }
+.sintesi b { color: var(--testo); }
+.nav { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; flex-wrap: wrap;
+  margin: 24px 0 6px; padding: 10px 0; background: linear-gradient(var(--bg) 72%, transparent); }
+.nav a { color: var(--tenue); text-decoration: none; font-size: .84rem; font-weight: 600;
+  padding: .3rem .7rem; border: 1px solid var(--bordo); border-radius: 999px; background: var(--pannello); }
+.nav a:hover { color: var(--testo); border-color: var(--bordo2, var(--bordo)); }
+section { margin-top: 30px; }
+.blocco { background: var(--pannello); border: 1px solid var(--bordo);
+  border-radius: var(--raggio); padding: 22px 24px; box-shadow: var(--ombra); }
+.scheda { position: relative; overflow: hidden; }
+.scheda::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px;
+  background: linear-gradient(var(--accento), #818cf8); opacity: .6; }
+.salute { display: grid; grid-template-columns: auto 1fr; gap: 26px; align-items: center; }
+@media (max-width: 560px) { .salute { grid-template-columns: 1fr; } }
+.anello { width: 124px; height: 124px; border-radius: 50%; position: relative; display: grid; place-items: center;
+  background: conic-gradient(var(--ok) calc(var(--pct) * 1%), var(--bordo) 0); }
+.anello::before { content: ""; position: absolute; inset: 13px; border-radius: 50%; background: var(--pannello); }
+.anello strong { position: relative; font-size: 1.35rem; font-weight: 800; letter-spacing: -.03em; }
+.salute p { margin: 0 0 6px; }
+.salute .nota, .frame .nota { color: var(--tenue); font-size: .9rem; margin: 0; }
+.frame { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--bordo); }
+.barra-frame { height: 8px; border-radius: 999px; background: var(--bordo); overflow: hidden; margin: 8px 0 6px; }
+.barra-frame i { display: block; height: 100%; border-radius: 999px; background: var(--ok); }
+.timeline { position: relative; height: 58px; border-radius: 12px; }
+.segmento.verdetto-disallineata { outline: 2px solid var(--ko); outline-offset: -2px; }
+.segmento.verdetto-incerto { outline: 2px solid var(--attesa); outline-offset: -2px; }
+.marker { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--attesa); opacity: .85; }
+.scarto { position: absolute; top: 4px; height: 4px; border-radius: 2px; background: var(--ko); opacity: .8; }
+.asse { display: flex; justify-content: space-between; margin-top: 8px; color: var(--tenue);
+  font-size: .76rem; font-variant-numeric: tabular-nums; }
+.chiave.ko { background: transparent; box-shadow: inset 0 0 0 2px var(--ko); }
+.chiave.attesa { background: transparent; box-shadow: inset 0 0 0 2px var(--attesa); }
+.dubbi li { margin: 8px 0; }
+.dubbi.nessuno { font-weight: 600; }
 @media print {
   body { background: #fff; color: #000; }
-  .scheda, .timeline, .chips li { box-shadow: none; }
+  .nav { display: none; }
+  .blocco, .scheda, .timeline, .chips li { box-shadow: none; }
+  section { break-inside: avoid; }
 }
 """
 
@@ -279,6 +326,129 @@ def _stato_css(motivo: str, dry_run: bool, video_presente: bool) -> str:
     if not video_presente:
         return "manca"
     return "ok"
+
+
+def _nav(voci: list[tuple[str, str]]) -> str:
+    """Le pillole di navigazione: solo per le sezioni che esistono davvero."""
+    if not voci:
+        return ""
+    link = "".join(f'<a href="#{_esc(ancora)}">{_esc(testo)}</a>' for ancora, testo in voci)
+    return f'<nav class="nav" aria-label="Sezioni">{link}</nav>'
+
+
+def _orologio(secondi: float) -> str:
+    """mm:ss per l'asse della riga di tempo (format_time dice "0s", qui serve 0:00)."""
+    minuti = int(secondi // 60)
+    return f"{minuti}:{int(secondi % 60):02d}"
+
+
+def _salute(transitions: int, anchored: int, frame_check: object) -> str:
+    """Il pannello "quanto e' misurato": anello delle ancore + verifica del video."""
+    pezzi: list[str] = []
+    if transitions:
+        percentuale = round(anchored / transitions * 100)
+        pezzi.append(
+            f'<div class="anello" style="--pct:{percentuale}" role="img" '
+            f'aria-label="{anchored} confini su {transitions} misurati a voce">'
+            f"<strong>{anchored}/{transitions}</strong></div>"
+        )
+        pezzi.append(
+            "<div><p><strong>Confini misurati a voce</strong></p>"
+            f'<p class="nota">{transitions - anchored} su {transitions} sono stimati dal '
+            "contenuto: nella riga di tempo sono grigi.</p></div>"
+        )
+    corpo = f'<div class="salute">{"".join(pezzi)}</div>' if pezzi else ""
+
+    if isinstance(frame_check, dict) and _intero_sicuro(frame_check.get("checked")):
+        controllati = _intero_sicuro(frame_check.get("checked"))
+        coerenti = _intero_sicuro(frame_check.get("coherent"))
+        percentuale = round(coerenti / controllati * 100)
+        brutti = frame_check.get("mismatches")
+        quanti = len(brutti) if isinstance(brutti, (list, tuple)) else 0
+        nota = "Ogni slide a schermo e' quella dichiarata dalla timeline."
+        if quanti:
+            nota = (
+                f"{quanti} segmenti non corrispondono alla slide dichiarata: i frame sono "
+                "in .analysis_frames/, da guardare a occhio."
+            )
+        corpo += (
+            '<div class="frame"><p><strong>Verifica del video</strong> — '
+            f"{coerenti} su {controllati} frame coerenti</p>"
+            f'<div class="barra-frame"><i style="width:{percentuale}%"></i></div>'
+            f'<p class="nota">{_esc(nota)}</p></div>'
+        )
+    if not corpo:
+        return ""
+    return f'<section id="salute" class="blocco"><h2>Quanto e\' misurato</h2>{corpo}</section>'
+
+
+def _timeline(
+    segmenti: list[dict[str, Any]],
+    senza: list[int],
+    mentions_off: object,
+    totale: float,
+) -> str:
+    """La riga di tempo: barre proporzionali, tacche degli annunci, asse dei minuti."""
+    if not segmenti:
+        return ""
+    durata_totale = totale or 1.0
+    barre: list[str] = []
+    for segmento in segmenti:
+        numero = _intero_sicuro(segmento.get("slide"))
+        inizio = _float_sicuro(segmento.get("start"))
+        fine = _float_sicuro(segmento.get("end"))
+        durata = max(0.0, fine - inizio)
+        classi = "stimata" if numero in senza else "ancora"
+        verdetto = segmento.get("verdict")
+        if verdetto in {"disallineata", "incerto"}:
+            classi += f" verdetto-{verdetto}"
+        descrizione = (
+            f"Slide {numero} · {format_time(inizio)} → {format_time(fine)} "
+            f"({format_time(durata)})"
+        )
+        # Il numero dentro la barra solo se ci sta: su 15 slide una da 3s
+        # sarebbe una macchia illeggibile.
+        etichetta = f"<span>{numero}</span>" if durata / durata_totale >= 0.05 else ""
+        barre.append(
+            f'<div class="segmento {classi}" style="flex:{durata:.3f}" '
+            f'title="{_esc(descrizione)}">{etichetta}</div>'
+        )
+    tacche: list[str] = []
+    for item in _lista_sicura(mentions_off):
+        if not isinstance(item, dict):
+            continue
+        numero = _intero_sicuro(item.get("slide"))
+        annuncio = _float_sicuro(item.get("mention"))
+        mostrato = _float_sicuro(item.get("declared"))
+        if annuncio == mostrato:
+            continue
+        inizio = min(annuncio, mostrato) / durata_totale * 100
+        larghezza = abs(mostrato - annuncio) / durata_totale * 100
+        descrizione = (
+            f"Slide {numero}: annunciata a {format_time(annuncio)}, "
+            f"mostrata da {format_time(mostrato)}"
+        )
+        tacche.append(
+            f'<span class="scarto" style="left:{inizio:.2f}%;width:{larghezza:.2f}%" '
+            f'title="{_esc(descrizione)}"></span>'
+            f'<span class="marker" style="left:{inizio:.2f}%" title="{_esc(descrizione)}"></span>'
+        )
+    asse = "".join(
+        f"<span>{_orologio(durata_totale * frazione)}</span>"
+        for frazione in (0.0, 0.25, 0.5, 0.75, 1.0)
+    )
+    return (
+        '<section id="tempo" class="blocco"><h2>La lezione in una riga di tempo</h2>'
+        '<div class="timeline" role="img" aria-label="Sequenza delle slide e loro durata">'
+        + "".join(barre) + "".join(tacche) + "</div>"
+        f'<div class="asse">{asse}</div>'
+        '<p class="legenda-timeline">'
+        '<span><span class="chiave ancora"></span>annunciata a voce</span>'
+        '<span><span class="chiave stimata"></span>stimata dal contenuto</span>'
+        '<span><span class="chiave ko"></span>disallineata</span>'
+        '<span><span class="chiave attesa"></span>incerta</span>'
+        "</p></section>"
+    )
 
 
 def riepilogo_html(
@@ -335,35 +505,9 @@ def riepilogo_html(
         for etichetta, valore in schede
     )
 
-    # Timeline: una barra per segmento, proporzionale alla durata. Le slide
-    # senza annuncio hanno un colore diverso: si vede a colpo d'occhio quanta
-    # parte della lezione e' stimata invece che misurata.
-    barre: list[str] = []
-    for segmento in segmenti:
-        numero = _intero_sicuro(segmento.get("slide"))
-        inizio = _float_sicuro(segmento.get("start"))
-        fine = _float_sicuro(segmento.get("end"))
-        durata = max(0.0, fine - inizio)
-        classe = "stimata" if numero in senza else "ancora"
-        descrizione = (
-            f"Slide {numero} · {format_time(inizio)} → {format_time(fine)} "
-            f"({format_time(durata)})"
-        )
-        barre.append(
-            f'<div class="segmento {classe}" style="flex:{durata:.3f}" '
-            f'title="{_esc(descrizione)}"><span>{numero}</span></div>'
-        )
-    timeline = ""
-    if barre:
-        timeline = (
-            '<section><h2>La lezione in una riga di tempo</h2>'
-            '<div class="timeline" role="img" aria-label="Sequenza delle slide e loro '
-            'durata">' + "".join(barre) + "</div>"
-            '<p class="legenda-timeline"><span><span class="chiave ancora"></span>'
-            "annunciata a voce</span>"
-            '<span><span class="chiave stimata"></span>stimata dal contenuto</span></p>'
-            "</section>"
-        )
+    # Timeline: barre proporzionali, tacche degli annunci e asse dei minuti.
+    mentions_off = anchors.get("mentions_off")
+    timeline = _timeline(segmenti, senza, mentions_off, totale)
 
     # Tempi: barra proporzionale alla fase piu' lenta.
     tempi_html = ""
@@ -383,7 +527,8 @@ def riepilogo_html(
             for nome, valore in voci_tempi
         )
         tempi_html = (
-            f'<section><h2>Tempi della run</h2><ul class="tempi">{righe_tempi}</ul></section>'
+            f'<section id="tempi" class="blocco"><h2>Tempi della run</h2>'
+            f'<ul class="tempi">{righe_tempi}</ul></section>'
         )
 
     # "Cosa guardare a mano": stessa lista del markdown, verde quando e' vuota.
@@ -394,8 +539,8 @@ def riepilogo_html(
     classe_dubbi = "dubbi nessuno" if nessun_dubbio else "dubbi"
     elenco_dubbi = "".join(f"<li>{_esc(riga)}</li>" for riga in da_guardare)
     dubbi_html = (
-        f'<section><h2>Cosa guardare a mano</h2><ul class="{classe_dubbi}">'
-        f"{elenco_dubbi}</ul></section>"
+        f'<section id="mano" class="blocco"><h2>Cosa guardare a mano</h2>'
+        f'<ul class="{classe_dubbi}">{elenco_dubbi}</ul></section>'
     )
 
     correzioni_grezze = notes.get("correzioni_nomi")
@@ -404,7 +549,7 @@ def riepilogo_html(
     if correzioni:
         voci = "".join(f"<li><code>{_esc(c)}</code></li>" for c in correzioni[:20])
         correzioni_html = (
-            '<section><h2>Nomi corretti nella trascrizione</h2>'
+            '<section id="nomi" class="blocco"><h2>Nomi corretti nella trascrizione</h2>'
             f'<ul class="chips">{voci}</ul></section>'
         )
 
@@ -425,6 +570,28 @@ def riepilogo_html(
     meta_html = " · ".join(meta_pezzi)
     meta_finale = f" · {meta_html}" if meta_html else ""
 
+    # "Quanto e' misurato" e navigazione: si costruiscono solo i pezzi che
+    # hanno dati (un anello a 0/0 o una pillola verso una sezione assente
+    # sarebbero rumore).
+    salute = _salute(transitions, anchored, report.get("frame_check"))
+    sintesi_pezzi = [f"<b>{pagine}</b> pagine", f"<b>{format_time(totale)}</b> di parlato"]
+    if transitions:
+        sintesi_pezzi.append(f"<b>{anchored}/{transitions}</b> confini annunciati a voce")
+    if video_presente and not dry_run and not motivo:
+        sintesi_pezzi.append("video pronto")
+    sintesi = " · ".join(sintesi_pezzi)
+
+    voci_nav: list[tuple[str, str]] = []
+    if segmenti:
+        voci_nav.append(("tempo", "Tempo"))
+    if salute:
+        voci_nav.append(("salute", "Misurato"))
+    voci_nav.append(("mano", "Da guardare"))
+    if tempi:
+        voci_nav.append(("tempi", "Tempi"))
+    if correzioni:
+        voci_nav.append(("nomi", "Nomi"))
+
     titolo = _esc(nome_video or "Riepilogo della lezione")
     return f"""<!DOCTYPE html>
 <html lang="it">
@@ -438,16 +605,21 @@ def riepilogo_html(
 </head>
 <body>
 <main>
-<header>
+<header class="hero">
+<div>
 <p class="occhiello">Sync Video · riepilogo della lezione</p>
 <h1>Riepilogo della lezione</h1>
 <p class="sorgenti">{sorgenti_html}</p>
-<p class="stato {stato}">{_esc(_testo_stato(motivo, dry_run, video_presente))}</p>
+<p class="sintesi">{sintesi}</p>
 <p class="meta">Video: <code>{titolo}</code>{meta_finale}</p>
+</div>
+<p class="stato {stato}">{_esc(_testo_stato(motivo, dry_run, video_presente))}</p>
 </header>
+{_nav(voci_nav)}
 <div class="kpi">
 {schede_html}
 </div>
+{salute}
 {timeline}
 {dubbi_html}
 {tempi_html}
@@ -455,7 +627,9 @@ def riepilogo_html(
 <footer>
 <p><strong>Come si legge questo foglio.</strong> Le schede in alto sono i numeri
 della lezione; la riga di tempo mostra la sequenza delle slide (blu = annunciata
-a voce, grigio = stimata dal contenuto).</p>
+a voce, grigio = stimata dal contenuto, bordo rosso o giallo = verdetto sospetto).</p>
+<p>Le tacche gialle sulla riga di tempo sono i punti in cui l'annuncio è stato
+pronunciato; la barretta rossa è lo scarto rispetto a dove la slide appare.</p>
 <p>«Cosa guardare a mano» elenca le uniche cose che chiedono un occhio umano:
 se è verde, non c'è niente da controllare.</p>
 </footer>

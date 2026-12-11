@@ -100,6 +100,58 @@ class TestPaginaHtml(unittest.TestCase):
         interrotta = _report(motivo_interruzione="trascrizione_troncata")
         self.assertIn('class="stato ko"', riepilogo_html(interrotta, "video_finale.mp4"))
 
+    def test_hero_e_navigazione(self) -> None:
+        pagina = riepilogo_html(_report(), "video_finale.mp4")
+        self.assertIn('class="hero"', pagina)
+        self.assertIn('class="sintesi"', pagina)
+        self.assertIn('href="#tempo"', pagina)
+        self.assertIn('href="#mano"', pagina)
+
+    def test_anello_delle_ancore(self) -> None:
+        """L'anello dice a colpo d'occhio quanti confini sono misurati a voce."""
+        pagina = riepilogo_html(_report(), "video_finale.mp4")
+        self.assertIn("--pct:100", pagina)
+        self.assertIn("1/1", pagina)
+
+    def test_verifica_del_video_con_la_sua_barra(self) -> None:
+        report = _report(
+            frame_check={"checked": 4, "coherent": 3, "mismatches": [{"slide": 2}]}
+        )
+        pagina = riepilogo_html(report, "video_finale.mp4")
+        self.assertIn("3 su 4 frame coerenti", pagina)
+        self.assertIn('class="barra-frame"', pagina)
+        self.assertIn("1 segmenti non corrispondono", pagina)
+
+    def test_asse_dei_minuti(self) -> None:
+        pagina = riepilogo_html(_report(), "video_finale.mp4")
+        self.assertIn('class="asse"', pagina)
+        self.assertIn("0:00", pagina)
+
+    def test_i_marker_degli_annunci(self) -> None:
+        """Dove l'annuncio e' stato pronunciato e di quanto sbaglia il video."""
+        report = _report(
+            anchors={
+                "transitions": 1,
+                "anchored": 1,
+                "unanchored_slides": [],
+                "mentions_off": [{"slide": 2, "mention": 60.0, "declared": 75.0}],
+            }
+        )
+        pagina = riepilogo_html(report, "video_finale.mp4")
+        self.assertIn('class="marker"', pagina)
+        self.assertIn('class="scarto"', pagina)
+
+    def test_il_verdetto_di_segmento_diventa_un_bordo(self) -> None:
+        report = _report(
+            segments=[
+                {"slide": 1, "start": 0.0, "end": 10.0, "verdict": "disallineata"},
+                {"slide": 2, "start": 10.0, "end": 20.0, "verdict": "incerto"},
+            ]
+        )
+        pagina = riepilogo_html(report, "video_finale.mp4")
+        self.assertIn("verdetto-disallineata", pagina)
+        self.assertIn("verdetto-incerto", pagina)
+
     def test_scrivi_riepilogo_scrive_anche_la_pagina(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             output = Path(td) / "video_finale.mp4"

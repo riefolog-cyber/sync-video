@@ -63,7 +63,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2110 test)
+# Test (suite completa, unittest - 2116 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Type-check (mypy: codice di produzione e test, tranne la deny-list in mypy.ini;
@@ -105,7 +105,7 @@ sorvegliato.
 |---|---|
 | `video_finale.mp4` | Output video |
 | `riepilogo.md` | Riepilogo della lezione, accanto al video (`--solo-riepilogo` lo rigenera) |
-| `riepilogo.html` | La stessa lezione come pagina web (autoconsistente, tema chiaro/scuro, riga di tempo) |
+| `riepilogo.html` | La lezione come pagina web autoconsistente: anello dei confini misurati, riga di tempo con asse e tacche, verifica del video |
 | `temp_slides/` | Slide renderizzate, tenute finché la cache le trova (le cancella `pulisci.bat`) |
 | `.cache/transcript_raw_<hash>.txt` | Trascrizione RAW (`parola [1.2s]`), per debug e come fallback delle parole: l'hash è il percorso dell'audio, così due podcast nella stessa cartella non si sovrascrivono |
 | `.cache/embedding_cache/` | Vettori embedding content-addressed (`.npz`); potatura per **byte** (300 MB) e per **età** (30 giorni) |
