@@ -595,6 +595,47 @@ def _chiavi_lette_dalla_produzione(percorsi: Sequence[Path] | None = None) -> se
     return lette
 
 
+# Attributi di `ctypes` che esistono SOLO su Windows. La CI fa il type-check
+# su tre piattaforme: `mypy --platform linux` boccia `ctypes.windll` con
+# "Module has no attribute windll", e il rosso arriva solo DOPO il push (e'
+# successo due volte, batch 112 e 113). La regola del progetto (mypy.ini) e'
+# passare da una variabile `Any`:
+#     windows: Any = ctypes
+#     windows.windll.kernel32...
+# A runtime la funzione esce prima se `os.name != "nt"`.
+ATTRIBUTI_SOLO_WINDOWS = frozenset({"windll", "WinDLL", "oledll"})
+# Moduli che su Linux non esistono: un `import` a livello di MODULO farebbe
+# fallire l'avvio del programma prima ancora del primo test. Dentro una
+# funzione (o dentro un `if os.name == "nt"`) vanno benissimo.
+MODULI_SOLO_WINDOWS = frozenset({"winreg", "_winreg"})
+
+
+def _accessi_solo_windows(percorsi: Sequence[Path] | None = None) -> list[tuple[str, int, str]]:
+    """Accessi Windows-only scritti in modo che il type-check non-Windows vede."""
+    da_esaminare = _percorsi_da_esaminare(percorsi)
+    trovati: list[tuple[str, int, str]] = []
+    for path in da_esaminare:
+        albero = _albero(path)
+        for nodo in ast.walk(albero):
+            if (
+                isinstance(nodo, ast.Attribute)
+                and nodo.attr in ATTRIBUTI_SOLO_WINDOWS
+                and isinstance(nodo.value, ast.Name)
+                and nodo.value.id == "ctypes"
+            ):
+                trovati.append((path.name, nodo.lineno, f"ctypes.{nodo.attr}"))
+        # Solo il livello di modulo: un import dentro una funzione o dentro un
+        # `if os.name == "nt"` e' gia' guardato.
+        for nodo in albero.body:
+            if isinstance(nodo, ast.Import):
+                for alias in nodo.names:
+                    if alias.name in MODULI_SOLO_WINDOWS:
+                        trovati.append((path.name, nodo.lineno, f"import {alias.name}"))
+            elif isinstance(nodo, ast.ImportFrom) and nodo.module in MODULI_SOLO_WINDOWS:
+                trovati.append((path.name, nodo.lineno, f"from {nodo.module} import ..."))
+    return trovati
+
+
 # Il controllo guarda solo il PRIMO LIVELLO del report. Le chiavi annidate
 # (dentro `segments`, `anchors`, `tempi`) sono in parte scritte per chi apre il
 # JSON e in parte raggiunte da codice che le costruisce a runtime: misurate nel
@@ -888,6 +929,43 @@ class TestParametriCheNessunoLegge(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(_parametri_morti([finto]), [])
+
+
+class TestAccessiSoloWindows(unittest.TestCase):
+    """`ctypes.windll` esiste solo su Windows, e la CI fa il type-check su tre.
+
+    E' successo due volte (batch 112 e 113): `mypy --platform linux` e
+    `--platform darwin` bocciano `ctypes.windll`, e il rosso arriva solo dopo
+    il push. La regola del progetto e' `windows: Any = ctypes` (come
+    `config._physical_cpus`): sul type-check non-Windows non si cerca
+    l'attributo, e a runtime la funzione esce prima di usarlo.
+    """
+
+    def test_nessun_accesso_diretto(self) -> None:
+        trovati = _accessi_solo_windows()
+        dettaglio = ", ".join(f"{dove}:{riga} {nome}" for dove, riga, nome in trovati)
+        self.assertEqual(
+            trovati,
+            [],
+            f"accessi Windows-only diretti: {dettaglio}. Passa da una variabile "
+            "`Any` (vedi config._physical_cpus) oppure importa dentro la funzione.",
+        )
+
+    def test_il_rilevatore_trova_davvero(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            finto = Path(td) / "finto_windows.py"
+            finto.write_text(
+                "import ctypes\n"
+                "import winreg\n"
+                "\n"
+                "\n"
+                "def vt():\n"
+                "    return ctypes.windll.kernel32\n",
+                encoding="utf-8",
+            )
+            trovati = [nome for _, _, nome in _accessi_solo_windows([finto])]
+            self.assertIn("ctypes.windll", trovati)
+            self.assertIn("import winreg", trovati)
 
 
 class TestCampiDelReportCheNessunoLegge(unittest.TestCase):
