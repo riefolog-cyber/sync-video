@@ -407,6 +407,47 @@ class TestRiepilogo(unittest.TestCase):
             self.assertFalse((Path(tmp) / "riepilogo.md").exists())
 
 
+class TestConfrontoConLaRunPrecedente(unittest.TestCase):
+    """La pagina dice se la run e' stata piu' veloce o piu' lenta della prima."""
+
+    def _cache(self, base: Path, riga: dict[str, object] | None) -> Path:
+        if riga is not None:
+            (base / "timing_history.jsonl").write_text(json.dumps(riga) + "\n", encoding="utf-8")
+        return base
+
+    def test_mostra_il_confronto(self) -> None:
+        report = _report(tempi={"ocr": 8, "trascrizione": 207, "sincronizzazione": 3})
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = self._cache(
+                Path(tmp), {"ocr": 8, "transcribe": 215, "sync": 3, "total": 300}
+            )
+            pagina = riepilogo_html(report, "v.mp4", cache_dir=cache)
+        self.assertIn("Rispetto alla run precedente", pagina)
+        self.assertIn("trascrizione -8 s", pagina)
+
+    def test_la_run_stessa_non_si_confronta(self) -> None:
+        """`--solo-riepilogo`: in cima allo storico c'e' gia' questa run."""
+        report = _report(tempi={"ocr": 8, "trascrizione": 207, "sincronizzazione": 3})
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = self._cache(Path(tmp), {"ocr": 8, "transcribe": 207, "sync": 3})
+            pagina = riepilogo_html(report, "v.mp4", cache_dir=cache)
+        self.assertNotIn("Rispetto alla run precedente", pagina)
+
+    def test_senza_storico_niente_nota(self) -> None:
+        report = _report(tempi={"ocr": 8, "trascrizione": 207, "sincronizzazione": 3})
+        with tempfile.TemporaryDirectory() as tmp:
+            pagina = riepilogo_html(report, "v.mp4", cache_dir=Path(tmp))
+        self.assertNotIn("Rispetto alla run precedente", pagina)
+
+    def test_una_riga_corrotta_non_lo_ferma(self) -> None:
+        report = _report(tempi={"ocr": 8, "trascrizione": 207, "sincronizzazione": 3})
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            (cache / "timing_history.jsonl").write_text("non json\n", encoding="utf-8")
+            pagina = riepilogo_html(report, "v.mp4", cache_dir=cache)
+        self.assertNotIn("Rispetto alla run precedente", pagina)
+
+
 class TestRigenera(unittest.TestCase):
     """`--solo-riepilogo`: la pagina dal report, senza pipeline."""
 

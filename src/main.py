@@ -445,6 +445,7 @@ def _invalida_artefatti_run(
                 dati,
                 output,
                 data=time.strftime("%d/%m/%Y"),
+                cache_dir=CACHE_DIR,
                 video_presente=(not senza_video) if video_presente is None else video_presente,
             )
         except Exception as e:  # noqa: BLE001 - best-effort, l'abort va avanti
@@ -610,6 +611,7 @@ def _abort_senza_video(
             report,
             output_path,
             data=time.strftime("%d/%m/%Y"),
+            cache_dir=CACHE_DIR,
             video_presente=video_generato,
         )
     _abort(
@@ -5839,6 +5841,7 @@ def _main_impl(argv: list | None = None) -> None:
                 sync_report,
                 Path(args.output_video),
                 data=time.strftime("%d/%m/%Y"),
+                cache_dir=CACHE_DIR,
                 dry_run=True,
             )
             # Con zero dubbi si puliscono comunque le anteprime della run
@@ -5882,6 +5885,7 @@ def _main_impl(argv: list | None = None) -> None:
             sync_report,
             Path(args.output_video),
             data=time.strftime("%d/%m/%Y"),
+            cache_dir=CACHE_DIR,
             dry_run=args.dry_run,
         )
 
@@ -6159,6 +6163,7 @@ def _main_impl(argv: list | None = None) -> None:
                     sync_report,
                     Path(args.output_video),
                     data=time.strftime("%d/%m/%Y"),
+                    cache_dir=CACHE_DIR,
                     dry_run=args.dry_run,
                 )
             if args.strict_sync and frame_check.get("incomplete"):
@@ -6245,6 +6250,7 @@ def _main_impl(argv: list | None = None) -> None:
                 sync_report,
                 Path(args.output_video),
                 data=time.strftime("%d/%m/%Y"),
+                cache_dir=CACHE_DIR,
                 dry_run=args.dry_run,
             )
         else:

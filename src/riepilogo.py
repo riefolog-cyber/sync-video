@@ -603,12 +603,65 @@ def _verdetto(
     return frase
 
 
+def _storico_tempi(cache_dir: Path | None) -> dict[str, object] | None:
+    """L'ultima riga di `timing_history.jsonl` (la run precedente), o None.
+
+    Lo storico si scrive a FINE run (`print_timing`): quando il riepilogo viene
+    scritto, la run corrente non c'e' ancora, quindi l'ultima riga e' quella
+    precedente. Con `--solo-riepilogo` invece c'e' gia' anche la run appena
+    finita: il confronto la riconosce (stessi numeri) e tace.
+    """
+    if cache_dir is None:
+        return None
+    try:
+        righe = (cache_dir / "timing_history.jsonl").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    for riga in reversed(righe):
+        try:
+            voce = json.loads(riga)
+        except ValueError:
+            continue
+        if isinstance(voce, dict):
+            return voce
+    return None
+
+
+def _confronto_tempi(tempi: dict[str, object], cache_dir: Path | None) -> str:
+    """'Rispetto alla run precedente: trascrizione -8 s, ...' oppure ''."""
+    precedente = _storico_tempi(cache_dir)
+    if not precedente:
+        return ""
+    # Nome della fase nel report -> nome della fase nello storico.
+    mappa = {"ocr": "ocr", "trascrizione": "transcribe", "sincronizzazione": "sync"}
+    coppie = [
+        (nome, _float_sicuro(tempi[nome]), _float_sicuro(precedente.get(chiave)))
+        for nome, chiave in mappa.items()
+        if nome in tempi
+    ]
+    if not coppie:
+        return ""
+    if all(attuale == prima for _, attuale, prima in coppie):
+        # E' la run stessa (riepilogo rigenerato): non c'e' niente da confrontare.
+        return ""
+    pezzi = [
+        f"{nome} {attuale - prima:+.0f} s"
+        for nome, attuale, prima in coppie
+        if abs(attuale - prima) >= 1.0
+    ]
+    if not pezzi:
+        return "Rispetto alla run precedente: tempi invariati."
+    return "Rispetto alla run precedente: " + ", ".join(pezzi) + "."
+
+
 def riepilogo_html(
     report: dict[str, object],
     nome_video: str = "",
     data: str = "",
     dry_run: bool = False,
     video_presente: bool = True,
+    *,
+    cache_dir: Path | None = None,
 ) -> str:
     """La pagina HTML del riepilogo: stessa sostanza del markdown, in una UI.
 
@@ -687,9 +740,11 @@ def riepilogo_html(
             f'<span class="cifra">{format_time(valore)}</span></li>'
             for nome, valore in voci_tempi
         )
+        confronto = _confronto_tempi(tempi, cache_dir)
+        nota_confronto = f'<p class="nota">{_esc(confronto)}</p>' if confronto else ""
         tempi_html = (
             f'<section id="tempi" class="blocco"><h2>Tempi della run</h2>'
-            f'<ul class="tempi">{righe_tempi}</ul></section>'
+            f'<ul class="tempi">{righe_tempi}</ul>{nota_confronto}</section>'
         )
 
     # "Cosa guardare a mano": stessa lista del markdown, verde quando e' vuota.
@@ -845,6 +900,7 @@ def scrivi_riepilogo(
     data: str | None = None,
     dry_run: bool = False,
     video_presente: bool = True,
+    cache_dir: Path | None = None,
 ) -> Path | None:
     """Scrive `riepilogo.html` accanto al video. Non interrompe MAI la run.
 
@@ -872,6 +928,9 @@ def scrivi_riepilogo(
                 # ancora e un controllo di esistenza darebbe un falso allarme
                 # ("assente" su un video creato due minuti dopo).
                 video_presente=video_presente,
+                # Lo storico dei tempi vive nella cache: senza, il confronto
+                # con la run precedente non si puo' fare.
+                cache_dir=cache_dir,
             ),
         )
         log.info("   Pagina della lezione: %s", path)
@@ -905,5 +964,9 @@ def rigenera(cache_dir: Path, output_path: Path) -> int:
     interrotto = bool(report.get("motivo_interruzione"))
     dry_run = bool(report.get("senza_video") or report.get("anteprima")) and not interrotto
     return 0 if scrivi_riepilogo(
-        report, output_path, dry_run=dry_run, video_presente=output_path.exists()
+        report,
+        output_path,
+        dry_run=dry_run,
+        video_presente=output_path.exists(),
+        cache_dir=cache_dir,
     ) is not None else 1
