@@ -271,6 +271,26 @@ class TestPaginaHtml(unittest.TestCase):
         self.assertIn("Un confine da controllare a mano.", pagina)
         self.assertIn("1 su 1 misurati a voce.", pagina)
 
+    def test_il_verdetto_non_chiama_confine_la_coda(self) -> None:
+        """La coda senza parole e' una cosa da guardare, non un confine."""
+        report = _report(
+            anchors={"transitions": 1, "anchored": 0, "unanchored_slides": []},
+            coda_senza_parole=120.0,
+        )
+        pagina = riepilogo_html(report, "video_finale.mp4")
+        self.assertIn("Una cosa da controllare a mano.", pagina)
+        self.assertNotIn("Un confine da controllare a mano.", pagina)
+
+    def test_il_verdetto_senza_pagine(self) -> None:
+        pagina = riepilogo_html({"segments": [], "anchors": {}}, "video_finale.mp4")
+        self.assertIn("Nessuna slide nella timeline.", pagina)
+
+    def test_la_copertina_di_stampa(self) -> None:
+        """Una pagina di apertura in stampa, poi il contenuto."""
+        pagina = riepilogo_html(_report(), "video_finale.mp4")
+        self.assertIn('class="copertina"', pagina)
+        self.assertIn(".copertina { display: block; break-after: page;", pagina)
+
     def test_la_stampa_ha_un_intestazione_ripetuta(self) -> None:
         """`position: fixed` in `@media print`: il titolo si ripete su ogni pagina."""
         pagina = riepilogo_html(_report(), "video_finale.mp4")
@@ -576,6 +596,33 @@ class TestSoloRiepilogoDaRigaDiComando(unittest.TestCase):
     def test_senza_report_esce_uno(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(self._esegui(Path(tmp)), 1)
+
+    def test_con_apri_report_apre_la_pagina(self) -> None:
+        """Il caso d'uso "rigenera e mostrami": rigenera scrive, main apre."""
+        import main
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "sync_report.json").write_text(json.dumps(_report()), encoding="utf-8")
+            (base / "video_finale.mp4").write_bytes(b"x")
+            vecchia = main.CACHE_DIR
+            main.CACHE_DIR = base
+            try:
+                with (
+                    patch("main.webbrowser.open") as apri,
+                    self.assertRaises(SystemExit),
+                ):
+                    main.main(
+                        [
+                            "--solo-riepilogo",
+                            "--apri-report",
+                            "--output",
+                            str(base / "video_finale.mp4"),
+                        ]
+                    )
+            finally:
+                main.CACHE_DIR = vecchia
+        apri.assert_called_once()
 
 
 class TestEncoderNelRiepilogo(unittest.TestCase):

@@ -273,6 +273,8 @@ h2::after { content: ""; flex: 1; height: 1px; background: var(--bordo); }
 .hero[data-stato="ko"] { border-left-color: var(--ko); }
 /* Intestazione che si ripete su OGNI pagina stampata (position: fixed). */
 .stampa { display: none; }
+/* Copertina di stampa: una pagina di apertura, poi il contenuto. */
+.copertina { display: none; }
 .sintesi { margin: 0; color: var(--tenue); }
 .sintesi b { color: var(--testo); }
 .verdetto { margin: 0 0 6px; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em;
@@ -324,6 +326,8 @@ section { margin-top: 30px; }
   body { background: #fff; color: #000; }
   .stampa { display: block; position: fixed; top: 0; left: 0; right: 0;
     border-bottom: 1px solid #ccc; padding-bottom: 2mm; font-size: 9pt; color: #444; }
+  .copertina { display: block; break-after: page; min-height: 55vh; padding-top: 8mm; }
+  .copertina h1 { font-size: 2.4rem; }
   main { padding-top: 10mm; }
   .hero { border-left: 0; padding-left: 0; }
   .striscia { display: none; }
@@ -605,11 +609,28 @@ def _verdetto(
         ("Niente", "Nessuna pagina", "Una sola pagina")
     )
     if nessuno:
-        frase = "Tutto verificato: nessun confine da controllare a mano."
-    elif len(dubbi) == 1:
-        frase = "Un confine da controllare a mano."
+        if dubbi and dubbi[0].startswith("Nessuna pagina"):
+            frase = "Nessuna slide nella timeline."
+        else:
+            frase = "Tutto verificato: nessun confine da controllare a mano."
     else:
-        frase = f"{len(dubbi)} confini da controllare a mano."
+        # Non tutto cio' che sta in "Cosa guardare a mano" e' un CONFINE: la
+        # coda senza parole e gli avvisi generici non lo sono. Contarli come
+        # confini faceva dire "3 confini" quando i confini erano uno.
+        confini = sum(1 for riga in dubbi if riga.startswith("- slide"))
+        altre = len(dubbi) - confini
+        if confini and altre:
+            frase = (
+                f"{len(dubbi)} cose da controllare a mano, di cui {confini} confini."
+            )
+        elif confini == 1:
+            frase = "Un confine da controllare a mano."
+        elif confini:
+            frase = f"{confini} confini da controllare a mano."
+        elif len(dubbi) == 1:
+            frase = "Una cosa da controllare a mano."
+        else:
+            frase = f"{len(dubbi)} cose da controllare a mano."
     if transitions:
         frase += f" {anchored} su {transitions} misurati a voce."
     return frase
@@ -861,6 +882,14 @@ def riepilogo_html(
 <body>
 <main>
 <div class="stampa">Sync Video · Riepilogo · <span>{titolo}</span></div>
+<section class="copertina">
+<p class="occhiello">Sync Video · riepilogo della lezione</p>
+<h1>Riepilogo della lezione</h1>
+<p class="verdetto">{_esc(verdetto)}</p>
+<p class="sintesi">{sintesi}</p>
+<p class="meta">Video: <code>{titolo}</code>{meta_finale}</p>
+<p class="stato {stato}">{_esc(_testo_stato(motivo, dry_run, video_presente))}</p>
+</section>
 <header class="hero" data-stato="{stato}">
 <div>
 <p class="occhiello">Sync Video · riepilogo della lezione</p>
