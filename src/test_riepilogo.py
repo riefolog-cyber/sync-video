@@ -189,6 +189,33 @@ class TestPaginaHtml(unittest.TestCase):
         self.assertIn("&lt;svg", pagina)
         self.assertIn("javascript:alert(1)</code>", pagina)
 
+    def test_e_una_dashboard_a_due_colonne(self) -> None:
+        pagina = riepilogo_html(_report(), "video_finale.mp4")
+        self.assertIn('class="griglia"', pagina)
+        self.assertEqual(pagina.count('class="colonna"'), 2)
+
+    def test_striscia_con_stato_e_sezioni(self) -> None:
+        """Una sola barra sticky: stato e pillole di navigazione insieme."""
+        pagina = riepilogo_html(_report(), "video_finale.mp4")
+        self.assertIn('class="striscia"', pagina)
+        striscia = pagina.split('class="striscia"', 1)[1].split("</div>", 1)[0]
+        self.assertIn('class="stato ok"', striscia)
+        self.assertIn('href="#mano"', striscia)
+
+    def test_senza_segmenti_lo_stato_vuoto_si_spiega(self) -> None:
+        """Un report senza slide non lascia un buco nella colonna sinistra."""
+        pagina = riepilogo_html(
+            _report(segments=[], anchors={"transitions": 0, "anchored": 0}),
+            "video_finale.mp4",
+        )
+        self.assertIn("Nessuna slide nella timeline", pagina)
+        self.assertNotIn('class="tempo-svg"', pagina)
+
+    def test_la_stampa_non_perde_barre_e_stato(self) -> None:
+        pagina = riepilogo_html(_report(), "video_finale.mp4")
+        self.assertIn("print-color-adjust: exact", pagina)
+        self.assertIn(".striscia { display: none; }", pagina)
+
     def test_scrivi_riepilogo_scrive_la_pagina(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             output = Path(td) / "video_finale.mp4"

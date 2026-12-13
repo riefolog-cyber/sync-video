@@ -265,16 +265,26 @@ main { max-width: 1000px; }
 h1 { font-size: clamp(1.8rem, 4.4vw, 2.7rem); line-height: 1.1; letter-spacing: -.025em; }
 h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; }
 h2::after { content: ""; flex: 1; height: 1px; background: var(--bordo); }
-.hero { display: grid; grid-template-columns: 1fr auto; gap: 26px; align-items: start; }
-@media (max-width: 640px) { .hero { grid-template-columns: 1fr; } }
+.hero { display: grid; grid-template-columns: 1fr; gap: 8px; align-items: start; }
 .sintesi { margin: 0; color: var(--tenue); }
 .sintesi b { color: var(--testo); }
-.nav { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; flex-wrap: wrap;
-  margin: 24px 0 6px; padding: 10px 0; background: linear-gradient(var(--bg) 72%, transparent); }
+/* Striscia sticky: stato a sinistra, sezioni a destra. Una sola barra. */
+.striscia { position: sticky; top: 0; z-index: 5; display: flex; gap: 16px; align-items: center;
+  flex-wrap: wrap; margin: 18px 0 4px; padding: 10px 0;
+  background: linear-gradient(var(--bg) 78%, transparent); }
+.striscia .stato { flex: none; }
+.nav { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; padding: 0; background: none; }
 .nav a { color: var(--tenue); text-decoration: none; font-size: .84rem; font-weight: 600;
   padding: .3rem .7rem; border: 1px solid var(--bordo); border-radius: 999px; background: var(--pannello); }
 .nav a:hover { color: var(--testo); border-color: var(--bordo2, var(--bordo)); }
 section { margin-top: 30px; }
+/* Dashboard: a sinistra il tempo e la misura, a destra cosa guardare e i costi. */
+.griglia { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 22px; align-items: start; margin-top: 26px; }
+@media (max-width: 920px) { .griglia { grid-template-columns: 1fr; } }
+.colonna { display: grid; gap: 22px; align-content: start; }
+.griglia section { margin-top: 0; }
+.nota-vuota { margin: 0; color: var(--tenue); }
 .blocco { background: var(--pannello); border: 1px solid var(--bordo);
   border-radius: var(--raggio); padding: 22px 24px; box-shadow: var(--ombra); }
 .scheda { position: relative; overflow: hidden; }
@@ -292,14 +302,20 @@ section { margin-top: 30px; }
 .frame.nudo { margin-top: 0; padding-top: 0; border-top: 0; }
 .barra-frame { height: 8px; border-radius: 999px; background: var(--bordo); overflow: hidden; margin: 8px 0 6px; }
 .barra-frame i { display: block; height: 100%; border-radius: 999px; background: var(--ok); }
+.tempo-svg .punto { fill: var(--attesa); }
 .chiave.ko { background: transparent; box-shadow: inset 0 0 0 2px var(--ko); }
 .chiave.attesa { background: transparent; box-shadow: inset 0 0 0 2px var(--attesa); }
 .dubbi li { margin: 8px 0; }
 .dubbi.nessuno { font-weight: 600; }
 @media print {
-  @page { margin: 16mm; }
+  @page { margin: 14mm; }
   body { background: #fff; color: #000; }
-  .nav { display: none; }
+  .striscia { display: none; }
+  .griglia { grid-template-columns: 1fr; }
+  /* Senza questo, stampanti e "risparmia inchiostro" azzerano i riempimenti
+     dell'SVG e le pillole: il foglio resterebbe senza barre e senza stato. */
+  .stato, .tempo-svg, .anello, .barra-frame i {
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .blocco, .scheda, .tempo-svg, .chips li { box-shadow: none; }
   section { break-inside: avoid; }
 }
@@ -449,6 +465,7 @@ def _timeline(
             f"<title>{_esc(descrizione)}</title></rect>"
             f'<line class="marker" x1="{x_inizio:.2f}" y1="0" '
             f'x2="{x_inizio:.2f}" y2="{altezza:.0f}"><title>{_esc(descrizione)}</title></line>'
+            f'<circle class="punto" cx="{x_inizio:.2f}" cy="2.5" r="3"></circle>'
         )
     # Asse: tacche ai quarti, etichette mm:ss sotto la barra.
     for frazione in (0.0, 0.25, 0.5, 0.75, 1.0):
@@ -594,7 +611,16 @@ def riepilogo_html(
     )
 
     # Timeline: barre proporzionali, tacche degli annunci e asse dei minuti.
-    timeline = _timeline(segmenti, senza, mentions_off, totale)
+    if segmenti:
+        timeline = _timeline(segmenti, senza, mentions_off, totale)
+    else:
+        # Nessun segmento (dry-run senza presentazione, report vecchio): la
+        # colonna sinistra non resta con un buco, dice cosa manca.
+        timeline = (
+            '<section id="tempo" class="blocco"><h2>La lezione in una riga di tempo</h2>'
+            '<p class="nota-vuota">Nessuna slide nella timeline: la run non ha prodotto '
+            "segmenti (dry-run senza presentazione?).</p></section>"
+        )
 
     # Tempi: barra proporzionale alla fase piu' lenta.
     tempi_html = ""
@@ -719,18 +745,26 @@ def riepilogo_html(
 <p class="sintesi">{sintesi}</p>
 <p class="meta">Video: <code>{titolo}</code>{meta_finale}</p>
 </div>
-<p class="stato {stato}">{_esc(_testo_stato(motivo, dry_run, video_presente))}</p>
 </header>
 {motivo_html}
+<div class="striscia">
+<p class="stato {stato}">{_esc(_testo_stato(motivo, dry_run, video_presente))}</p>
 {_nav(voci_nav)}
+</div>
 <div class="kpi">
 {schede_html}
 </div>
+<div class="griglia">
+<div class="colonna">
 {salute}
 {timeline}
+</div>
+<div class="colonna">
 {dubbi_html}
 {tempi_html}
 {correzioni_html}
+</div>
+</div>
 <details class="leggi" open>
 <summary>Come si legge questo foglio</summary>
 <p><strong>Le schede</strong> in alto sono i numeri della lezione; <strong>la riga
