@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 import traceback
+import webbrowser
 from collections.abc import Collection, Mapping, Sequence
 from concurrent.futures import thread as _futures_thread
 from contextlib import suppress
@@ -3719,7 +3720,12 @@ def _main_impl(argv: list | None = None) -> None:
     # sbagliato, il marker della run precedente resterebbe True e un abort
     # successivo ne conserverebbe i segmenti come se fossero della run nuova.
     _STATO_RUN.report_generato = False
+    # Stesso motivo per `--apri-report`: e' un thread-local che sopravvive fra
+    # due main() nello stesso processo; un parse_args fallito non deve lasciare
+    # il flag della run precedente ad aprire una pagina a caso.
+    _STATO_RUN.apri_report = False
     args = parse_args(argv)
+    _STATO_RUN.apri_report = bool(getattr(args, "apri_report", False))
     # Gli abort dei gate devono aggiornare la pagina leggibile accanto al
     # video: tenere il percorso nello stato di RUN evita di passarlo a una
     # dozzina di chiamate di `_abort`, e rispetta le run in thread diversi.
@@ -6315,13 +6321,34 @@ def _main_impl(argv: list | None = None) -> None:
             potatura_cache_embedding(cache_dir=CACHE_DIR)
 
 
+def _apri_pagina() -> None:
+    """Apre `riepilogo.html` nel browser (`--apri-report`), se c'e'.
+
+    `as_uri()` e non il percorso: un path con spazi o `&` passato a
+    `webbrowser.open` finisce talvolta interpretato dalla shell. Un errore qui
+    non deve MAI cambiare l'esito della run: e' una cortesia, non un passo.
+    """
+    output = getattr(_STATO_RUN, "output_path", None)
+    if output is None:
+        return
+    pagina = Path(output).parent / "riepilogo.html"
+    if not pagina.is_file():
+        return
+    try:
+        webbrowser.open(pagina.as_uri())
+    except Exception as e:  # noqa: BLE001 - cortesia: non sporca l'esito
+        log.debug("   Pagina non aperta: %s", e)
+
+
 def main(argv: list | None = None) -> None:
     """Wrapper con rilascio garantito del blocco run.
 
     La pipeline vera e' `_main_impl`: se solleva e il chiamante conserva
     l'eccezione, il traceback terrebbe vivo il frame e `__del__` del blocco
     non scatterebbe mai. Qui il rilascio e' in un `finally`, indipendente
-    dalla vita del traceback.
+    dalla vita del traceback. Nello stesso `finally` si apre la pagina se
+    `--apri-report` e' stato chiesto: e' l'UNICO punto di uscita, quindi vale
+    anche per gli abort (la pagina la scrive anche `_abort`).
     """
     _STATO_RUN.blocco = None
     try:
@@ -6331,6 +6358,8 @@ def main(argv: list | None = None) -> None:
         _STATO_RUN.blocco = None
         if blocco is not None:
             blocco.release()
+        if getattr(_STATO_RUN, "apri_report", False):
+            _apri_pagina()
 
 
 # =====================================================================

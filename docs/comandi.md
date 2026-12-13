@@ -154,6 +154,7 @@ python -m unittest discover -s src -p "test_*.py"
 | `--semantic-cache-dir` | `.cache/embedding_model` | Cartella dei modelli embedding |
 | `--log-file` | — | Scrivi anche il log su file |
 | `--solo-riepilogo` | — | Riscrive `riepilogo.html` dal report dell'ultima run, senza rifare la pipeline (esce 0 se lo scrive, 1 se il report non c'è) |
+| `--apri-report` | — | A fine run apre `riepilogo.html` nel browser (vale anche per gli abort; un errore nell'apertura non cambia l'esito) |
 | `--no-ripresa` | — | Non riprende una trascrizione interrotta: decodifica tutto da capo (utile se sospetti un parziale avvelenato) |
 
 ## Codici di uscita

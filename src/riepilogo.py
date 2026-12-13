@@ -268,6 +268,7 @@ h2::after { content: ""; flex: 1; height: 1px; background: var(--bordo); }
 .hero { display: grid; grid-template-columns: 1fr; gap: 8px; align-items: start; }
 .sintesi { margin: 0; color: var(--tenue); }
 .sintesi b { color: var(--testo); }
+.verdetto { margin: 0 0 6px; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em; }
 /* Striscia sticky: stato a sinistra, sezioni a destra. Una sola barra. */
 .striscia { position: sticky; top: 0; z-index: 5; display: flex; gap: 16px; align-items: center;
   flex-wrap: wrap; margin: 18px 0 4px; padding: 10px 0;
@@ -567,6 +568,41 @@ def _dati(report: dict[str, object], dry_run: bool) -> DatiFoglio:
     )
 
 
+def _verdetto(
+    *,
+    motivo: str,
+    dry_run: bool,
+    video_presente: bool,
+    transitions: int,
+    anchored: int,
+    dubbi: list[str],
+) -> str:
+    """Una frase che dice cosa fare, prima dei numeri.
+
+    La pagina risponde a "il video e' buono?" con i dati che ha: se non c'e'
+    niente da guardare lo dice, altrimenti dice quante cose e quanti confini
+    sono misurati a voce. E' la riga che si legge per prima.
+    """
+    if motivo:
+        return "La run è stata interrotta: il motivo è qui sotto."
+    if dry_run:
+        return "Prova a secco: nessun video è stato generato."
+    if not video_presente:
+        return "Il video non è nella cartella: spostato o cancellato dopo la run."
+    nessuno = len(dubbi) == 1 and dubbi[0].startswith(
+        ("Niente", "Nessuna pagina", "Una sola pagina")
+    )
+    if nessuno:
+        frase = "Tutto verificato: nessun confine da controllare a mano."
+    elif len(dubbi) == 1:
+        frase = "Un confine da controllare a mano."
+    else:
+        frase = f"{len(dubbi)} confini da controllare a mano."
+    if transitions:
+        frase += f" {anchored} su {transitions} misurati a voce."
+    return frase
+
+
 def riepilogo_html(
     report: dict[str, object],
     nome_video: str = "",
@@ -705,6 +741,14 @@ def riepilogo_html(
     if video_presente and not dry_run and not motivo:
         sintesi_pezzi.append("video pronto")
     sintesi = " · ".join(sintesi_pezzi)
+    verdetto = _verdetto(
+        motivo=motivo,
+        dry_run=dry_run,
+        video_presente=video_presente,
+        transitions=transitions,
+        anchored=anchored,
+        dubbi=da_guardare,
+    )
 
     voci_nav: list[tuple[str, str]] = []
     if segmenti:
@@ -754,6 +798,7 @@ def riepilogo_html(
 <p class="occhiello">Sync Video · riepilogo della lezione</p>
 <h1>Riepilogo della lezione</h1>
 <p class="sorgenti">{sorgenti_html}</p>
+<p class="verdetto">{_esc(verdetto)}</p>
 <p class="sintesi">{sintesi}</p>
 <p class="meta">Video: <code>{titolo}</code>{meta_finale}</p>
 </div>

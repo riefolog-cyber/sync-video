@@ -14,6 +14,7 @@ import ast
 import contextlib
 import io
 import re
+import tempfile
 import unittest
 from pathlib import Path
 from typing import ClassVar
@@ -525,6 +526,66 @@ class TestParametriTrascrizioneUnicaFonte(unittest.TestCase):
         self.assertEqual(fonte.call_count, 2)
         self.assertEqual(params["engine_params"], "cpu,int8,beam1,batch8")
         self.assertIn("cpu_int8_beam1_batch8", chiave)
+
+
+class TestApriReport(unittest.TestCase):
+    """`--apri-report`: la pagina si apre a fine run, senza mai sporcare l'esito.
+
+    L'apertura vive nel `finally` di `main()` (l'unico punto di uscita), quindi
+    vale anche per gli abort: la pagina la scrive anche `_abort`.
+    """
+
+    def _stato(self, output: Path | None, apri: bool) -> None:
+        import main
+
+        for nome, valore in (("output_path", output), ("apri_report", apri)):
+            precedente = getattr(main._STATO_RUN, nome, None)
+            self.addCleanup(setattr, main._STATO_RUN, nome, precedente)
+            setattr(main._STATO_RUN, nome, valore)
+
+    def test_il_flag_arriva_alla_cli(self) -> None:
+        self.assertTrue(config.parse_args(["--apri-report"]).apri_report)
+        self.assertFalse(config.parse_args([]).apri_report)
+
+    def test_a_fine_run_apre_la_pagina(self) -> None:
+        import main
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "riepilogo.html").write_text("x", encoding="utf-8")
+            self._stato(base / "video.mp4", True)
+            with (
+                mock.patch.object(main, "_main_impl"),
+                mock.patch("main.webbrowser.open") as apri,
+            ):
+                main.main([])
+        apri.assert_called_once()
+        self.assertTrue(str(apri.call_args.args[0]).endswith("riepilogo.html"))
+
+    def test_senza_pagina_non_apre_niente(self) -> None:
+        import main
+
+        with tempfile.TemporaryDirectory() as tmp:
+            self._stato(Path(tmp) / "video.mp4", True)
+            with (
+                mock.patch.object(main, "_main_impl"),
+                mock.patch("main.webbrowser.open") as apri,
+            ):
+                main.main([])
+        apri.assert_not_called()
+
+    def test_un_browser_che_esplode_non_cambia_l_esito(self) -> None:
+        import main
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "riepilogo.html").write_text("x", encoding="utf-8")
+            self._stato(base / "video.mp4", True)
+            with (
+                mock.patch.object(main, "_main_impl"),
+                mock.patch("main.webbrowser.open", side_effect=OSError("niente browser")),
+            ):
+                main.main([])  # non deve sollevare
 
 
 if __name__ == "__main__":

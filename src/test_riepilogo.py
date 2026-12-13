@@ -234,6 +234,40 @@ class TestPaginaHtml(unittest.TestCase):
         self.assertIn("print-color-adjust: exact", pagina)
         self.assertIn(".striscia { display: none; }", pagina)
 
+    def test_il_verdetto_dice_cosa_fare(self) -> None:
+        """La prima riga risponde a "il video e' buono?": quattro casi."""
+        self.assertIn(
+            "Tutto verificato: nessun confine da controllare a mano.",
+            riepilogo_html(_report(), "video_finale.mp4"),
+        )
+        self.assertIn(
+            "Prova a secco",
+            riepilogo_html(_report(), "video_finale.mp4", dry_run=True),
+        )
+        self.assertIn(
+            "non è nella cartella",
+            riepilogo_html(_report(), "video_finale.mp4", video_presente=False),
+        )
+        self.assertIn(
+            "interrotta: il motivo",
+            riepilogo_html(
+                _report(motivo_interruzione="trascrizione_troncata"), "video_finale.mp4"
+            ),
+        )
+
+    def test_il_verdetto_conta_i_dubbi_e_i_misurati(self) -> None:
+        report = _report(
+            anchors={
+                "transitions": 1,
+                "anchored": 1,
+                "unanchored_slides": [],
+                "mentions_off": [{"slide": 2, "mention": 60.0, "declared": 75.0}],
+            }
+        )
+        pagina = riepilogo_html(report, "video_finale.mp4")
+        self.assertIn("Un confine da controllare a mano.", pagina)
+        self.assertIn("1 su 1 misurati a voce.", pagina)
+
     def test_scrivi_riepilogo_scrive_la_pagina(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             output = Path(td) / "video_finale.mp4"

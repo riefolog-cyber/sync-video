@@ -3294,6 +3294,13 @@ Esempi:
         "(procede automaticamente anche con slide non annunciate)",
     )
     parser.add_argument(
+        "--apri-report",
+        dest="apri_report",
+        action="store_true",
+        help="A fine run apri riepilogo.html nel browser (la pagina accanto al video). "
+        "Un errore nell'apertura non cambia l'esito della run",
+    )
+    parser.add_argument(
         "--version",
         action="store_true",
         help="Stampa la versione del programma (da VERSIONE.txt nello ZIP, "
