@@ -3722,6 +3722,10 @@ def _main_impl(argv: list | None = None) -> None:
     # sbagliato, il marker della run precedente resterebbe True e un abort
     # successivo ne conserverebbe i segmenti come se fossero della run nuova.
     _STATO_RUN.report_generato = False
+    # Quando la run e' partita: serve a `--apri-report` per rifiutarsi di
+    # aprire una pagina VECCHIA (di una run precedente) se questa non e'
+    # riuscita a riscriverla.
+    _STATO_RUN.avvio = time.time()
     # Stesso motivo per `--apri-report`: e' un thread-local che sopravvive fra
     # due main() nello stesso processo; un parse_args fallito non deve lasciare
     # il flag della run precedente ad aprire una pagina a caso.
@@ -6340,6 +6344,18 @@ def _apri_pagina() -> None:
     pagina = Path(output).parent / "riepilogo.html"
     if not pagina.is_file():
         return
+    # La pagina deve essere di QUESTA run. Se `scrivi_riepilogo` e' fallito (o
+    # la run e' morta prima di scriverla) il file sul disco e' quello della run
+    # precedente: aprirlo farebbe credere che racconti la run appena finita.
+    # Un secondo di tolleranza copre l'arrotondamento del filesystem.
+    avvio = float(getattr(_STATO_RUN, "avvio", 0.0) or 0.0)
+    if avvio:
+        try:
+            if pagina.stat().st_mtime < avvio - 1.0:
+                log.debug("   Pagina non aperta: e' della run precedente (%s).", pagina)
+                return
+        except OSError:
+            return
     try:
         webbrowser.open(pagina.as_uri())
     except Exception as e:  # noqa: BLE001 - cortesia: non sporca l'esito

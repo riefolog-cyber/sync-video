@@ -13,8 +13,10 @@ from __future__ import annotations
 import ast
 import contextlib
 import io
+import os
 import re
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from typing import ClassVar
@@ -561,6 +563,31 @@ class TestApriReport(unittest.TestCase):
                 main.main([])
         apri.assert_called_once()
         self.assertTrue(str(apri.call_args.args[0]).endswith("riepilogo.html"))
+
+    def test_una_pagina_vecchia_non_si_apre(self) -> None:
+        """Se `scrivi_riepilogo` e' fallito, sul disco c'e' la pagina di IERI.
+
+        Aprirla farebbe credere che racconti la run appena finita: meglio
+        niente browser che un foglio sbagliato.
+        """
+        import main
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            pagina = base / "riepilogo.html"
+            pagina.write_text("x", encoding="utf-8")
+            vecchio = time.time() - 3600
+            os.utime(pagina, (vecchio, vecchio))
+            self._stato(base / "video.mp4", True)
+            precedente = getattr(main._STATO_RUN, "avvio", None)
+            self.addCleanup(setattr, main._STATO_RUN, "avvio", precedente)
+            main._STATO_RUN.avvio = time.time()
+            with (
+                mock.patch.object(main, "_main_impl"),
+                mock.patch("main.webbrowser.open") as apri,
+            ):
+                main.main([])
+        apri.assert_not_called()
 
     def test_senza_pagina_non_apre_niente(self) -> None:
         import main

@@ -285,6 +285,13 @@ class TestPaginaHtml(unittest.TestCase):
         pagina = riepilogo_html({"segments": [], "anchors": {}}, "video_finale.mp4")
         self.assertIn("Nessuna slide nella timeline.", pagina)
 
+    def test_la_copertina_porta_data_e_versione(self) -> None:
+        """In un archivio cartaceo data e versione servono in testa, non nel corpo."""
+        pagina = riepilogo_html(_report(versione="v9"), "video.mp4", "13/12/2026")
+        copertina = pagina.split('class="copertina"', 1)[1].split("</section>", 1)[0]
+        self.assertIn("Lezione del 13/12/2026", copertina)
+        self.assertIn("versione <code>v9</code>", copertina)
+
     def test_la_copertina_di_stampa(self) -> None:
         """Una pagina di apertura in stampa, poi il contenuto."""
         pagina = riepilogo_html(_report(), "video_finale.mp4")

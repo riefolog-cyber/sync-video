@@ -275,6 +275,7 @@ h2::after { content: ""; flex: 1; height: 1px; background: var(--bordo); }
 .stampa { display: none; }
 /* Copertina di stampa: una pagina di apertura, poi il contenuto. */
 .copertina { display: none; }
+.copertina-meta { margin: 6px 0 14px; color: var(--tenue); font-size: 1.05rem; }
 .sintesi { margin: 0; color: var(--tenue); }
 .sintesi b { color: var(--testo); }
 .verdetto { margin: 0 0 6px; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em;
@@ -885,9 +886,10 @@ def riepilogo_html(
 <section class="copertina">
 <p class="occhiello">Sync Video · riepilogo della lezione</p>
 <h1>Riepilogo della lezione</h1>
+<p class="copertina-meta">{meta_html}</p>
 <p class="verdetto">{_esc(verdetto)}</p>
 <p class="sintesi">{sintesi}</p>
-<p class="meta">Video: <code>{titolo}</code>{meta_finale}</p>
+<p class="meta">Video: <code>{titolo}</code></p>
 <p class="stato {stato}">{_esc(_testo_stato(motivo, dry_run, video_presente))}</p>
 </section>
 <header class="hero" data-stato="{stato}">
