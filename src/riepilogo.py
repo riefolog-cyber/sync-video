@@ -637,6 +637,46 @@ def _verdetto(
     return frase
 
 
+_COSA_FARE = {
+    "audio_sostituito_durante_la_run": (
+        "Rimetti l'audio della lezione e rilancia: un video vecchio resta accanto, "
+        "ma descrive l'altro audio."
+    ),
+    "trascrizione_troncata": (
+        "Rigenera il podcast completo, oppure rilancia senza --strict-sync per "
+        "accettare la timeline stimata."
+    ),
+    "allineamento_sospetto": (
+        "Verifica che presentazione e audio siano della stessa lezione, poi rilancia."
+    ),
+    "prima_sezione_disallineata": (
+        "La prima slide non è quella annunciata: controlla l'ordine delle pagine e rilancia."
+    ),
+    "encoding_fallito": (
+        "Libera spazio su disco e rilancia: OCR e trascrizione restano in cache, si "
+        "riparte da lì."
+    ),
+    "verifica_frame_incompleta": (
+        "Il video esiste ma non è certificato: guardalo. I fotogrammi sospetti sono "
+        "in .analysis_frames/."
+    ),
+    "verifica_frame_fallita": (
+        "Il video esiste ma non è certificato: guardalo. I fotogrammi sospetti sono "
+        "in .analysis_frames/."
+    ),
+}
+
+
+def _cosa_fare(motivo: str) -> str:
+    """Cosa deve fare chi legge, per ogni motivo di interruzione.
+
+    Un banner che dice "interrotto" senza dire "e adesso?" lascia l'utente a
+    cercare il messaggio nella console di una run che non c'e' piu'. La pagina
+    e' l'artefatto che resta: deve bastare da sola.
+    """
+    return _COSA_FARE.get(motivo, "Rilancia la pipeline quando il materiale è a posto.")
+
+
 def _storico_tempi(cache_dir: Path | None) -> dict[str, object] | None:
     """L'ultima riga di `timing_history.jsonl` (la run precedente), o None.
 
@@ -850,6 +890,24 @@ def riepilogo_html(
     if correzioni:
         voci_nav.append(("nomi", "Nomi"))
 
+    if motivo:
+        # Run interrotta: la dashboard non ha niente da misurare (non c'e'
+        # video). La pagina deve rispondere a "e adesso?": cosa fare, cosa
+        # guardare, e i tempi di dove si e' fermata.
+        corpo_html = (
+            '<section id="esito" class="blocco"><h2>Cosa fare</h2>'
+            f'<p class="nota">{_esc(_cosa_fare(motivo))}</p></section>'
+            f"{dubbi_html}{tempi_html}{correzioni_html}"
+        )
+    else:
+        corpo_html = (
+            f'<div class="kpi">{schede_html}</div>'
+            '<div class="griglia">'
+            f'<div class="colonna">{salute}{timeline}</div>'
+            f'<div class="colonna">{dubbi_html}{tempi_html}{correzioni_html}</div>'
+            "</div>"
+        )
+
     titolo = _esc(nome_video or "Riepilogo della lezione")
     # Il motivo dell'interruzione era solo nel vecchio foglio markdown: sulla
     # pagina deve stare in chiaro, non solo dentro la pillola di stato. E con
@@ -907,20 +965,7 @@ def riepilogo_html(
 <p class="stato {stato}">{_esc(_testo_stato(motivo, dry_run, video_presente))}</p>
 {_nav(voci_nav)}
 </div>
-<div class="kpi">
-{schede_html}
-</div>
-<div class="griglia">
-<div class="colonna">
-{salute}
-{timeline}
-</div>
-<div class="colonna">
-{dubbi_html}
-{tempi_html}
-{correzioni_html}
-</div>
-</div>
+{corpo_html}
 <details class="leggi" open>
 <summary>Come si legge questo foglio</summary>
 <p><strong>Le schede</strong> in alto sono i numeri della lezione; <strong>la riga

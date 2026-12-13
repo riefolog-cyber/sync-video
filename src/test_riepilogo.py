@@ -314,6 +314,23 @@ class TestPaginaHtml(unittest.TestCase):
         interrotta = _report(motivo_interruzione="trascrizione_troncata")
         self.assertIn('data-stato="ko"', riepilogo_html(interrotta, "video_finale.mp4"))
 
+    def test_un_abort_ha_la_sua_pagina(self) -> None:
+        """Interrotta: niente dashboard vuota, ma "cosa fare" e i tempi dove si e' fermata."""
+        report = _report(
+            motivo_interruzione="trascrizione_troncata",
+            tempi={"ocr": 8, "trascrizione": 200, "sincronizzazione": 0},
+        )
+        pagina = riepilogo_html(report, "video_finale.mp4")
+        self.assertIn("Cosa fare", pagina)
+        self.assertIn("Rigenera il podcast completo", pagina)
+        self.assertNotIn('class="kpi"', pagina)
+        self.assertIn("Tempi della run", pagina)
+
+    def test_la_pagina_normale_non_ha_cosa_fare(self) -> None:
+        pagina = riepilogo_html(_report(), "video_finale.mp4")
+        self.assertNotIn("Cosa fare", pagina)
+        self.assertIn('class="kpi"', pagina)
+
     def test_scrivi_riepilogo_scrive_la_pagina(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             output = Path(td) / "video_finale.mp4"
