@@ -197,6 +197,28 @@ _CSS_RIEPILOGO = """
     --ombra: 0 8px 24px rgba(15, 23, 42, .08);
   }
 }
+/* Tema scelto a mano, senza una riga di script: due radio nascosti e :has().
+   Dove :has() non c'e' i pulsanti non fanno niente e resta il tema di
+   sistema, che e' il default. */
+html:has(#tema-chiaro:checked) {
+  --bg: #f6f8fb; --pannello: #ffffff; --bordo: #dde5f0;
+  --testo: #0f172a; --tenue: #5b6b84;
+  --stimata: #cbd5e1;
+  --ombra: 0 8px 24px rgba(15, 23, 42, .08);
+}
+html:has(#tema-scuro:checked) {
+  --bg: #0b1220; --pannello: #111a2e; --bordo: #223050;
+  --testo: #e6edf7; --tenue: #93a4bf;
+  --stimata: #3f5170;
+  --ombra: 0 8px 24px rgba(0, 0, 0, .28);
+}
+.tema { display: flex; gap: 4px; margin-left: auto; align-items: center; }
+.tema input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.tema label { cursor: pointer; font-size: .8rem; color: var(--tenue);
+  padding: .25rem .6rem; border: 1px solid var(--bordo); border-radius: 999px; }
+.tema input:focus-visible + label { outline: 2px solid var(--accento); outline-offset: 2px; }
+.tema input:checked + label { color: var(--testo); border-color: var(--accento);
+  background: var(--pannello); }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--testo);
   font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
@@ -332,6 +354,7 @@ section { margin-top: 30px; }
   main { padding-top: 10mm; }
   .hero { border-left: 0; padding-left: 0; }
   .striscia { display: none; }
+  .tema { display: none; }
   .griglia { grid-template-columns: 1fr; }
   /* Senza questo, stampanti e "risparmia inchiostro" azzerano i riempimenti
      dell'SVG e le pillole: il foglio resterebbe senza barre e senza stato. */
@@ -964,6 +987,11 @@ def riepilogo_html(
 <div class="striscia">
 <p class="stato {stato}">{_esc(_testo_stato(motivo, dry_run, video_presente))}</p>
 {_nav(voci_nav)}
+<div class="tema" role="group" aria-label="Tema della pagina">
+<input type="radio" name="tema" id="tema-auto" checked><label for="tema-auto">Auto</label>
+<input type="radio" name="tema" id="tema-chiaro"><label for="tema-chiaro">Chiaro</label>
+<input type="radio" name="tema" id="tema-scuro"><label for="tema-scuro">Scuro</label>
+</div>
 </div>
 {corpo_html}
 <details class="leggi" open>

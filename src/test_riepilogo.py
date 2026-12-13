@@ -331,6 +331,16 @@ class TestPaginaHtml(unittest.TestCase):
         self.assertNotIn("Cosa fare", pagina)
         self.assertIn('class="kpi"', pagina)
 
+    def test_il_tema_si_sceglie_senza_script(self) -> None:
+        """Auto / Chiaro / Scuro con radio + :has(); nessuno script."""
+        pagina = riepilogo_html(_report(), "video_finale.mp4")
+        for ancora in ('id="tema-auto"', 'id="tema-chiaro"', 'id="tema-scuro"'):
+            self.assertIn(ancora, pagina)
+        self.assertIn("html:has(#tema-chiaro:checked)", pagina)
+        self.assertIn("html:has(#tema-scuro:checked)", pagina)
+        self.assertNotIn("<script", pagina)
+        self.assertIn(".tema { display: none; }", pagina)  # in stampa non serve
+
     def test_scrivi_riepilogo_scrive_la_pagina(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             output = Path(td) / "video_finale.mp4"
