@@ -265,10 +265,18 @@ main { max-width: 1000px; }
 h1 { font-size: clamp(1.8rem, 4.4vw, 2.7rem); line-height: 1.1; letter-spacing: -.025em; }
 h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; }
 h2::after { content: ""; flex: 1; height: 1px; background: var(--bordo); }
-.hero { display: grid; grid-template-columns: 1fr; gap: 8px; align-items: start; }
+.hero { display: grid; grid-template-columns: 1fr; gap: 8px; align-items: start;
+  border-left: 3px solid var(--bordo); padding-left: 18px; }
+.hero[data-stato="ok"] { border-left-color: var(--ok); }
+.hero[data-stato="prova"] { border-left-color: var(--prova); }
+.hero[data-stato="manca"] { border-left-color: var(--attesa); }
+.hero[data-stato="ko"] { border-left-color: var(--ko); }
+/* Intestazione che si ripete su OGNI pagina stampata (position: fixed). */
+.stampa { display: none; }
 .sintesi { margin: 0; color: var(--tenue); }
 .sintesi b { color: var(--testo); }
-.verdetto { margin: 0 0 6px; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em; }
+.verdetto { margin: 0 0 6px; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em;
+  line-height: 1.35; }
 /* Striscia sticky: stato a sinistra, sezioni a destra. Una sola barra. */
 .striscia { position: sticky; top: 0; z-index: 5; display: flex; gap: 16px; align-items: center;
   flex-wrap: wrap; margin: 18px 0 4px; padding: 10px 0;
@@ -314,6 +322,10 @@ section { margin-top: 30px; }
 @media print {
   @page { margin: 14mm; }
   body { background: #fff; color: #000; }
+  .stampa { display: block; position: fixed; top: 0; left: 0; right: 0;
+    border-bottom: 1px solid #ccc; padding-bottom: 2mm; font-size: 9pt; color: #444; }
+  main { padding-top: 10mm; }
+  .hero { border-left: 0; padding-left: 0; }
   .striscia { display: none; }
   .griglia { grid-template-columns: 1fr; }
   /* Senza questo, stampanti e "risparmia inchiostro" azzerano i riempimenti
@@ -848,7 +860,8 @@ def riepilogo_html(
 </head>
 <body>
 <main>
-<header class="hero">
+<div class="stampa">Sync Video · Riepilogo · <span>{titolo}</span></div>
+<header class="hero" data-stato="{stato}">
 <div>
 <p class="occhiello">Sync Video · riepilogo della lezione</p>
 <h1>Riepilogo della lezione</h1>

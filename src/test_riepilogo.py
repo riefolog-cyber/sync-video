@@ -10,12 +10,15 @@ nemmeno con un report malformato.
 from __future__ import annotations
 
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from typing import ClassVar
 from unittest.mock import patch
 
+import riepilogo
 from pipeline_report import print_timing
 from riepilogo import riepilogo_html, rigenera, scrivi_riepilogo
 
@@ -268,6 +271,22 @@ class TestPaginaHtml(unittest.TestCase):
         self.assertIn("Un confine da controllare a mano.", pagina)
         self.assertIn("1 su 1 misurati a voce.", pagina)
 
+    def test_la_stampa_ha_un_intestazione_ripetuta(self) -> None:
+        """`position: fixed` in `@media print`: il titolo si ripete su ogni pagina."""
+        pagina = riepilogo_html(_report(), "video_finale.mp4")
+        self.assertIn('class="stampa"', pagina)
+        self.assertIn(".stampa { display: block; position: fixed;", pagina)
+        self.assertIn(".striscia { display: none; }", pagina)
+
+    def test_l_accento_dell_hero_segue_lo_stato(self) -> None:
+        self.assertIn('data-stato="ok"', riepilogo_html(_report(), "video_finale.mp4"))
+        self.assertIn(
+            'data-stato="prova"',
+            riepilogo_html(_report(), "video_finale.mp4", dry_run=True),
+        )
+        interrotta = _report(motivo_interruzione="trascrizione_troncata")
+        self.assertIn('data-stato="ko"', riepilogo_html(interrotta, "video_finale.mp4"))
+
     def test_scrivi_riepilogo_scrive_la_pagina(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             output = Path(td) / "video_finale.mp4"
@@ -446,6 +465,68 @@ class TestConfrontoConLaRunPrecedente(unittest.TestCase):
             (cache / "timing_history.jsonl").write_text("non json\n", encoding="utf-8")
             pagina = riepilogo_html(report, "v.mp4", cache_dir=cache)
         self.assertNotIn("Rispetto alla run precedente", pagina)
+
+
+class TestCssSenzaZavorre(unittest.TestCase):
+    """La CSS non deve accumulare classi che nessuno stato applica.
+
+    Dopo tre restyling il foglio puo' portarsi dietro selettori del vecchio
+    disegno (`.timeline`, `.asse` col flex, il bordo dell'hero). Questo test
+    renderizza gli ESTREMI della pagina (ricca, vuota, solo frame, interrotta,
+    dry-run) e pretende che ogni classe definita compaia in almeno uno.
+    """
+
+    RICCO: ClassVar[dict[str, object]] = {
+        "segments": [
+            {"slide": 1, "start": 0.0, "end": 60.0, "verdict": "disallineata"},
+            {"slide": 2, "start": 60.0, "end": 120.0, "verdict": "incerto"},
+        ],
+        "anchors": {
+            "transitions": 1,
+            "anchored": 0,
+            "unanchored_slides": [2],
+            "mentions_off": [{"slide": 2, "mention": 61.0, "declared": 75.0}],
+        },
+        "tempi": {"ocr": 8, "trascrizione": 207, "sincronizzazione": 3},
+        "correzioni_nomi": ["a -> b"],
+        "frame_check": {"checked": 2, "coherent": 1, "mismatches": [{"slide": 2}]},
+        "versione": "v1",
+        "sorgenti": {"pdf": "p.pdf", "audio": "a.m4a"},
+    }
+    VUOTO: ClassVar[dict[str, object]] = {
+        "segments": [],
+        "anchors": {"transitions": 0, "anchored": 0, "unanchored_slides": []},
+    }
+    SOLO_FRAME: ClassVar[dict[str, object]] = {
+        "segments": [{"slide": 1, "start": 0.0, "end": 10.0}],
+        "anchors": {"transitions": 0, "anchored": 0, "unanchored_slides": []},
+        "frame_check": {"checked": 1, "coherent": 1, "mismatches": []},
+    }
+    INTERROTTO: ClassVar[dict[str, object]] = {
+        "segments": [],
+        "motivo_interruzione": "trascrizione_troncata",
+    }
+
+    def test_nessuna_classe_css_morta(self) -> None:
+        pagine = [
+            riepilogo_html(self.RICCO, "video.mp4"),
+            riepilogo_html(self.VUOTO, "video.mp4", dry_run=True, video_presente=False),
+            riepilogo_html(self.VUOTO, "video.mp4", video_presente=False),
+            riepilogo_html(self.SOLO_FRAME, "video.mp4"),
+            riepilogo_html(self.INTERROTTO, "video.mp4"),
+        ]
+        usate: set[str] = set()
+        for pagina in pagine:
+            corpo = pagina.split("</style>", 1)[1]
+            for gruppo in re.findall(r'class="([^"]+)"', corpo):
+                usate.update(gruppo.split())
+        definite = set(re.findall(r"\.([a-z][a-z0-9-]+)", riepilogo._CSS_RIEPILOGO))
+        self.assertEqual(
+            sorted(definite - usate),
+            [],
+            "classi CSS che nessuno stato applica: si tolgono (o si aggiunge il "
+            "caso che le usa a questo test)",
+        )
 
 
 class TestRigenera(unittest.TestCase):
