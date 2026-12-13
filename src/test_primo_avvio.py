@@ -142,11 +142,18 @@ class TestSenzaMateriali(unittest.TestCase):
         with (
             mock.patch.object(config, "BASE_DIR", self.radice),
             mock.patch.object(main, "BASE_DIR", self.radice),
+            # Anche la cache: `BloccoRun(CACHE_DIR)` mette `run.lock` li', e
+            # senza questo patch il lock finiva nella cache VERA. Con una run
+            # in corso, `main` aspetta fino a 15 minuti ("se l'altra run e'
+            # ancora al lavoro, questa ASPETTA"): la suite si bloccava, senza
+            # CPU e senza figli, finche' la run vera non finiva.
+            mock.patch.object(main, "CACHE_DIR", self.radice / ".cache"),
             mock.patch.object(main, "bootstrap"),
             mock.patch.object(main, "machine_setup"),
             mock.patch.object(main, "find_audio_file", return_value=None),
             mock.patch.object(main, "_prefetch_models") as prefetch,
         ):
+            self.assertTrue(Path(main.CACHE_DIR).is_relative_to(self.radice))
             self._main(argv)
         return prefetch
 
@@ -261,6 +268,8 @@ class TestMessaggioDiagnostico(unittest.TestCase):
         with (
             mock.patch.object(config, "BASE_DIR", self.radice),
             mock.patch.object(main, "BASE_DIR", self.radice),
+            # Vedi `_esegui_senza_materiali`: il lock va nella cache finta.
+            mock.patch.object(main, "CACHE_DIR", self.radice / ".cache"),
             mock.patch.object(main, "bootstrap"),
             mock.patch.object(main, "machine_setup"),
             mock.patch.object(main, "_prefetch_models"),
@@ -331,6 +340,8 @@ class TestMessaggioDiagnostico(unittest.TestCase):
         with (
             mock.patch.object(config, "BASE_DIR", self.radice),
             mock.patch.object(main, "BASE_DIR", self.radice),
+            # Stesso motivo degli altri due: senza, il lock e' quello vero.
+            mock.patch.object(main, "CACHE_DIR", self.radice / ".cache"),
             mock.patch.object(main, "bootstrap"),
             mock.patch.object(main, "machine_setup"),
             mock.patch.object(main, "find_audio_file", return_value=audio),

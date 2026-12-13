@@ -303,6 +303,9 @@ section { margin-top: 30px; }
 .barra-frame { height: 8px; border-radius: 999px; background: var(--bordo); overflow: hidden; margin: 8px 0 6px; }
 .barra-frame i { display: block; height: 100%; border-radius: 999px; background: var(--ok); }
 .tempo-svg .punto { fill: var(--attesa); }
+.tempo-svg a { text-decoration: none; }
+.tempo-svg a:focus-visible { outline: none; }
+.tempo-svg a:focus-visible rect { stroke: var(--accento); stroke-width: 3; }
 .chiave.ko { background: transparent; box-shadow: inset 0 0 0 2px var(--ko); }
 .chiave.attesa { background: transparent; box-shadow: inset 0 0 0 2px var(--attesa); }
 .dubbi li { margin: 8px 0; }
@@ -432,10 +435,19 @@ def _timeline(
             f"Slide {numero} · {format_time(inizio)} → {format_time(fine)} "
             f"({format_time(durata)})"
         )
-        pezzi.append(
+        rettangolo = (
             f'<rect class="{classi}" x="{x:.2f}" y="0" width="{larghezza_barra:.2f}" '
             f'height="{altezza:.0f}" rx="3"><title>{_esc(descrizione)}</title></rect>'
         )
+        if verdetto in {"disallineata", "incerto"}:
+            # Un click porta ai dubbi ("Cosa guardare a mano"): il sospetto si
+            # spiega sotto, e senza una riga di JavaScript.
+            pezzi.append(
+                f'<a href="#mano" aria-label="Vai ai dubbi per la slide {numero}">'
+                f"{rettangolo}</a>"
+            )
+        else:
+            pezzi.append(rettangolo)
         # Il numero solo se ci sta davvero (>= 18 unita': una slide da 3s
         # sarebbe una macchia illeggibile).
         if larghezza_barra >= 18:

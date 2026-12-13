@@ -153,6 +153,24 @@ class TestPaginaHtml(unittest.TestCase):
         self.assertIn("verdetto-disallineata", pagina)
         self.assertIn("verdetto-incerto", pagina)
 
+    def test_il_segmento_sospetto_porta_ai_dubbi(self) -> None:
+        """Click sul segmento sospetto = salto a "Cosa guardare a mano", senza JS.
+
+        Il controllo e' DENTRO l'SVG: anche la navigazione ha un
+        `<a href="#mano">`, quindi cercarlo in tutta la pagina non direbbe
+        niente.
+        """
+
+        def svg(pagina: str) -> str:
+            return pagina.split("<svg", 1)[1].split("</svg>", 1)[0]
+
+        sospetto = _report(
+            segments=[{"slide": 1, "start": 0.0, "end": 10.0, "verdict": "disallineata"}]
+        )
+        self.assertIn('<a href="#mano"', svg(riepilogo_html(sospetto, "video_finale.mp4")))
+        # Un segmento senza verdetto resta un rettangolo, non un link.
+        self.assertNotIn('<a href="#mano"', svg(riepilogo_html(_report(), "video_finale.mp4")))
+
     def test_frame_senza_ancore_non_ha_il_bordo(self) -> None:
         """Se non c'e' l'anello, il blocco video non deve iniziare con un bordo."""
         report = _report(
