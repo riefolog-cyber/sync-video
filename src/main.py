@@ -45,6 +45,7 @@ from config import (
     IS_ARM,
     STOPWORDS_ITA,
     WHISPER_REVISIONI,
+    _cache_hub_huggingface,
     atomic_write_text,
     bootstrap,
     log,
@@ -3357,7 +3358,11 @@ def _prefetch_models(args: Any) -> bool:
                     # Senza revisione si prende il 'main' di oggi: va detto, perche' il
                     # resto del progetto dichiara che la baseline vale sui pesi fissati.
                     log.info("   · Revisione non fissata per %s: si scarica il main di oggi.", repo)
-                snapshot_download(repo, revision=revisione)
+                snapshot_download(
+                    repo,
+                    revision=revisione,
+                    cache_dir=str(_cache_hub_huggingface()),
+                )
                 log.info("   ✅ Pesi Whisper pronti: %s", repo)
         except ImportError:
             falliti.append("pesi Whisper (dipendenze mancanti)")

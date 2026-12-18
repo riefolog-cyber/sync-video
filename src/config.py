@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
@@ -1159,6 +1160,57 @@ _CACHE_EMBEDDING_DEFAULT = "~6.4 GB"
 _BYTES_CACHE_EMBEDDING = int(6.4 * 1024**3)
 
 
+def _cache_hub_default() -> Path:
+    """Cache hub HuggingFace predefinita, quando nessuna variabile la cambia.
+
+    Stessa catena di ``huggingface_hub.constants``: ``XDG_CACHE_HOME`` se
+    presente, altrimenti ``~/.cache``, poi ``huggingface/hub``.
+    """
+    xdg = os.environ.get("XDG_CACHE_HOME")
+    base = Path(xdg).expanduser() if xdg else Path.home() / ".cache"
+    return base / "huggingface" / "hub"
+
+
+def _cartella_scrivibile(percorso: Path) -> bool:
+    """True se in ``percorso`` (o nella prima cartella esistente che lo contiene)
+    si puo' davvero scrivere.
+
+    Non basta ``os.access``: nei processi a bassa integrita' di Windows (es. la
+    cartella del progetto etichettata Low) o su profili di rete/ACL i permessi
+    classici risultano a posto ma il kernel nega la creazione. Si prova a
+    creare un file temporaneo nella cartella esistente piu' vicina: nessuna
+    directory viene lasciata indietro.
+
+    Si usa ``os.open`` diretto e non ``tempfile.TemporaryFile`` perche' su
+    Windows quest'ultimo apre con ``O_TEMPORARY``, e su una cartella negata
+    dall'etichetta di integrita' la chiamata puo' restare appesa invece di
+    fallire subito con ``PermissionError``.
+    """
+    try:
+        esistente = percorso
+        while not esistente.exists() and esistente.parent != esistente:
+            esistente = esistente.parent
+        if not esistente.is_dir():
+            return False
+        sonda = esistente / f".sync-video-probe-{os.getpid()}-{uuid.uuid4().hex}"
+        fd = os.open(sonda, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        try:
+            os.close(fd)
+        finally:
+            with contextlib.suppress(OSError):
+                sonda.unlink()
+        return True
+    except OSError:
+        return False
+
+
+# Valore di HF_HOME impostato da _prepara_cache_huggingface (None se non
+# tocca): serve a distinguerlo da una scelta esplicita dell'utente quando
+# huggingface_hub e' stato importato prima di config e la sua costante
+# HF_HUB_CACHE punta ancora alla home non scrivibile.
+_HF_HOME_AUTOMATICO: str | None = None
+
+
 def _cache_hub_huggingface() -> Path:
     """Cartella della cache dell'hub HuggingFace.
 
@@ -1172,23 +1224,90 @@ def _cache_hub_huggingface() -> Path:
     non solleva eccezione (con un mock restituisce un percorso assurdo), quindi
     un controllo solo su "l'import e' riuscito" non basta e la riserva
     cadrebbe silenziosamente nel ramo sbagliato.
+
+    Se nessuno ha scelto una cache diversa dalla home e la home non e'
+    scrivibile (processo a bassa integrita', profilo di rete, ACL), si usa
+    ``.cache/huggingface/hub`` del progetto: cosi' il download di Whisper non
+    muore con ``PermissionError`` su ``~/.cache/huggingface``.
     """
+    auto_hub = (
+        Path(_HF_HOME_AUTOMATICO) / "hub"
+        if _HF_HOME_AUTOMATICO is not None
+        and os.environ.get("HF_HOME") == _HF_HOME_AUTOMATICO
+        else None
+    )
+    candidata: Path | None = None
     try:
         from huggingface_hub import constants as hf_constants
 
         valore = getattr(hf_constants, "HF_HUB_CACHE", "")
         if isinstance(valore, str) and valore:
-            return Path(valore).expanduser()
+            candidata = Path(valore).expanduser()
     except Exception:
         pass
+    if candidata is not None:
+        try:
+            default = _cache_hub_default()
+        except RuntimeError:
+            default = None
+        if auto_hub is not None and (default is None or candidata == default):
+            # La costante e' stata calcolata prima che config spostasse
+            # HF_HOME nel progetto: punta ancora alla home non scrivibile.
+            return auto_hub
+        if (
+            auto_hub is None
+            and default is not None
+            and candidata == default
+            and not _cartella_scrivibile(candidata)
+        ):
+            return CACHE_DIR / "huggingface" / "hub"
+        return candidata
     for chiave in ("HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE"):
         valore = os.environ.get(chiave)
         if valore:
             return Path(valore).expanduser()
+    if auto_hub is not None:
+        return auto_hub
     hf_home = os.environ.get("HF_HOME")
     if hf_home:
         return Path(hf_home).expanduser() / "hub"
-    return Path.home() / ".cache" / "huggingface" / "hub"
+    try:
+        candidata = _cache_hub_default()
+    except RuntimeError:
+        return CACHE_DIR / "huggingface" / "hub"
+    if not _cartella_scrivibile(candidata):
+        return CACHE_DIR / "huggingface" / "hub"
+    return candidata
+
+
+def _prepara_cache_huggingface() -> None:
+    """Sposta la cache HuggingFace nel progetto se quella della home non si scrive.
+
+    ``huggingface_hub`` legge ``HF_HOME`` / ``HF_HUB_CACHE`` una volta sola,
+    all'import. Impostare la variabile qui (config viene importato prima di
+    qualsiasi modulo che usa la libreria) fa si' che anche i file interni
+    dell'hub (refs, lock, token, xet) finiscano nella cache scrivibile del
+    progetto. Una scelta esplicita dell'utente resta intoccata.
+    """
+    global _HF_HOME_AUTOMATICO
+    if any(
+        os.environ.get(chiave)
+        for chiave in ("HF_HOME", "HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE")
+    ):
+        _HF_HOME_AUTOMATICO = None
+        return
+    try:
+        hub_default = _cache_hub_default()
+    except RuntimeError:
+        hub_default = None
+    if hub_default is not None and _cartella_scrivibile(hub_default):
+        _HF_HOME_AUTOMATICO = None
+        return
+    _HF_HOME_AUTOMATICO = str(CACHE_DIR / "huggingface")
+    os.environ["HF_HOME"] = _HF_HOME_AUTOMATICO
+
+
+_prepara_cache_huggingface()
 
 
 def whisper_repo(model: str) -> str | None:

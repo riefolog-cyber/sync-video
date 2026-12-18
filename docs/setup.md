@@ -168,15 +168,18 @@ installazione: **non** fallisce con un errore incomprensibile.
 > dà un avviso inutile, sbagliare in difetto fa fallire il download a metà
 > con un errore che non spiega la causa.
 >
-> **Il modello Whisper CPU è nella cache HuggingFace**, non in `.cache/`: con
-> `HF_HOME` personalizzato va cercato lì. La copia OpenVINO è **facoltativa** e
-> non viene scaricata dal percorso di default.
+> **Il modello Whisper CPU è nella cache HuggingFace**: di default in
+> `~/.cache/huggingface`, ma se questa cartella non è scrivibile (profilo di
+> rete, ACL, processo a bassa integrità) finisce in `.cache/huggingface/` del
+> progetto. Con `HF_HOME` / `HF_HUB_CACHE` personalizzati va cercato lì. La
+> copia OpenVINO è **facoltativa** e non viene scaricata dal percorso di default.
 >
 > **Se lo spazio non basta, il download non parte.** Un download interrotto
 > a metà riempie il disco e lascia la cache dei modelli corrotta: il PC resta
 > a metà sistemato e l'errore successivo non dice nulla della causa. Quindi
 > il programma controlla lo spazio su **due dischi** (la cache dei modelli sta
-> nella cartella del progetto, quella di Whisper nella home) e, se non basta,
+> nella cartella del progetto, quella di Whisper nella home o in
+> `.cache/huggingface/` se la home non è scrivibile) e, se non basta,
 > **ferma** dicendo cosa liberare. Su **ARM nativo** il modello Whisper non è
 > installabile: resta un solo disco di controllo e un solo download (~2,1 GB). Se lo spazio si libera da solo durante il
 > download, si rilancia con `--ignora-spazio` e si torna al comportamento di

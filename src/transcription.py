@@ -40,6 +40,7 @@ from config import (
     DEFAULT_WHISPER_THREADS,
     OPENVINO_MODEL_REVISIONI,
     TRANSITION_WORDS_ITA,
+    _cache_hub_huggingface,
     atomic_write_text,
     cuda_runtime_lib_mancante,
     get_stopwords,
@@ -1930,15 +1931,30 @@ def transcribe_with_whisper(
     #
     # Se invece e' l'utente ad aver chiesto CUDA esplicitamente, il fallback
     # silenzioso sarebbe una sorpresa: si avvisa e si lascia morire.
+    # La cache del modello e' quella scelta da config (home se scrivibile,
+    # altrimenti .cache/huggingface del progetto). Passarla esplicitamente
+    # evita di dipendere dall'ordine di import di huggingface_hub, che legge
+    # HF_HOME una volta sola: se la libreria era gia' stata importata prima di
+    # config, i suoi default punterebbero ancora alla home non scrivibile.
+    cache_whisper = _cache_hub_huggingface()
+    def _errore_cache(e: PermissionError) -> RuntimeError:
+        return RuntimeError(
+            f"Cache del modello Whisper non scrivibile in {cache_whisper}: {e}. "
+            "Indica una cartella scrivibile con HF_HOME o HF_HUB_CACHE."
+        )
+
     try:
         model = WhisperModel(
             model_size,
             device=device,
             compute_type=compute_type,
             cpu_threads=n_threads,
+            download_root=str(cache_whisper),
         )
     except (RuntimeError, OSError) as e:
         if device != "cuda":
+            if isinstance(e, PermissionError):
+                raise _errore_cache(e) from e
             raise
         log.warning("   ⚠️  CUDA non utilizzabile (%s)", e)
         if _device_was_explicit:
@@ -1954,7 +1970,16 @@ def transcribe_with_whisper(
         # davvero a trascrivere su CPU, ed e' il momento in cui l'utente deve
         # sapere che i minuti che seguono sono quelli lenti.
         _warn_cpu_transcription(model_size)
-        model = WhisperModel(model_size, device=device, compute_type=compute_type, cpu_threads=n_threads)
+        try:
+            model = WhisperModel(
+                model_size,
+                device=device,
+                compute_type=compute_type,
+                cpu_threads=n_threads,
+                download_root=str(cache_whisper),
+            )
+        except PermissionError as e:
+            raise _errore_cache(e) from e
     log.debug("   Modello Whisper caricato (device=%s).", device)
 
     # Parametri VAD
@@ -2077,7 +2102,11 @@ def _zone_model(model_size: str, device: str, compute_type: str, cpu_threads: in
     modello = _ZONE_MODELS.get(chiave)
     if modello is None:
         modello = WhisperModel(
-            model_size, device=device, compute_type=compute_type, cpu_threads=cpu_threads
+            model_size,
+            device=device,
+            compute_type=compute_type,
+            cpu_threads=cpu_threads,
+            download_root=str(_cache_hub_huggingface()),
         )
         _ZONE_MODELS[chiave] = modello
     else:
