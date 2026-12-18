@@ -301,13 +301,38 @@ def latest_transcript_words(cache_dir: Path | None = None, preferred_key: str | 
     return []
 
 
+# Memo in-process degli hash di file: (percorso, byte, mtime_ns) -> md5.
+# Una run hashava lo STESSO audio 3-5 volte (all'avvio, a ogni verifica
+# "audio cambiato durante la run", per la chiave di riuso): su un podcast da
+# due ore sono ~150 MB riletti ogni volta. Se il file cambia, dimensione o
+# mtime cambiano e l'hash viene ricalcolato: il controllo resta efficace.
+# Un file riscritto mantenendo ESATTAMENTE dimensione e mtime (stesso istante
+# a 100ns) resta fuori dalla garanzia, come gia' per il riuso del video.
+_HASH_CACHE: dict[tuple[str, int, int], str] = {}
+_HASH_CACHE_MAX = 32
+
+
 def file_hash(path: Path) -> str:
-    """MD5 streaming del contenuto di un file."""
+    """MD5 streaming del contenuto di un file (memoizzato per stat)."""
+    try:
+        stat = path.stat()
+        chiave: tuple[str, int, int] | None = (str(path), stat.st_size, stat.st_mtime_ns)
+    except OSError:
+        chiave = None
+    if chiave is not None:
+        noto = _HASH_CACHE.get(chiave)
+        if noto is not None:
+            return noto
     md5 = hashlib.md5()
     with open(path, "rb") as f:
         for block in iter(lambda: f.read(1024 * 1024), b""):
             md5.update(block)
-    return md5.hexdigest()
+    digest = md5.hexdigest()
+    if chiave is not None:
+        if len(_HASH_CACHE) >= _HASH_CACHE_MAX:
+            _HASH_CACHE.clear()
+        _HASH_CACHE[chiave] = digest
+    return digest
 
 
 def cache_path(key: str, cache_dir: Path | None = None, *, create: bool = True) -> Path:

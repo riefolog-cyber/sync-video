@@ -17,6 +17,14 @@ on:
         type: boolean
         default: true
 
+# Permessi minimi del token del workflow: solo lettura. Il job `pacchetto`
+# alza a `contents: write` per creare la release; gli altri job (lint, test,
+# nightly) non possono scrivere nel repository ne' pubblicare nulla, nemmeno
+# se un passo viene compromesso. Senza questo blocco il token eredita i
+# permessi di default del repository, che possono essere di scrittura.
+permissions:
+  contents: read
+
 jobs:
   lint-typecheck-test:
     runs-on: ubuntu-latest

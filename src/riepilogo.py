@@ -387,11 +387,21 @@ def _stato_css(motivo: str, dry_run: bool, video_presente: bool) -> str:
     return "ok"
 
 
+def _esc_attr(valore: object) -> str:
+    """Testo sicuro per un VALORE DI ATTRIBUTO (fra virgolette doppie).
+
+    A differenza di ``_esc`` (nodi di testo), qui vanno neutralizzati anche
+    ``"`` e ``'``: un doppio apice in un valore chiuderebbe l'attributo e
+    potrebbe iniettare altri attributi nella pagina.
+    """
+    return html.escape(str(valore), quote=True)
+
+
 def _nav(voci: list[tuple[str, str]]) -> str:
     """Le pillole di navigazione: solo per le sezioni che esistono davvero."""
     if not voci:
         return ""
-    link = "".join(f'<a href="#{_esc(ancora)}">{_esc(testo)}</a>' for ancora, testo in voci)
+    link = "".join(f'<a href="#{_esc_attr(ancora)}">{_esc(testo)}</a>' for ancora, testo in voci)
     return f'<nav class="nav" aria-label="Sezioni">{link}</nav>'
 
 
@@ -958,6 +968,8 @@ def riepilogo_html(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="sync-video">
 <meta name="color-scheme" content="dark light">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>Riepilogo · {titolo}</title>
 <style>{_CSS_RIEPILOGO}</style>
 </head>

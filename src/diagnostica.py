@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import shutil
 import sys
 import tempfile
@@ -53,6 +54,24 @@ _ESCLUSI_NOMI = frozenset({".env", "transcript_raw.txt"})
 def _sicuro(nome: str) -> bool:
     """True se il NOME del file puo' finire nel bundle (mai contenuti)."""
     return nome not in _ESCLUSI_NOMI
+
+
+def _oscura_home(testo: str) -> str:
+    """Sostituisce la cartella utente con ``~`` nel testo del bundle.
+
+    Il bundle si invia a chi assiste: il referto puo' contenere percorsi con
+    il nome utente (``C:\\\\Users\\\\nome\\\\...``), che e' un dato personale e non
+    serve a diagnosticare. Si sostituisce solo la home (in tutte le grafie);
+    il resto del percorso resta leggibile. Senza home (rara) il testo passa
+    invariato.
+    """
+    try:
+        casa = str(Path.home())
+    except RuntimeError:
+        return testo
+    if not casa:
+        return testo
+    return re.sub(re.escape(casa), "~", testo, flags=re.IGNORECASE)
 
 
 def _mtime_sicuro(path: Path) -> float:
@@ -242,10 +261,12 @@ def scrivi_bundle(radice: Path) -> Path:
     try:
         try:
             (cartella / "verifica.txt").write_text(
-                "\n".join(_righe_verifica(radice)) + "\n", encoding="utf-8"
+                _oscura_home("\n".join(_righe_verifica(radice))) + "\n", encoding="utf-8"
             )
         except Exception as e:  # noqa: BLE001 - il bundle non deve mai fallire qui
-            (cartella / "verifica.txt").write_text(f"non disponibile: {e}\n", encoding="utf-8")
+            (cartella / "verifica.txt").write_text(
+                _oscura_home(f"non disponibile: {e}") + "\n", encoding="utf-8"
+            )
         try:
             (cartella / "versioni.json").write_text(
                 json.dumps(_versioni(), indent=2, ensure_ascii=False), encoding="utf-8"

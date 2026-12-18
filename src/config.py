@@ -1253,13 +1253,10 @@ def _cache_hub_huggingface() -> Path:
         if auto_hub is not None and (default is None or candidata == default):
             # La costante e' stata calcolata prima che config spostasse
             # HF_HOME nel progetto: punta ancora alla home non scrivibile.
+            # Una costante DIVERSA dal default resta invece quella scelta da
+            # chi ha importato la libreria (o da un test), e vince lei.
             return auto_hub
-        if (
-            auto_hub is None
-            and default is not None
-            and candidata == default
-            and not _cartella_scrivibile(candidata)
-        ):
+        if auto_hub is None and default is not None and candidata == default and not _cartella_scrivibile(candidata):
             return CACHE_DIR / "huggingface" / "hub"
         return candidata
     for chiave in ("HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE"):
@@ -1310,6 +1307,35 @@ def _prepara_cache_huggingface() -> None:
 _prepara_cache_huggingface()
 
 
+# Copia della mappa di faster-whisper 1.2.1 (utils._MODELS): e' la stessa che
+# ``WhisperModel("turbo")`` usa per risolvere il repo HuggingFace. Sta qui
+# perche' importare `faster_whisper` solo per leggere 19 stringhe costa ~0.17s
+# a OGNI avvio (tira dentro ctranslate2, av, tokenizers...): misurato nel
+# profilo di una run. Per una taglia che questa tabella non conosce (nuova
+# upstream) si interroga comunque faster-whisper, se installato.
+_WHISPER_REPOS: dict[str, str] = {
+    "tiny.en": "Systran/faster-whisper-tiny.en",
+    "tiny": "Systran/faster-whisper-tiny",
+    "base.en": "Systran/faster-whisper-base.en",
+    "base": "Systran/faster-whisper-base",
+    "small.en": "Systran/faster-whisper-small.en",
+    "small": "Systran/faster-whisper-small",
+    "medium.en": "Systran/faster-whisper-medium.en",
+    "medium": "Systran/faster-whisper-medium",
+    "large-v1": "Systran/faster-whisper-large-v1",
+    "large-v2": "Systran/faster-whisper-large-v2",
+    "large-v3": "Systran/faster-whisper-large-v3",
+    "large": "Systran/faster-whisper-large-v3",
+    "distil-large-v2": "Systran/faster-distil-whisper-large-v2",
+    "distil-medium.en": "Systran/faster-distil-whisper-medium.en",
+    "distil-small.en": "Systran/faster-distil-whisper-small.en",
+    "distil-large-v3": "Systran/faster-distil-whisper-large-v3",
+    "distil-large-v3.5": "distil-whisper/distil-large-v3.5-ct2",
+    "large-v3-turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+    "turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+}
+
+
 def whisper_repo(model: str) -> str | None:
     """Repo HuggingFace dei pesi faster-whisper per ``model``, o None.
 
@@ -1317,28 +1343,29 @@ def whisper_repo(model: str) -> str | None:
     tutte: ``turbo`` (e ``large-v3-turbo``) vivono su un altro repo, e cercare
     il primo significherebbe annunciare un download che non avviene e saltare
     il controllo dello spazio. La mappa autorevole e' quella di
-    faster-whisper: ricopiarla a mano resta indietro appena upstream ne
-    aggiunge una.
+    faster-whisper: la copia locale evita l'import pesante a ogni avvio, e per
+    i nomi che non conosce si ricade sulla libreria vera (se installata).
 
     ``None`` per un percorso locale o un repo esplicito (contengono ``/``):
     li' non c'e' una cartella di cache prevedibile.
     """
     if not model or "/" in model or "\\" in model:
         return None
-    risolto: str | None = None
-    try:
-        # Mappa privata ma stabile: e' la stessa che faster-whisper usa per
-        # risolvere ``WhisperModel("turbo")``. Importata qui, non in cima, per
-        # non rendere config ostaggio di una dipendenza opzionale.
-        from faster_whisper.utils import _MODELS
-
-        risolto = _MODELS.get(model)
-    except Exception:  # dipendenza assente: usa la tabella minima qui sotto
-        risolto = None
+    risolto: str | None = _WHISPER_REPOS.get(model)
     if risolto is None:
-        # `turbo` NON esiste sotto Systran: senza faster-whisper installato
-        # (primo avvio, ARM64, diagnostica su PC rotto) il fallback indovinato
-        # portava a un 404 e a un prefetch inutile.
+        try:
+            # Taglia non in tabella (aggiunta da un faster-whisper piu' nuovo):
+            # la si chiede alla libreria, se c'e'. Mappa privata ma stabile.
+            from faster_whisper.utils import _MODELS
+
+            valore = _MODELS.get(model)
+            if isinstance(valore, str) and valore:
+                risolto = valore
+        except Exception:  # dipendenza assente: resta la tabella qui sotto
+            risolto = None
+    if risolto is None:
+        # Rete di sicurezza storica per le due taglie "turbo": restano valide
+        # anche se un giorno la tabella venisse ridotta.
         speciali = {
             "turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
             "large-v3-turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",

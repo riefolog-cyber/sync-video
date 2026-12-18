@@ -12,6 +12,7 @@ import bisect
 import math
 import re
 from collections.abc import Mapping, Sequence
+from functools import lru_cache
 from itertools import pairwise
 from typing import cast
 
@@ -73,6 +74,7 @@ _NOT_SLIDE_WORDS = frozenset(
 _PAGE_WORDS = frozenset({"pagina", "pagine", "pag"})
 
 
+@lru_cache(maxsize=16384)
 def _is_page_word(word: str) -> bool:
     """True se ``word`` e' "pagina" (o una sua forma)."""
     return _normalize(word) in _PAGE_WORDS
@@ -1999,11 +2001,15 @@ def _generate_italian_numbers() -> dict:
 _ITALIAN_NUMBERS = _generate_italian_numbers()
 
 
+@lru_cache(maxsize=16384)
 def _number_from_word(word: str) -> int | None:
     """
     Estrae un numero intero da una parola normalizzata:
     cifre ("3", "3,") oppure cardinali italiani ("tre", "undici").
     Restituisce None se non è un numero.
+
+    Memoizzata: e' pura e la stessa parola ("tre", "slide", "3.") torna
+    decine di volte in ogni scansione del parlato.
     """
     # "1.5" e' un decimale, "3-4" un intervallo, "2/3" una frazione:
     # buttare via i separatori li trasformava in slide 15, 34, 23 e poteva
@@ -2032,26 +2038,37 @@ def _number_from_word(word: str) -> int | None:
     return _ITALIAN_NUMBERS.get(word)
 
 
+# Sostituzioni degli accenti italiani in un colpo solo: `str.translate` su una
+# tabella costruita una volta al posto di un dizionario ricreato e di 7
+# `.replace()` a ogni parola (erano ~290k chiamate per una run).
+_ACCENTI_ITALIANI = str.maketrans({
+    "à": "a",
+    "è": "e",
+    "é": "e",
+    "ì": "i",
+    "ò": "o",
+    "ù": "u",
+})
+
+
+@lru_cache(maxsize=32768)
 def _normalize(word: str) -> str:
-    """Normalizza una parola: lowercase, senza accenti, senza punteggiatura."""
+    """Normalizza una parola: lowercase, senza accenti, senza punteggiatura.
+
+    Memoizzata (`lru_cache`): e' pura e riceve gli stessi token decine di
+    volte (le scansioni delle ancore, dei conteggi e dei cicli ripassano
+    tutte sulle stesse parole). Misurato su una run reale: da 47.967
+    normalizzazioni a poche migliaia di calcoli veri.
+    """
     # Rimuovi punteggiatura, MA conserva cio' che sta FRAMMA DUE CIFRE:
     # "1.5"/"3-4" devono arrivare a `_number_from_word` come numeri non validi,
     # non diventare "15"/"34" gia' qui.
     w = re.sub(r"(?<!\d)[^\w\s](?!\d)", "", word.lower().strip())
     # Rimuovi accenti comuni italiani
-    replacements = {
-        "à": "a",
-        "è": "e",
-        "é": "e",
-        "ì": "i",
-        "ò": "o",
-        "ù": "u",
-    }
-    for accented, plain in replacements.items():
-        w = w.replace(accented, plain)
-    return w
+    return w.translate(_ACCENTI_ITALIANI)
 
 
+@lru_cache(maxsize=8192)
 def _fine_frase(word: str) -> bool:
     """True se il token E' un separatore di frase ('.', '?', '!' o ripetuti).
 
@@ -2072,6 +2089,7 @@ def _fine_frase(word: str) -> bool:
     return bool(w) and all(c in separatori for c in w)
 
 
+@lru_cache(maxsize=8192)
 def _termina_frase(word: str) -> bool:
     """True se la parola finisce con punteggiatura di fine frase.
 
@@ -2125,6 +2143,7 @@ def _preceded_by_slide_word(words: list[Word], idx: int, lookback: int = 8) -> b
     return False
 
 
+@lru_cache(maxsize=8192)
 def _skeleton(word: str) -> str:
     """Scheletro consonantico: vocali rimosse, doppie unite ("tridici" -> "trdc")."""
     cons = re.sub(r"[aeiou]", "", word)
@@ -2157,6 +2176,7 @@ def _build_skeleton_numbers() -> dict[str, int]:
 _SKELETON_NUMBERS = _build_skeleton_numbers()
 
 
+@lru_cache(maxsize=16384)
 def _is_slide_word(word: str) -> bool:
     """
     True se ``word`` è "slide"/"diapositiva" o una variante fonetica ASR.
@@ -2194,6 +2214,7 @@ def _is_slide_word(word: str) -> bool:
     return _skeleton(w).startswith("sl") and len(_skeleton(w)) <= 4
 
 
+@lru_cache(maxsize=8192)
 def _embedded_slide_number(w_norm: str) -> int | None:
     """Numero di slide incorporato in una variante fusa, o None.
 

@@ -21,6 +21,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Sequence
+from functools import lru_cache
 from glob import escape as glob_escape
 from pathlib import Path
 from typing import Any, cast
@@ -252,8 +253,13 @@ _NAME_CORRECTIONS: tuple[tuple[tuple[str, ...], str], ...] = (
 )
 
 
+@lru_cache(maxsize=32768)
 def _norm_word(word: str) -> str:
-    """Normalizza una parola per il confronto: minuscolo, senza punteggiatura."""
+    """Normalizza una parola per il confronto: minuscolo, senza punteggiatura.
+
+    Memoizzata: e' pura e ogni token della trascrizione passa di qui piu' volte
+    (vocabolario del deck, confronto con le frasi note, indice dei nomi).
+    """
     return re.sub(r"[^a-zàèéìòù']", "", word.lower().strip())
 
 
@@ -377,10 +383,15 @@ def correct_transcript_names(
     correzioni_locali: list[str] = []
     while i < n:
         matched = False
+        # La prima parola della frase decide: si confrontano solo le frasi
+        # note che iniziano con quel token (prima si scandivano tutte a ogni
+        # parola: 15.578 `all(...)` in una run). L'ordine di
+        # `_NAME_CORRECTIONS` resta quello di priorita'.
+        prima = _norm_word(words[i]["word"])
         for phrase, correct in _NAME_CORRECTIONS:
-            if i + len(phrase) > n:
+            if prima != phrase[0] or i + len(phrase) > n:
                 continue
-            if all(_norm_word(words[i + k]["word"]) == phrase[k] for k in range(len(phrase))):
+            if all(_norm_word(words[i + k]["word"]) == phrase[k] for k in range(1, len(phrase))):
                 first = dict(words[i])
                 last = dict(words[i + len(phrase) - 1])
                 merged: dict[str, Any] = dict(first)
@@ -395,14 +406,13 @@ def correct_transcript_names(
                 matched = True
                 break
         if not matched:
-            parola = _norm_word(words[i]["word"])
-            nuovo = correzioni_deck.get(parola)
+            nuovo = correzioni_deck.get(prima)
             if nuovo:
                 merged = dict(words[i])
                 merged["word"] = nuovo
                 out.append(cast(Word, merged))
                 fixed += 1
-                correzioni_locali.append(f"{parola} -> {nuovo}")
+                correzioni_locali.append(f"{prima} -> {nuovo}")
                 i += 1
                 matched = True
         if not matched:

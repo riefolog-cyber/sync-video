@@ -106,10 +106,14 @@ class TestSceltaCacheHuggingFace(unittest.TestCase):
 
     def test_HF_HOME_automatico_vince_sulla_costante_calcolata_prima(self) -> None:
         # Se huggingface_hub e' stato importato prima di config, la sua
-        # costante HF_HUB_CACHE punta ancora alla home non scrivibile: la
-        # scelta automatica del progetto deve comunque vincere.
+        # costante HF_HUB_CACHE punta ancora alla cache della home non
+        # scrivibile: la scelta automatica del progetto deve comunque vincere.
+        # `_cache_hub_default` si fissa qui: senza patch il test passava su
+        # Windows (Path.home() fallisce con l'ambiente svuotato) e falliva su
+        # Linux, dove pwd risolve sempre la home (CI rossa del 18/12).
         with tempfile.TemporaryDirectory() as tmp:
             progetto = Path(tmp) / ".cache"
+            vecchia_home = Path(tmp) / "vecchia-home"
             with (
                 mock.patch.dict(
                     os.environ,
@@ -119,7 +123,8 @@ class TestSceltaCacheHuggingFace(unittest.TestCase):
                 mock.patch.object(
                     config, "_HF_HOME_AUTOMATICO", str(progetto / "huggingface")
                 ),
-                mock.patch("huggingface_hub.constants.HF_HUB_CACHE", str(Path(tmp) / "vecchia-home")),
+                mock.patch.object(config, "_cache_hub_default", return_value=vecchia_home),
+                mock.patch("huggingface_hub.constants.HF_HUB_CACHE", str(vecchia_home)),
             ):
                 self.assertEqual(
                     config._cache_hub_huggingface(),
