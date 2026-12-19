@@ -4935,6 +4935,13 @@ def _main_impl(argv: list | None = None) -> None:
         _never_note = _never_discussed_note(
             slide_texts, words_raw, getattr(args, "skip_slides", None)
         )
+        if _never_note:
+            # Nel report: il riepilogo le mostra con il rimedio --skip-slides
+            # invece di lasciarle solo nei log della console.
+            sync_notes["pagine_mai_discusse"] = [
+                {"slide": _pagina, "somiglianza": _sim, "titolo": _titolo}
+                for _pagina, _sim, _titolo in _never_note
+            ]
         for _np, _ns, _nt in _never_note:
             log.warning(
                 '   [Slide] La pagina %d ("%s") non viene mai citata dal parlato '

@@ -19,6 +19,7 @@ import sys
 import tempfile
 import uuid
 from collections.abc import Callable, Iterator, Sequence
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -1980,8 +1981,43 @@ def _req_name(req: str) -> str:
     return re.split(r"[<>=!~\s]", req, maxsplit=1)[0]
 
 
+def _normalizza_nome_pip(nome: str) -> str:
+    """Nome pip in forma canonica PEP 503 ('Python_PPTX' -> 'python-pptx')."""
+    return re.sub(r"[-_.]+", "-", nome).lower()
+
+
+@lru_cache(maxsize=1)
+def _versioni_installate() -> dict[str, str]:
+    """Versione di ogni pacchetto installato, letta una volta dalle cartelle .dist-info.
+
+    `importlib.metadata.version(nome)` cerca la cartella giusta a ogni
+    chiamata (una scansione di site-packages per pacchetto): il bootstrap ne
+    chiede una ventina a ogni avvio, ~11 ms misurati contro ~1 ms per una sola
+    scansione di sys.path. La cartella .dist-info si chiama gia'
+    `nome-versione.dist-info`; se un pacchetto non e' li' (installazione
+    esotica) si ripiega su importlib.metadata, che resta la fonte di verita'.
+    """
+    mappa: dict[str, str] = {}
+    for voce in sys.path:
+        try:
+            with os.scandir(voce) as cartella:
+                for dist in cartella:
+                    nome_dir = dist.name
+                    if not nome_dir.endswith(".dist-info") or not dist.is_dir():
+                        continue
+                    nome, sep, versione = nome_dir[: -len(".dist-info")].rpartition("-")
+                    if sep and nome and versione:
+                        mappa.setdefault(_normalizza_nome_pip(nome), versione)
+        except OSError:
+            continue
+    return mappa
+
+
 def _installed_version(pip_name: str) -> str | None:
     """Versione installata del pacchetto, o None se non presente."""
+    veloce = _versioni_installate().get(_normalizza_nome_pip(pip_name))
+    if veloce is not None:
+        return veloce
     try:
         return importlib.metadata.version(pip_name)
     except importlib.metadata.PackageNotFoundError:
@@ -2098,6 +2134,12 @@ def _ensure_pip_packages() -> None:
             else:
                 log.warning("   ❌ %s NON installato.", pip_req)
                 falliti.append(pip_req)
+
+        # pip ha appena scritto nuove cartelle .dist-info: la mappa in cache
+        # e' vecchia. Senza questo, piu' avanti nella stessa run (updates.py,
+        # un secondo bootstrap) _installed_version restituisce la versione
+        # di prima dell'installazione.
+        _versioni_installate.cache_clear()
 
         if falliti:
             # Solo i falliti: dire "installa manualmente" elencando anche i

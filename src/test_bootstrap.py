@@ -93,6 +93,52 @@ class TestSpecOk(unittest.TestCase):
         self.assertTrue(config._spec_ok("numpy>=>1", "1.0.0"))
 
 
+class TestVersioneInstallata(unittest.TestCase):
+    """La mappa veloce dalle cartelle .dist-info deve dire lo stesso di importlib."""
+
+    def setUp(self) -> None:
+        config._versioni_installate.cache_clear()
+
+    def test_coincide_con_importlib_per_i_pacchetti_installati(self) -> None:
+        for nome in ("numpy", "pillow", "pymupdf", "pydub"):
+            try:
+                atteso = importlib.metadata.version(nome)
+            except importlib.metadata.PackageNotFoundError:
+                continue
+            with self.subTest(pacchetto=nome):
+                self.assertEqual(config._installed_version(nome), atteso)
+
+    def test_nome_scritto_diverso_trova_la_stessa_versione(self) -> None:
+        self.assertEqual(
+            config._installed_version("Pillow"), config._installed_version("pillow")
+        )
+        self.assertEqual(
+            config._installed_version("python_pptx"),
+            config._installed_version("python-pptx"),
+        )
+
+    def test_pacchetto_assente_resta_none(self) -> None:
+        self.assertIsNone(config._installed_version("pacchetto-inesistente-xyz"))
+
+    def test_ripiega_su_importlib_se_la_mappa_non_lo_ha(self) -> None:
+        with (
+            mock.patch.object(config, "_versioni_installate", return_value={}),
+            mock.patch("importlib.metadata.version", return_value="9.9.9") as versione,
+        ):
+            self.assertEqual(config._installed_version("qualcosa"), "9.9.9")
+        versione.assert_called_once_with("qualcosa")
+
+    def test_ripiego_assente_non_esplode(self) -> None:
+        with (
+            mock.patch.object(config, "_versioni_installate", return_value={}),
+            mock.patch(
+                "importlib.metadata.version",
+                side_effect=importlib.metadata.PackageNotFoundError("x"),
+            ),
+        ):
+            self.assertIsNone(config._installed_version("qualcosa"))
+
+
 class TestMissingOrOld(unittest.TestCase):
     def _con_versione(self, versione):
         return mock.patch("config._installed_version", return_value=versione)
@@ -338,6 +384,47 @@ class TestEnsurePipPackages(unittest.TestCase):
         ):
             config._ensure_pip_packages()
         self.assertEqual(visti, list(config._active_required_packages()))
+
+    def test_dopo_pip_install_la_mappa_delle_versioni_si_svuota(self):
+        """Nello stesso processo _installed_version deve vedere la versione nuova.
+
+        La mappa veloce legge le cartelle .dist-info una volta sola: dopo un
+        `pip install` dentro _ensure_pip_packages, senza cache_clear()
+        restituirebbe per sempre la versione di prima dell'installazione.
+        """
+        import tempfile
+        import types
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            vecchia = base / "fakepkg-1.0.dist-info"
+            vecchia.mkdir()
+            config._versioni_installate.cache_clear()
+            self.addCleanup(config._versioni_installate.cache_clear)
+
+            def pip_finto(pip_req, upgrade=False):
+                # pip aggiorna sostituendo la cartella .dist-info.
+                vecchia.rmdir()
+                (base / "fakepkg-2.0.dist-info").mkdir()
+                return True
+
+            with (
+                mock.patch.object(sys, "path", [str(base)]),
+                mock.patch(
+                    "config._active_required_packages",
+                    return_value={"fakepkg": "fakepkg>=2.0"},
+                ),
+                mock.patch.dict(sys.modules, {"fakepkg": types.ModuleType("fakepkg")}),
+                mock.patch("config._try_pip_install", side_effect=pip_finto) as pip,
+                mock.patch("config.log"),
+            ):
+                # PRIMA: la lettura veloce mette in cache la versione vecchia.
+                self.assertEqual(config._installed_version("fakepkg"), "1.0")
+                config._ensure_pip_packages()
+                pip.assert_called_once_with("fakepkg>=2.0", upgrade=True)
+                # DOPO: la cache e' stata svuotata e si rilegge 2.0.
+                self.assertEqual(config._installed_version("fakepkg"), "2.0")
 
     def test_la_verifica_si_puo_chiedere_con_la_variabile(self):
         for valore in ("1", "true", "SI", "yes", "on", " 1 "):

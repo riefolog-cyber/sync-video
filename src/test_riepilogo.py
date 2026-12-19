@@ -123,7 +123,7 @@ class TestPaginaHtml(unittest.TestCase):
         pagina = riepilogo_html(report, "video_finale.mp4")
         self.assertIn("3 su 4 frame coerenti", pagina)
         self.assertIn('class="barra-frame"', pagina)
-        self.assertIn("1 segmenti non corrispondono", pagina)
+        self.assertIn("1 segmento non corrisponde alla slide dichiarata", pagina)
 
     def test_asse_dei_minuti(self) -> None:
         pagina = riepilogo_html(_report(), "video_finale.mp4")
@@ -341,6 +341,110 @@ class TestPaginaHtml(unittest.TestCase):
         self.assertNotIn("<script", pagina)
         self.assertIn(".tema { display: none; }", pagina)  # in stampa non serve
 
+    def test_elenco_delle_slide_in_tabella(self) -> None:
+        """La riga di tempo ha anche l'elenco leggibile: numeri, inizio, tipo."""
+        report = _report(
+            segments=[
+                {"slide": 1, "start": 0.0, "end": 120.0, "duration": 120.0},
+                {"slide": 2, "start": 120.0, "end": 150.0, "duration": 30.0},
+            ],
+            anchors={
+                "transitions": 1,
+                "anchored": 1,
+                "unanchored_slides": [2],
+                "mentions_off": [],
+            },
+        )
+        pagina = riepilogo_html(report, "video_finale.mp4")
+        self.assertIn('<details class="elenco">', pagina)
+        self.assertIn("Elenco delle slide (2)", pagina)
+        self.assertIn('<th scope="row">1</th><td>0:00</td><td>2m00s</td>', pagina)
+        self.assertIn("annunciata a voce", pagina)
+        self.assertIn("stimata dal contenuto", pagina)
+
+    def test_le_barre_non_escono_dal_viewbox(self) -> None:
+        """Con molte slide brevissime la larghezza minima non deve sforare 1000."""
+        segmenti = [
+            {"slide": n, "start": n * 0.001, "end": (n + 1) * 0.001, "duration": 0.001}
+            for n in range(1, 601)
+        ]
+        pagina = riepilogo_html(_report(segments=segmenti), "video_finale.mp4")
+        svg = pagina.split("<svg", 1)[1].split("</svg>", 1)[0]
+        barre = re.findall(
+            r'class="segmento[^"]*" x="([0-9.]+)" y="0" width="([0-9.]+)"', svg
+        )
+        self.assertTrue(barre)
+        for x, larghezza in barre:
+            self.assertLessEqual(float(x) + float(larghezza), 1000.0 + 1e-6)
+
+    def test_percentuali_sporche_restano_tra_zero_e_cento(self) -> None:
+        """Un report con più ancore delle transizioni non disegna oltre il 100%."""
+        report = _report(
+            anchors={"transitions": 2, "anchored": 9, "unanchored_slides": []},
+            frame_check={"checked": 2, "coherent": 9, "mismatches": []},
+        )
+        pagina = riepilogo_html(report, "video_finale.mp4")
+        self.assertIn("--pct:100", pagina)
+        self.assertIn("width:100%", pagina)
+        self.assertNotIn("--pct:450", pagina)
+        self.assertNotIn("width:450%", pagina)
+
+    def test_gli_abort_e_i_frame_indicano_la_cartella_giusta(self) -> None:
+        """I frame della verifica stanno in .cache/verify_frames/, non in .analysis_frames/."""
+        for motivo in ("verifica_frame_incompleta", "verifica_frame_fallita"):
+            pagina = riepilogo_html(_report(motivo_interruzione=motivo), "video_finale.mp4")
+            self.assertIn(".cache/verify_frames/", pagina)
+            self.assertNotIn(".analysis_frames", pagina)
+        report = _report(
+            frame_check={"checked": 4, "coherent": 3, "mismatches": [{"slide": 2}]}
+        )
+        pagina = riepilogo_html(report, "video_finale.mp4")
+        self.assertIn("in .cache/verify_frames/", pagina)
+        self.assertNotIn(".analysis_frames", pagina)
+
+    def test_un_segmento_solo_usa_il_singolare(self) -> None:
+        due = _report(
+            frame_check={
+                "checked": 4,
+                "coherent": 2,
+                "mismatches": [{"slide": 2}, {"slide": 3}],
+            }
+        )
+        self.assertIn(
+            "2 segmenti non corrispondono alla slide dichiarata",
+            riepilogo_html(due, "video_finale.mp4"),
+        )
+
+    def test_il_video_e_un_link_solo_se_e_un_file_semplice(self) -> None:
+        """Si apre il video accanto alla pagina, ma un nome con `:` non diventa un href."""
+        pagina = riepilogo_html(_report(), "lezione 1.mp4")
+        self.assertIn('<a href="lezione%201.mp4">lezione 1.mp4</a>', pagina)
+        cattivo = riepilogo_html(_report(), "javascript:alert(1).mp4")
+        self.assertNotIn('href="javascript:', cattivo)
+        self.assertIn("<code>javascript:alert(1).mp4</code>", cattivo)
+        with_path = riepilogo_html(_report(), "cartella\\video.mp4")
+        self.assertNotIn('href="cartella', with_path)
+        punti = riepilogo_html(_report(), "..")
+        self.assertNotIn('href=".."', punti)
+
+    def test_la_stampa_usa_i_colori_del_tema_chiaro(self) -> None:
+        """Con il tema di sistema scuro la carta resta bianca: testi leggibili."""
+        pagina = riepilogo_html(_report(), "video_finale.mp4")
+        inizio = pagina.index("@media print {")
+        blocco = pagina[inizio : pagina.index("@media (prefers-reduced-motion", inizio)]
+        self.assertIn("--pannello: #fff", blocco)
+        self.assertIn("--tenue: #475569", blocco)
+        self.assertIn("--ok: #06634a", blocco)
+
+    def test_l_orologio_non_diventa_negativo(self) -> None:
+        self.assertEqual(riepilogo._orologio(-5.0), "0:00")
+
+    def test_svg_con_link_non_e_un_img(self) -> None:
+        """`role="img"` rende i figli presentazionali: i link ai dubbi sparirebbero."""
+        pagina = riepilogo_html(_report(), "video_finale.mp4")
+        self.assertIn('role="group" aria-label="Sequenza delle slide', pagina)
+        self.assertNotIn('role="img" aria-label="Sequenza delle slide', pagina)
+
     def test_scrivi_riepilogo_scrive_la_pagina(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             output = Path(td) / "video_finale.mp4"
@@ -546,6 +650,12 @@ class TestCssSenzaZavorre(unittest.TestCase):
         "frame_check": {"checked": 2, "coherent": 1, "mismatches": [{"slide": 2}]},
         "versione": "v1",
         "sorgenti": {"pdf": "p.pdf", "audio": "a.m4a"},
+        "pagine_mai_discusse": [{"slide": 2, "somiglianza": 0.12, "titolo": "Titolo due"}],
+        "starved_slides": {
+            "slides": [2],
+            "natural_seconds": {"2": 1.5},
+            "floor_seconds": 8.0,
+        },
     }
     VUOTO: ClassVar[dict[str, object]] = {
         "segments": [],
@@ -581,6 +691,91 @@ class TestCssSenzaZavorre(unittest.TestCase):
             "classi CSS che nessuno stato applica: si tolgono (o si aggiunge il "
             "caso che le usa a questo test)",
         )
+
+
+class TestSuggerimentiEPagine(unittest.TestCase):
+    """Ogni dubbio dice cosa fare; le pagine poco parlate o mai discusse si vedono."""
+
+    def _pagina(self, **extra: object) -> str:
+        return riepilogo_html(_report(**extra), "video_finale.mp4")
+
+    def test_confine_sospetto_suggerisce_review(self) -> None:
+        pagina = self._pagina(
+            anchors={
+                "transitions": 1,
+                "anchored": 1,
+                "unanchored_slides": [],
+                "mentions_off": [{"slide": 2, "mention": 60.0, "declared": 75.0}],
+            }
+        )
+        self.assertIn("python src/main.py --review", pagina)
+        self.assertIn('class="suggerimento"', pagina)
+
+    def test_pagina_mai_discussa_con_titolo_e_skip_slides(self) -> None:
+        pagina = self._pagina(
+            pagine_mai_discusse=[
+                {"slide": 7, "somiglianza": 0.14, "titolo": "Socrate"}
+            ]
+        )
+        self.assertIn(
+            "La pagina 7 («Socrate») non viene mai discussa dal parlato", pagina
+        )
+        self.assertIn("somiglianza 0.14", pagina)
+        self.assertIn(
+            "<code>python src/main.py --skip-slides 7</code> la toglie dal video",
+            pagina,
+        )
+
+    def test_pagina_mai_discussa_senza_titolo(self) -> None:
+        pagina = self._pagina(
+            pagine_mai_discusse=[{"slide": 3, "somiglianza": 0.1, "titolo": ""}]
+        )
+        self.assertIn("La pagina 3 non viene mai discussa dal parlato", pagina)
+        self.assertNotIn("La pagina 3 (", pagina)
+
+    def test_pagina_con_poco_parlato(self) -> None:
+        pagina = self._pagina(
+            starved_slides={
+                "slides": [2],
+                "natural_seconds": {"2": 1.5},
+                "floor_seconds": 8.0,
+            }
+        )
+        self.assertIn("Il podcast parla poco della pagina 2", pagina)
+        self.assertIn("1s di parlato prima del minimo di 8s", pagina)
+        self.assertIn("PROMPT_PRESENTAZIONE (PREDEFINITO).md", pagina)
+
+    def test_le_pagine_non_sono_confini_nel_verdetto(self) -> None:
+        pagina = self._pagina(
+            pagine_mai_discusse=[
+                {"slide": 7, "somiglianza": 0.14, "titolo": "Socrate"}
+            ]
+        )
+        self.assertIn("Una cosa da controllare a mano.", pagina)
+        self.assertNotIn("Un confine da controllare a mano.", pagina)
+
+    def test_titolo_della_pagina_e_escapato(self) -> None:
+        pagina = self._pagina(
+            pagine_mai_discusse=[
+                {"slide": 4, "somiglianza": 0.1, "titolo": "<script>x</script>"}
+            ]
+        )
+        self.assertNotIn("<script>", pagina)
+        self.assertIn("&lt;script&gt;x&lt;/script&gt;", pagina)
+
+    def test_dati_sporchi_delle_pagine_non_esplodono(self) -> None:
+        pagina = self._pagina(
+            pagine_mai_discusse=["x", {"slide": "a"}, {"slide": 0}, None],
+            starved_slides={
+                "slides": [2],
+                "natural_seconds": "rotto",
+                "floor_seconds": "x",
+            },
+        )
+        self.assertIn("parla poco della pagina 2", pagina)
+        self.assertNotIn("--skip-slides 0", pagina)
+        sbagliati = self._pagina(pagine_mai_discusse=5, starved_slides=[1, 2])
+        self.assertIn("Pagine", sbagliati)
 
 
 class TestRigenera(unittest.TestCase):

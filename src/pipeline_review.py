@@ -84,7 +84,7 @@ def _salva_report_e_riepilogo(
     except OSError:
         originale = None
     # Controllare il valore di `save_sync_report`: con un disco pieno non
-    # deve comunque scrivere `riepilogo.md` su un report non aggiornato.
+    # deve comunque scrivere `riepilogo.html` su un report non aggiornato.
     try:
         scritto_report = save_sync_report(report, cache_dir=cache_dir)
     except OSError as e:
