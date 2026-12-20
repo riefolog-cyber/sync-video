@@ -309,7 +309,8 @@ def scrivi_bundle(radice: Path) -> Path:
             try:
                 src = radice / nome
                 if src.is_file():
-                    (cartella / nome).write_text(_oscura_home(src.read_text(encoding="utf-8", errors="replace")), encoding="utf-8")
+                    testo = src.read_text(encoding="utf-8", errors="replace")
+                    (cartella / nome).write_text(_oscura_home(testo), encoding="utf-8")
             except Exception:  # noqa: BLE001 - il bundle non deve mai fallire qui
                 continue
         # La cartella temporanea ha un suffisso unico: metterlo anche nello
