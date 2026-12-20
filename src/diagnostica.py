@@ -13,8 +13,10 @@ Esegui con: python src/diagnostica.py (o diagnostica.bat)
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
+import platform
 import re
 import shutil
 import sys
@@ -96,7 +98,7 @@ def _righe_verifica(radice: Path) -> list[str]:
 
 
 def _versioni() -> dict[str, object]:
-    """Python, app e pacchetti chiave (assenti = "n/d", mai un errore)."""
+    """Python, app, piattaforma e pacchetti chiave (assenti = "n/d", mai un errore)."""
     try:
         python = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
     except Exception:  # noqa: BLE001 - mai un traceback dal diagnostico
@@ -116,7 +118,25 @@ def _versioni() -> dict[str, object]:
         app = versione_programma()
     except Exception:  # noqa: BLE001 - mai un traceback dal diagnostico
         app = "n/d"
-    return {"python": python, "app": app, "pacchetti": pacchetti}
+    try:
+        sistema = platform.platform()
+        arch = platform.machine()
+    except Exception:  # noqa: BLE001 - mai un traceback dal diagnostico
+        sistema = "n/d"
+        arch = "n/d"
+    # Solo presenza (si/no): il percorso completo puo' contenere il nome utente.
+    strumenti = {
+        "ffmpeg": "trovato" if shutil.which("ffmpeg") else "non trovato",
+        "tesseract": "trovato" if shutil.which("tesseract") else "non trovato",
+    }
+    return {
+        "python": python,
+        "app": app,
+        "sistema": sistema,
+        "arch": arch,
+        "strumenti": strumenti,
+        "pacchetti": pacchetti,
+    }
 
 
 def _solo_numeri(valore: object, profondita: int = 0) -> object | None:
@@ -284,6 +304,14 @@ def scrivi_bundle(radice: Path) -> Path:
             (cartella / "run.json").write_text(
                 json.dumps({"errore": str(e)}, ensure_ascii=False), encoding="utf-8"
             )
+        # File dichiarativi utili al supporto (solo testo di config, no segreti).
+        for nome in ("constraints.txt", "pyproject.toml", "requirements.txt", "requirements-dev.txt"):
+            try:
+                src = radice / nome
+                if src.is_file():
+                    (cartella / nome).write_text(_oscura_home(src.read_text(encoding="utf-8", errors="replace")), encoding="utf-8")
+            except Exception:  # noqa: BLE001 - il bundle non deve mai fallire qui
+                continue
         # La cartella temporanea ha un suffisso unico: metterlo anche nello
         # zip evita che due bundle nello stesso secondo si sovrascrivano.
         suffisso = cartella.name.rsplit("-", 1)[-1]
@@ -293,7 +321,13 @@ def scrivi_bundle(radice: Path) -> Path:
         shutil.rmtree(cartella, ignore_errors=True)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Crea un bundle diagnostico (zip) da inviare a chi assiste. "
+        "Contiene versioni, referto e numeri dell'ultima run; mai audio, slide, video o trascrizioni."
+    )
+    parser.parse_args([] if argv is None else argv)
+
     radice = project_root()
     try:
         percorso = scrivi_bundle(radice)
@@ -304,11 +338,11 @@ def main() -> int:
     print("=" * 72)
     print("   Diagnostica pronta: invia questo file a chi ti assiste.")
     print(f"   {percorso}")
-    print("   Contiene versioni, referto e numeri dell'ultima run.")
+    print("   Contiene versioni, referto, numeri dell'ultima run e file di requisiti.")
     print("   NON contiene audio, slide, video ne' trascrizioni.")
     print("=" * 72)
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

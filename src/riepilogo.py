@@ -219,6 +219,32 @@ def _voci_da_guardare(
                 "Guarda l'ultimo tratto del video a occhio: il parlato non lo copre.",
             )
         )
+    ancorate = _intero_sicuro(anchors.get("anchored") or 0) if isinstance(anchors, dict) else 0
+    transizioni = _intero_sicuro(anchors.get("transitions") or 0) if isinstance(anchors, dict) else 0
+    senza_ancora = anchors.get("unanchored_slides") if isinstance(anchors, dict) else []
+    senza_ancora = senza_ancora if isinstance(senza_ancora, list) else []
+    if transizioni > 0 and ancorate == 0:
+        voci.append(
+            (
+                f"Nessun cambio pagina è stato riconosciuto con certezza nel parlato "
+                f"(0/{transizioni}): i confini sono stimati dal tempo.",
+                "Controlla i passaggi a occhio; se sai dove cambia pagina usa "
+                "<code>python src/main.py --review</code> per fissare i confini.",
+            )
+        )
+    elif senza_ancora and ancorate < transizioni:
+        etichette = ", ".join(str(_intero_sicuro(s)) for s in senza_ancora[:8] if _intero_sicuro(s) > 0)
+        if len(senza_ancora) > 8:
+            etichette += ", ..."
+        dettaglio = f" (pagine: {etichette})" if etichette else ""
+        voci.append(
+            (
+                f"Alcuni cambi pagina non sono stati riconosciuti nel parlato"
+                f"{dettaglio}: quei confini sono stimati.",
+                "Controlla questi passaggi nel video; usa "
+                "<code>python src/main.py --review</code> per correggerli.",
+            )
+        )
     for riga in _dubbi(anchors):
         voci.append((riga, _SUGGERIMENTO_REVIEW))
     for slide, naturale, minimo in _pagine_poco_parlate(notes):
@@ -232,9 +258,9 @@ def _voci_da_guardare(
             testo = f"Il podcast parla poco della pagina {slide}."
         voci.append((testo, _SUGGERIMENTO_PODCAST))
     for slide, somiglianza, titolo in _pagine_mai_discusse(notes):
-        titolo_html = f" («{titolo}»)" if titolo else ""
+        titolo_testo = f" («{titolo}»)" if titolo else ""
         testo = (
-            f"La pagina {slide}{titolo_html} non viene mai discussa dal parlato "
+            f"La pagina {slide}{titolo_testo} non viene mai discussa dal parlato "
             f"(somiglianza {somiglianza:.2f} su tutta la registrazione)."
         )
         voci.append(

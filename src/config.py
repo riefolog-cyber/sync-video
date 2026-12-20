@@ -1937,6 +1937,9 @@ def _try_pip_install(package: str, upgrade: bool = False) -> bool:
     try:
         print(f"   ⏳ pip install {'-U ' if upgrade else ''}{package} ...", end=" ", flush=True)
         cmd = [sys.executable, "-m", "pip", "install"]
+        constraints = project_root() / "constraints.txt"
+        if constraints.is_file():
+            cmd.extend(["-c", str(constraints)])
         if upgrade:
             cmd.append("-U")
         cmd.append(package)
@@ -2360,7 +2363,21 @@ def _download_traineddata(url: str, dest: Path) -> None:
             geturl = getattr(risposta, "geturl", None)
             if callable(geturl):
                 _verifica_origine_traineddata(str(geturl()))
-            shutil.copyfileobj(risposta, out, length=65536)
+            # Cap difensivo in streaming: l'host e' allowlistato, ma fermarsi
+            # al superamento del massimo evita di scaricare dati illimitati.
+            limite = _TRAINEDDATA_MAX_BYTES + 1
+            copiati = 0
+            while True:
+                blocco = risposta.read(65536)
+                if not blocco:
+                    break
+                copiati += len(blocco)
+                if copiati > limite:
+                    raise OSError(
+                        f"dimensione inaspettata (>{_TRAINEDDATA_MAX_BYTES} byte) per ita.traineddata: "
+                        "download troppo grande o risposta inattesa"
+                    )
+                out.write(blocco)
         size = tmp.stat().st_size
         if not _TRAINEDDATA_MIN_BYTES <= size <= _TRAINEDDATA_MAX_BYTES:
             raise OSError(

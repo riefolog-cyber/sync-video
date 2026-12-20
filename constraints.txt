@@ -1,0 +1,9 @@
+# Vincoli di riproducibilita' (strato additivo rispetto a requirements.txt).
+# Non e' un lock completo: le dipendenze transitivas non sono pinnate qui.
+# Aggiornare solo insieme a requirements.txt e dopo aver rieseguito
+# `python -m unittest discover -s src -p "test_*.py"` su una venv pulita.
+fastembed==0.5.1
+pillow>=10.0.0,<11
+openvino>=2025.1.0,<2026
+openvino-genai>=2025.1.0,<2026
+moviepy>=2.0.0,<3

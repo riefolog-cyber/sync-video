@@ -115,6 +115,19 @@ class TestDownloadTraineddata(unittest.TestCase):
         self.assertFalse(self.dest.exists())
         self.assertEqual(list(self.dir.glob("*.part")), [])
 
+    def test_file_troppo_grande_viene_scartato_in_streaming(self) -> None:
+        # Simula un payload oltre il limite senza allocare 20MB: il limite viene
+        # abbassato solo per questo test.
+        grosso = b"x" * 64
+        with (
+            mock.patch.object(config, "_TRAINEDDATA_MAX_BYTES", 32),
+            mock.patch("urllib.request.urlopen", return_value=io.BytesIO(grosso)),
+            self.assertRaises(OSError),
+        ):
+            config._download_traineddata(self.url, self.dest)
+        self.assertFalse(self.dest.exists())
+        self.assertEqual(list(self.dir.glob("*.part")), [])
+
 
 class TestOrigineTraineddata(unittest.TestCase):
     """Il modello arriva in HTTPS dagli host di tessdata, redirect compreso.
@@ -254,6 +267,45 @@ class TestLogFile(unittest.TestCase):
         self.assertEqual(cm.exception.code, 1)
         self.assertFalse(self._nuovi_handler(prima_log, config.log))
         self.assertFalse(self._nuovi_handler(prima_root, logging.getLogger()))
+
+
+class TestTryPipInstall(unittest.TestCase):
+    """Il bootstrap usa constraints.txt quando esiste (riproducibilita' install)."""
+
+    def test_usa_constraints_quando_esiste(self) -> None:
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "constraints.txt").write_text("moviepy>=2.0.0,<3\n", encoding="utf-8")
+            with (
+                patch.object(config, "project_root", return_value=root),
+                patch("config.subprocess.run") as run,
+            ):
+                run.return_value = None
+                ok = config._try_pip_install("moviepy>=2.0.0", upgrade=False)
+        self.assertTrue(ok)
+        cmd = run.call_args.args[0]
+        self.assertIn("-c", cmd)
+        idx = cmd.index("-c")
+        self.assertEqual(Path(cmd[idx + 1]), root / "constraints.txt")
+        self.assertIn("moviepy>=2.0.0", cmd)
+
+    def test_senza_constraints_non_aggiunge_flag(self) -> None:
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)  # nessun constraints.txt
+            with (
+                patch.object(config, "project_root", return_value=root),
+                patch("config.subprocess.run") as run,
+            ):
+                run.return_value = None
+                ok = config._try_pip_install("moviepy>=2.0.0", upgrade=True)
+        self.assertTrue(ok)
+        cmd = run.call_args.args[0]
+        self.assertNotIn("-c", cmd)
+        self.assertIn("-U", cmd)
 
 
 if __name__ == "__main__":

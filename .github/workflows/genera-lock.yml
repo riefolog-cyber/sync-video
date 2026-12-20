@@ -1,0 +1,39 @@
+# Genera un lock riproducibile delle dipendenze (manuale, Windows).
+# Non gira in automatico: serve quando si aggiornano i requisiti.
+# Scarica l'artifact "requirements-lock" e committalo dopo review.
+name: Genera lock dipendenze
+
+on:
+  workflow_dispatch:
+
+jobs:
+  lock-windows:
+    name: Lock (Windows, Python 3.12)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Installa uv
+        run: python -m pip install uv
+
+      - name: Compila lock (runtime)
+        run: python -m uv pip compile requirements.txt -c constraints.txt -o requirements.lock.txt --python-version 3.12
+
+      - name: Compila lock (dev)
+        run: python -m uv pip compile requirements-dev.txt -c constraints.txt -o requirements-dev.lock.txt --python-version 3.12
+
+      - name: Carica artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: requirements-lock
+          path: |
+            requirements.lock.txt
+            requirements-dev.lock.txt
+          if-no-files-found: error

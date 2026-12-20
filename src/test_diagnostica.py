@@ -90,6 +90,10 @@ class TestBundleRobusto(unittest.TestCase):
                 )
             self.assertIn("python", dati)
             self.assertIn("app", dati)
+            self.assertIn("sistema", dati)
+            self.assertIn("arch", dati)
+            self.assertEqual(set(dati["strumenti"]), {"ffmpeg", "tesseract"})
+            self.assertTrue(all(v in {"trovato", "non trovato"} for v in dati["strumenti"].values()))
 
     def test_main_ritorna_zero_e_pulisce(self) -> None:
         with TemporaryDirectory() as tmp:

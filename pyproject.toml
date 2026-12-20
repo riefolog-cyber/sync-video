@@ -1,0 +1,10 @@
+[project]
+name = "sync-video"
+description = "Genera video MP4 sincronizzati da PDF + audio (Windows)."
+readme = "README.md"
+requires-python = ">=3.10,<3.14"
+
+# La versione a runtime viene da VERSIONE.txt (ZIP) o `git describe`
+# (config.versione_programma): non va duplicata qui, niente `version`.
+# Le dipendenze runtime/dev restano in requirements.txt e requirements-dev.txt
+# (il bootstrap installa da config._REQUIRED_PACKAGES; la CI usa -c constraints.txt).

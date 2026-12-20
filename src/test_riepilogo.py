@@ -278,7 +278,8 @@ class TestPaginaHtml(unittest.TestCase):
             coda_senza_parole=120.0,
         )
         pagina = riepilogo_html(report, "video_finale.mp4")
-        self.assertIn("Una cosa da controllare a mano.", pagina)
+        self.assertIn("cose da controllare a mano.", pagina)
+        self.assertIn("Il testo si ferma 2m00s prima della fine dell'audio", pagina)
         self.assertNotIn("Un confine da controllare a mano.", pagina)
 
     def test_il_verdetto_senza_pagine(self) -> None:

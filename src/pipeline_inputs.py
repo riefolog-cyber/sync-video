@@ -89,6 +89,9 @@ def find_presentation_file(directory: Path) -> Path | None:
     return max(files, key=_mtime_legibile)
 
 
+_RAW_WORD_RE = re.compile(r"^(.+?)\s+\[([\d.]+)s\]\s*$")
+
+
 def _parse_transcript_raw(raw_path: Path) -> list[Word] | None:
     """Legge il transcript RAW (`transcript_raw_<hash>.txt`) e ricostruisce le parole.
     Formato atteso: 'parola [X.Xs]' per riga."""
@@ -105,9 +108,8 @@ def _parse_transcript_raw(raw_path: Path) -> list[Word] | None:
     words: list[Word] = []
     # Whisper puo' emettere token con spazi ("New York [1.0s]"): `\S+`
     # buttava via l'intera parola. La cattura non-greedy si ferma al tempo.
-    pattern = re.compile(r"^(.+?)\s+\[([\d.]+)s\]\s*$")
     for line in testo.splitlines():
-        m = pattern.match(line.strip())
+        m = _RAW_WORD_RE.match(line.strip())
         if not m:
             continue
         # La regex accetta anche "1.2.3" (solo cifre e punti): float() allora

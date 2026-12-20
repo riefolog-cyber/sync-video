@@ -72,7 +72,7 @@ jobs:
             hf-${{ runner.os }}-
 
       - name: Installa dipendenze
-        run: pip install -r requirements-dev.txt
+        run: pip install -r requirements-dev.txt -c constraints.txt
 
       - name: Strumenti di sistema (ffmpeg, Tesseract)
         # L'immagine dietro ubuntu-latest cambia nel tempo e non porta
@@ -240,7 +240,7 @@ jobs:
             hf-${{ runner.os }}-
 
       - name: Installa dipendenze
-        run: pip install -r requirements-dev.txt
+        run: pip install -r requirements-dev.txt -c constraints.txt
 
       - name: Strumenti di sistema (ffmpeg, Tesseract)
         # L'immagine dietro ubuntu-latest cambia nel tempo e non porta
@@ -354,7 +354,7 @@ jobs:
             pip-${{ runner.os }}-3.12-
 
       - name: Installa dipendenze
-        run: pip install -r requirements-dev.txt
+        run: pip install -r requirements-dev.txt -c constraints.txt
 
       - name: Tesseract (OCR)
         # `choco` esce 0 anche quando il feed non ha installato niente (504):
@@ -444,6 +444,12 @@ jobs:
             Write-Error "ffmpeg presente ma non eseguibile (uscita $LASTEXITCODE)."
             exit 1
           }
+
+      - name: Lint (ruff, Windows)
+        run: python -m ruff check .
+
+      - name: Typecheck (mypy, Windows)
+        run: python -m mypy --platform win32 .
 
       - name: Test veloci su Windows
         run: python -m unittest discover -s src -p "test_*.py"

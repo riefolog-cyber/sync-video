@@ -29,6 +29,8 @@ from hardware import project_root
 
 RADICE = project_root()
 REQUIREMENTS = RADICE / "requirements.txt"
+CONSTRAINTS = RADICE / "constraints.txt"
+PYPROJECT = RADICE / "pyproject.toml"
 CONFIG = RADICE / "src" / "config.py"
 
 
@@ -87,6 +89,19 @@ def _versione_pin(requisito: str, origine: str) -> str:
 def _specifica(requisito: str) -> str:
     """Requisito senza marcatore PEP 508, normalizzato per il confronto."""
     return requisito.split(";", 1)[0].strip().lower()
+
+
+def _riga_constraints(pacchetto: str) -> str:
+    """La riga di constraints.txt che dichiara il pacchetto dato."""
+    testo = CONSTRAINTS.read_text(encoding="utf-8")
+    trovato = re.search(
+        rf"^\s*{re.escape(pacchetto)}(?=\s|$|[=<>!~;\[])[^#\n]*",
+        testo,
+        re.M | re.I,
+    )
+    if not trovato:
+        raise AssertionError(f"{CONSTRAINTS.name}: manca {pacchetto}")
+    return trovato.group(0).strip()
 
 
 class TestPinDipendenze(unittest.TestCase):
@@ -166,6 +181,29 @@ class TestSpecificheCondivise(unittest.TestCase):
         specifica = config._REQUIRED_PACKAGES["numpy"]
         self.assertIn("<", specifica)
         self.assertIn("<2.3", _specifica(_riga_requirements("numpy")))
+
+
+class TestConstraintsRiproducibilita(unittest.TestCase):
+    """`constraints.txt` e' uno strato additivo: deve restare coerente con i pin noti."""
+
+    def test_fastembed_pin_esatto_coincide(self) -> None:
+        self.assertEqual(
+            _specifica(_riga_constraints("fastembed")),
+            _specifica(_riga_requirements("fastembed")),
+        )
+
+    def test_vincoli_chiave_presenti(self) -> None:
+        attesi = {
+            "pillow": [">=10.0.0", "<11"],
+            "openvino": [">=2025.1.0", "<2026"],
+            "openvino-genai": [">=2025.1.0", "<2026"],
+            "moviepy": [">=2.0.0", "<3"],
+        }
+        for nome, frammenti in attesi.items():
+            with self.subTest(pacchetto=nome):
+                riga = _specifica(_riga_constraints(nome))
+                for frammento in frammenti:
+                    self.assertIn(frammento, riga, f"{nome}: manca {frammento} in constraints")
 
 
 if __name__ == "__main__":

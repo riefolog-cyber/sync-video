@@ -176,47 +176,14 @@ va registrata in `REGOLE_RIMOSSE` con il motivo, e da lì il test verifica che n
 rientri.
 
 
-### ✅ Ricetta validata (5 run verdi consecutive)
+### ✅ Ricetta per risultati ripetibili
 
-Procedura congelata: deck da 12–15 slide generato dal prompt, **presentazione come UNICA fonte** per il podcast, annunci `slide N` su tutte le transizioni, sezioni da 45s in su. Gate `--min-anchor-coverage` (default 50%, variabile d'ambiente `MIN_ANCHOR_COVERAGE` per cambiarlo): la run si ferma se le transizioni annunciate sono sotto soglia. Con il flusso **assunto** (nessun riferimento riconoscibile) il gate non si applica: il video esce in modalità stimata — `--require-flow` e `--require-full-anchors` restano per chi vuole fermarsi sempre.
+- **Fonte unica**: genera il podcast dalla stessa presentazione che dai al programma.
+- **Ancore esplicite**: fai annunciare ogni transizione (*"passiamo alla slide 3"* / *"pagina 3"* / *"la prossima"*). Con tutte le transizioni annunciate la fiducia è **ALTO**; senza riferimenti riconoscibili il video esce comunque, ma in modalità stimata (usa `--require-flow` se vuoi fermarti in quel caso).
+- **Sezioni sviluppate**: ogni pagina deve avere parlato vero, non un elenco (altrimenti la slide scorre veloce: vedi `starved_slides` nel report).
+- **Non richiamare slide già trattate**: ripetere il numero di una pagina vecchia sposta il confine (misurato: fino a 85s su un podcast reale). Il prompt lo vieta e l'estrattore ignora i richiami, ma la prevenzione alla fonte resta la soluzione migliore.
 
-| Run | Slide | Ancore | Durata min | Fiducia | Frame-check | Dubbi manuali |
-|---|---|---|---|---|---|---|
-| 1 | 12 | 11/11 | 45s | ALTO | 12/12 | 2 (non allarmi) |
-| 2 | 15 | 13/14 | 58s | ALTO | 15/15 | 2 (non allarmi) |
-| 3 | 14 | 12/13 | 37s | ALTO | 14/14 | 2 (non allarmi) |
-| 4 | 15 | 13/14 | 58s | ALTO | 15/15 | **nessuno** |
-| 5 | 15 | 11/14 | 45s | ALTO | 15/15 | **nessuno** |
-
-Con la procedura sopra (tutte le transizioni annunciate) la fiducia è **ALTO**:
-i confini sono quelli pronunciati dal relatore, e il programma non ha dovuto
-stimarli dal contenuto. Quando qualche transizione **non** è annunciata, la
-fiducia si legge nel riepilogo finale (*"Quanto è sicuro il programma"*).
-
-Se i materiali seguono le regole (fonte unica, tutte le pagine annunciate, sezioni sviluppate), il risultato si ripete: non modificare prompt né soglie senza rieseguire `python -m unittest discover -s src -p "test_*.py"`.
-
-
-> **Consiglio**: nominare la slide quando si cambia argomento (*"passiamo alla slide 3"*) regala ancore deterministiche ad alta precisione. Senza di esse il semantico allinea comunque per contenuto, ma per stima. Prompt NotebookLM: [`PROMPT_PRESENTAZIONE (PREDEFINITO).md`](<PROMPT_PRESENTAZIONE (PREDEFINITO).md>).
->
-> ⚠️ **Il nemico non è dimenticare la slide: è richiamarla.** Se il conduttore
-> torna su una pagina già trattata e ne ripete il numero (*"guarda sempre slide 3,
-> applicano mercato"*), la pagina viene mostrata in ritardo e resta "appiccicata"
-> alla precedente per tutto quel tempo. Misurato su un podcast reale: 3 confini su 8
-> spostati di **74s, 85s e 53s**.
->
-> Oggi è risolto su due livelli. **Alla fonte**, il prompt dedicato vieta i
-> richiami e chiede di non ripetere mai un numero: è la soluzione vera, perché
-> previene il difetto invece di correggerlo. **In difesa**, l'estrattore qualifica
-> ogni menzione: distingue un conteggio quantificato (*"le 13 slide di questo
-> documento"*, che va ignorato) da un riferimento vero, e fra i riferimenti sceglie
-> la **prima** occorrenza, non l'ultima. Le due cose servono perché il semplice
-> "prima menzione" rotolava indietro il video di oltre un minuto nel caso del
-> conteggio, e su quel caso c'è un test dedicato
-> (`test_early_total_slide_count_does_not_poison_real_anchor`).
->
-> Se vedi `Slide richiamate più volte (richiamo ignorato...)` è un'informazione,
-> non un allarme: segnala che il podcast richiama delle pagine e che il programma
-> ha scelto il confine giusto ignorando il richiamo.
+Dettagli, tabella delle run verdi e baseline: [docs/qualita.md](docs/qualita.md) e [docs/verifica.md](docs/verifica.md). Prompt pronto: [`PROMPT_PRESENTAZIONE (PREDEFINITO).md`](<PROMPT_PRESENTAZIONE (PREDEFINITO).md>).
 
 
 
@@ -232,12 +199,12 @@ Questo README copre avvio rapido e uso quotidiano. Il resto e' in [`docs/`](docs
 | [`docs/flussi.md`](docs/flussi.md) | Due flussi di lavoro (e i loro avvisi) |
 | [`docs/comandi.md`](docs/comandi.md) | Comandi |
 | [`docs/verifica.md`](docs/verifica.md) | Verifica post-run: la prova sul materiale reale e `analysis_sync.py` |
+| [`docs/qualita.md`](docs/qualita.md) | Ricetta validata, run verdi e perché i richiami spostano i confini |
 | [`docs/diagrammi.md`](docs/diagrammi.md) | Diagrammi (archify) |
 | [`docs/struttura.md`](docs/struttura.md) | Struttura progetto |
 | [`docs/funzionamento.md`](docs/funzionamento.md) | Come funziona |
 | [`docs/troubleshooting.md`](docs/troubleshooting.md) | Troubleshooting |
-| [`docs/PIANO_OTTIMIZZAZIONI.md`](docs/PIANO_OTTIMIZZAZIONI.md) | Registro delle ottimizzazioni (batch 1→46: cosa è stato fatto e misurato) |
-
+| [`docs/PIANO_OTTIMIZZAZIONI.md`](docs/PIANO_OTTIMIZZAZIONI.md) | Registro delle decisioni di ottimizzazione (per batch) |
 | [`docs/sync-video-architecture.html`](docs/sync-video-architecture.html) | Diagramma architettura |
 
 > **Prova sul materiale vero**: `python src/scripts/prova_materiale_reale.py`
