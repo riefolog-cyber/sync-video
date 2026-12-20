@@ -147,23 +147,47 @@ def print_timing(
     tempi e leggevano il peso nella cache vera.
     """
     cd = cache_dir if cache_dir is not None else CACHE_DIR
-    # Una geometria sola: la riga di sezione arriva dal tema (ui.sezione), non
-    # da tre `log.info` con `"─" * 50` scritto a mano.
+    # Una geometria sola: la riga di sezione e il riquadro arrivano dal tema
+    # (ui), non da `"─" * 50` scritto a mano. La tabella sta in 66 colonne
+    # come il banner.
     log.info("\n" + ui.sezione("RIEPILOGO TEMPI"))
-    log.info("   OCR / Slide   │ %s", format_time(t_ocr))
-    log.info("   Trascrizione  │ %s", format_time(t_transcribe))
-    log.info("   Sincronizzaz. │ %s", format_time(t_sync))
+    bordo = ui.colora("│ ", ui.CIANO)
+
+    def riga_tempi(etichetta: str, secondi: float, *, forte: bool = False) -> str:
+        if forte:
+            return (
+                bordo
+                + ui.colora(f"{etichetta:<16}", ui.GRASSETTO, ui.CHIARO)
+                + ui.colora("│ ", ui.CIANO)
+                + ui.colora(format_time(secondi), ui.GRASSETTO, ui.CHIARO)
+            )
+        return bordo + ui.colora(f"{etichetta:<16}", ui.GRIGIO) + ui.colora("│ ", ui.CIANO) + format_time(secondi)
+
+    def riga_sub(etichetta: str, secondi: float) -> str:
+        # Sotto-voci (Embedding, Modello): spaziatura storica conservata,
+        # cosi' chi legge i log (e i test) ritrova le stesse etichette.
+        return (
+            bordo
+            + ui.colora("    └ ", ui.GRIGIO)
+            + ui.colora(f"{etichetta:<10}", ui.GRIGIO)
+            + ui.colora("│ ", ui.CIANO)
+            + format_time(secondi)
+        )
+
+    log.info("%s", riga_tempi("OCR / Slide", t_ocr))
+    log.info("%s", riga_tempi("Trascrizione", t_transcribe))
+    log.info("%s", riga_tempi("Sincronizzaz.", t_sync))
     if t_embed > 0:
-        log.info("     └ Embedding │ %s", format_time(t_embed))
+        log.info("%s", riga_sub("Embedding", t_embed))
     if t_model > 0:
-        log.info("     └ Modello   │ %s", format_time(t_model))
+        log.info("%s", riga_sub("Modello", t_model))
     if t_video > 0:
-        log.info("   Encoding Video│ %s", format_time(t_video))
+        log.info("%s", riga_tempi("Encoding Video", t_video))
     if t_verify > 0:
-        log.info("   Verifica frame│ %s", format_time(t_verify))
-    log.info("   ─────────────────────────")
-    log.info("   TOTALE         │ %s", format_time(t_total))
-    log.info("─" * 50)
+        log.info("%s", riga_tempi("Verifica frame", t_verify))
+    log.info("%s", ui.colora("├" + "─" * (ui.LARGHEZZA - 2) + "┤", ui.GRIGIO))
+    log.info("%s", riga_tempi("TOTALE", t_total, forte=True))
+    log.info("%s", ui.colora("╰" + "─" * (ui.LARGHEZZA - 2) + "╯", ui.CIANO))
     with suppress(Exception):
         from cache_maintenance import cache_disk_usage, format_bytes
 

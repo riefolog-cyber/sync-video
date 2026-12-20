@@ -268,261 +268,313 @@ def _voci_da_guardare(
     return [("Alcuni confini sono stimati dal contenuto.", "")]
 
 _CSS_RIEPILOGO = """
+/* "Aurora": un solo set di token per chiaro e scuro. Nuova geometria
+   (superfici piu' morbide, testata a scheda, dock sticky), stessi nomi di
+   classe: il resto del codice e i test li conoscono cosi'. */
 :root {
   color-scheme: dark light;
-  --bg: #070d1a;
-  --pannello: #0e1a30;
-  --pannello-alto: #14233f;
-  --bordo: #1e2e4c;
-  --bordo2: #2b4066;
-  --testo: #edf2fa;
-  --tenue: #98a8c3;
-  --accento: #4cc9f0;
-  --accento2: #818cf8;
-  --ok: #3ddc97;
-  --attesa: #ffc857;
-  --ko: #ff6b6b;
-  --prova: #b197fc;
-  --ancora: #38bdf8;
-  --stimata: #3a4d6e;
-  --raggio: 16px;
-  --ombra: 0 10px 30px rgba(0, 0, 0, .3);
+  --bg: #070b16;
+  --bg2: #0b1325;
+  --pannello: #101a30;
+  --pannello-alto: #16233e;
+  --bordo: #22314f;
+  --bordo2: #35496f;
+  --testo: #eef4ff;
+  --tenue: #9fb0cf;
+  --accento: #5eead4;
+  --accento2: #a78bfa;
+  --ok: #4ade80;
+  --attesa: #fbbf24;
+  --ko: #fb7185;
+  --prova: #c084fc;
+  --ancora: #2dd4bf;
+  --stimata: #33476a;
+  --raggio: 18px;
+  --ombra: 0 18px 44px rgba(2, 6, 18, .45);
+  --vetro: rgba(16, 26, 48, .82);
 }
-/* Nel tema chiaro i colori semantici sono piu' scuri: #3ddc97 su bianco
-   ha un contrasto di 2:1 e il testo delle pillole spariva. */
+/* Nel tema chiaro i colori semantici sono piu' scuri: #4ade80 su bianco
+   non si legge e il testo delle pillole spariva. */
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #f3f6fb; --pannello: #ffffff; --pannello-alto: #f7f9fd;
-    --bordo: #d9e2ef; --bordo2: #bccbe0;
-    --testo: #0c1626; --tenue: #50607a;
-    --accento: #0369a1; --accento2: #6d28d9;
-    --ok: #047857; --attesa: #b45309; --ko: #b91c1c; --prova: #6d28d9;
-    --ancora: #0284c7; --stimata: #c3cfe1;
-    --ombra: 0 10px 26px rgba(15, 23, 42, .08);
+    --bg: #f4f7fb; --bg2: #eaf1f9; --pannello: #ffffff; --pannello-alto: #f5f8fd;
+    --bordo: #dbe4f0; --bordo2: #bdcee3;
+    --testo: #0b1526; --tenue: #4c5b75;
+    --accento: #0f766e; --accento2: #6d28d9;
+    --ok: #047857; --attesa: #b45309; --ko: #be123c; --prova: #7c3aed;
+    --ancora: #0891b2; --stimata: #cdd8e8;
+    --ombra: 0 14px 34px rgba(15, 23, 42, .09);
+    --vetro: rgba(255, 255, 255, .86);
   }
 }
 /* Tema scelto a mano, senza una riga di script: tre radio nascosti e :has().
    Dove :has() non c'e' i pulsanti non fanno niente e resta il tema di
    sistema, che e' il default. */
 html:has(#tema-chiaro:checked) {
-  --bg: #f3f6fb; --pannello: #ffffff; --pannello-alto: #f7f9fd;
-  --bordo: #d9e2ef; --bordo2: #bccbe0;
-  --testo: #0c1626; --tenue: #50607a;
-  --accento: #0369a1; --accento2: #6d28d9;
-  --ok: #047857; --attesa: #b45309; --ko: #b91c1c; --prova: #6d28d9;
-  --ancora: #0284c7; --stimata: #c3cfe1;
-  --ombra: 0 10px 26px rgba(15, 23, 42, .08);
+  --bg: #f4f7fb; --bg2: #eaf1f9; --pannello: #ffffff; --pannello-alto: #f5f8fd;
+  --bordo: #dbe4f0; --bordo2: #bdcee3;
+  --testo: #0b1526; --tenue: #4c5b75;
+  --accento: #0f766e; --accento2: #6d28d9;
+  --ok: #047857; --attesa: #b45309; --ko: #be123c; --prova: #7c3aed;
+  --ancora: #0891b2; --stimata: #cdd8e8;
+  --ombra: 0 14px 34px rgba(15, 23, 42, .09);
+  --vetro: rgba(255, 255, 255, .86);
 }
 html:has(#tema-scuro:checked) {
-  --bg: #070d1a; --pannello: #0e1a30; --pannello-alto: #14233f;
-  --bordo: #1e2e4c; --bordo2: #2b4066;
-  --testo: #edf2fa; --tenue: #98a8c3;
-  --accento: #4cc9f0; --accento2: #818cf8;
-  --ok: #3ddc97; --attesa: #ffc857; --ko: #ff6b6b; --prova: #b197fc;
-  --ancora: #38bdf8; --stimata: #3a4d6e;
-  --ombra: 0 10px 30px rgba(0, 0, 0, .3);
+  --bg: #070b16; --bg2: #0b1325; --pannello: #101a30; --pannello-alto: #16233e;
+  --bordo: #22314f; --bordo2: #35496f;
+  --testo: #eef4ff; --tenue: #9fb0cf;
+  --accento: #5eead4; --accento2: #a78bfa;
+  --ok: #4ade80; --attesa: #fbbf24; --ko: #fb7185; --prova: #c084fc;
+  --ancora: #2dd4bf; --stimata: #33476a;
+  --ombra: 0 18px 44px rgba(2, 6, 18, .45);
+  --vetro: rgba(16, 26, 48, .82);
 }
 * { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
 body {
   margin: 0; color: var(--testo);
   background:
-    radial-gradient(1100px 520px at 8% -12%, rgba(76, 201, 240, .13), transparent 60%),
-    radial-gradient(900px 480px at 96% -6%, rgba(129, 140, 248, .11), transparent 55%),
-    var(--bg);
-  font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Display",
+    radial-gradient(1200px 620px at 10% -12%, color-mix(in srgb, var(--accento) 16%, transparent), transparent 62%),
+    radial-gradient(1000px 540px at 94% -8%, color-mix(in srgb, var(--accento2) 14%, transparent), transparent 58%),
+    linear-gradient(180deg, var(--bg), var(--bg2));
+  background-attachment: fixed;
+  font: 16px/1.62 ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Display",
     "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-main { max-width: 1060px; margin: 0 auto; padding: 44px 24px 80px; }
-h1 { font-size: clamp(1.9rem, 4.4vw, 2.75rem); line-height: 1.08; margin: 0 0 12px;
-  letter-spacing: -.03em; font-weight: 800; }
-h2 { display: flex; align-items: center; gap: 10px; font-size: .76rem; font-weight: 750;
-  letter-spacing: .14em; text-transform: uppercase; color: var(--tenue); margin: 0 0 18px; }
-h2::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%;
-  background: linear-gradient(135deg, var(--accento), var(--accento2)); }
+main { max-width: 1080px; margin: 0 auto; padding: 46px 24px 96px; }
+h1 { font-size: clamp(2rem, 4.6vw, 2.9rem); line-height: 1.05; margin: 0 0 12px;
+  letter-spacing: -.035em; font-weight: 820; }
+h2 { display: flex; align-items: center; gap: 10px; font-size: .74rem; font-weight: 760;
+  letter-spacing: .16em; text-transform: uppercase; color: var(--tenue); margin: 0 0 20px; }
+h2::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 3px;
+  background: linear-gradient(135deg, var(--accento), var(--accento2)); transform: rotate(45deg); }
 h2::after { content: ""; flex: 1; height: 1px;
   background: linear-gradient(90deg, var(--bordo), transparent); }
 code { font: .88em ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
-  background: color-mix(in srgb, var(--tenue) 16%, transparent); padding: .12em .42em;
-  border-radius: 6px; overflow-wrap: anywhere; }
+  background: color-mix(in srgb, var(--tenue) 15%, transparent); padding: .14em .46em;
+  border-radius: 7px; overflow-wrap: anywhere; }
 a:focus-visible, summary:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; }
-.occhiello { margin: 0 0 10px; color: var(--accento); font-size: .72rem;
-  letter-spacing: .18em; text-transform: uppercase; font-weight: 750; }
-.hero { display: grid; gap: 6px; border-left: 3px solid var(--bordo2); padding: 2px 0 2px 20px; }
-.hero[data-stato="ok"] { border-left-color: var(--ok); }
-.hero[data-stato="prova"] { border-left-color: var(--prova); }
-.hero[data-stato="manca"] { border-left-color: var(--attesa); }
-.hero[data-stato="ko"] { border-left-color: var(--ko); }
-.sorgenti { margin: 0 0 14px; color: var(--tenue); }
-.verdetto { margin: 0 0 8px; font-size: 1.08rem; font-weight: 650; letter-spacing: -.01em; line-height: 1.4; }
+.occhiello { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; color: var(--accento);
+  font-size: .72rem; letter-spacing: .18em; text-transform: uppercase; font-weight: 760; }
+/* Marchio: un tassello col triangolo "play", tutto in CSS (nessuna immagine). */
+.marchio { flex: none; display: inline-grid; place-items: center; width: 19px; height: 19px;
+  vertical-align: -4px; border-radius: 6px;
+  background: linear-gradient(135deg, var(--accento), var(--accento2));
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--accento) 40%, transparent); }
+.marchio::before { content: ""; width: 0; height: 0; margin-left: 2px;
+  border-left: 6px solid var(--bg); border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
+.hero { position: relative; display: grid; gap: 8px; padding: 30px 32px; overflow: hidden;
+  border: 1px solid var(--bordo); border-radius: calc(var(--raggio) + 6px);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--pannello-alto) 92%, transparent), var(--pannello));
+  box-shadow: var(--ombra); }
+.hero::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px;
+  background: linear-gradient(90deg, var(--bordo2), transparent); }
+.hero::after { content: ""; position: absolute; right: -90px; top: -130px; width: 300px; height: 300px;
+  border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accento) 16%, transparent), transparent 65%); }
+.hero > div { position: relative; }
+.hero[data-stato="ok"]::before { background: linear-gradient(90deg, var(--ok), var(--accento), transparent); }
+.hero[data-stato="prova"]::before { background: linear-gradient(90deg, var(--prova), var(--accento2), transparent); }
+.hero[data-stato="manca"]::before { background: linear-gradient(90deg, var(--attesa), var(--accento), transparent); }
+.hero[data-stato="ko"]::before { background: linear-gradient(90deg, var(--ko), var(--attesa), transparent); }
+.sorgenti { margin: 0 0 12px; color: var(--tenue); font-size: .95rem; }
+.verdetto { margin: 0 0 8px; font-size: 1.18rem; font-weight: 680; letter-spacing: -.012em;
+  line-height: 1.35; max-width: 62ch; }
 .sintesi { margin: 0; color: var(--tenue); }
-.sintesi b { color: var(--testo); font-weight: 700; }
+.sintesi b { color: var(--testo); font-weight: 720; }
 .meta { margin: 14px 0 0; color: var(--tenue); font-size: .9rem; }
-.meta a { color: var(--accento); font-weight: 600; text-decoration: none;
+.meta a { color: var(--accento); font-weight: 640; text-decoration: none;
   border-bottom: 1px solid color-mix(in srgb, var(--accento) 45%, transparent); }
 .meta a:hover { border-bottom-color: var(--accento); }
-.stato { display: inline-block; margin: 0; padding: .36rem .85rem; border-radius: 999px;
-  font-weight: 650; font-size: .88rem; border: 1px solid; line-height: 1.35; }
-.stato.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent);
-  border-color: color-mix(in srgb, var(--ok) 42%, transparent); }
-.stato.prova { color: var(--prova); background: color-mix(in srgb, var(--prova) 13%, transparent);
-  border-color: color-mix(in srgb, var(--prova) 42%, transparent); }
-.stato.manca { color: var(--attesa); background: color-mix(in srgb, var(--attesa) 13%, transparent);
-  border-color: color-mix(in srgb, var(--attesa) 42%, transparent); }
-.stato.ko { color: var(--ko); background: color-mix(in srgb, var(--ko) 13%, transparent);
-  border-color: color-mix(in srgb, var(--ko) 42%, transparent); }
-.motivo { margin: 16px 0 0; padding: .65rem 1rem; border-left: 3px solid var(--ko);
-  background: color-mix(in srgb, var(--ko) 10%, transparent); border-radius: 10px; font-size: .92rem; }
-/* Striscia sticky: stato a sinistra, sezioni e tema a destra. Una sola barra. */
-.striscia { position: sticky; top: 0; z-index: 5; display: flex; gap: 14px; align-items: center;
-  flex-wrap: wrap; margin: 20px 0 2px; padding: 12px 0;
-  background: var(--bg); background: color-mix(in srgb, var(--bg) 86%, transparent);
-  backdrop-filter: blur(10px); border-bottom: 1px solid var(--bordo); }
+.stato { display: inline-flex; align-items: center; gap: .45rem; margin: 0; padding: .4rem .9rem;
+  border-radius: 999px; font-weight: 680; font-size: .86rem; border: 1px solid; line-height: 1.35; }
+.stato::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.stato.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent);
+  border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.stato.prova { color: var(--prova); background: color-mix(in srgb, var(--prova) 12%, transparent);
+  border-color: color-mix(in srgb, var(--prova) 40%, transparent); }
+.stato.manca { color: var(--attesa); background: color-mix(in srgb, var(--attesa) 12%, transparent);
+  border-color: color-mix(in srgb, var(--attesa) 40%, transparent); }
+.stato.ko { color: var(--ko); background: color-mix(in srgb, var(--ko) 12%, transparent);
+  border-color: color-mix(in srgb, var(--ko) 40%, transparent); }
+.motivo { margin: 16px 0 0; padding: .7rem 1rem; border-left: 3px solid var(--ko);
+  background: color-mix(in srgb, var(--ko) 10%, transparent); border-radius: 12px; font-size: .92rem; }
+/* Dock sticky: stato a sinistra, sezioni al centro, tema a destra. Una barra sola. */
+.striscia { position: sticky; top: 12px; z-index: 5; display: flex; gap: 12px; align-items: center;
+  flex-wrap: wrap; margin: 24px 0 10px; padding: 10px 14px;
+  background: var(--vetro); backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid var(--bordo); border-radius: 999px; box-shadow: 0 12px 30px rgba(2, 6, 18, .22); }
 .striscia .stato { flex: none; }
 .nav { display: flex; gap: 6px; flex-wrap: wrap; margin: 0; padding: 0; }
-.nav a { color: var(--tenue); text-decoration: none; font-size: .82rem; font-weight: 600;
-  padding: .32rem .78rem; border: 1px solid var(--bordo); border-radius: 999px;
-  background: var(--pannello); transition: color .15s, border-color .15s, background .15s; }
-.nav a:hover { color: var(--testo); border-color: var(--bordo2); background: var(--pannello-alto); }
-.tema { display: flex; gap: 3px; margin-left: auto; align-items: center; padding: 3px;
-  border: 1px solid var(--bordo); border-radius: 999px; background: var(--pannello); }
+.nav a { color: var(--tenue); text-decoration: none; font-size: .82rem; font-weight: 640;
+  padding: .32rem .8rem; border: 1px solid transparent; border-radius: 999px;
+  transition: color .15s, border-color .15s, background .15s; }
+.nav a:hover { color: var(--testo); border-color: var(--bordo2);
+  background: color-mix(in srgb, var(--pannello-alto) 80%, transparent); }
+.tema { display: flex; gap: 2px; margin-left: auto; align-items: center; padding: 3px;
+  border: 1px solid var(--bordo); border-radius: 999px;
+  background: color-mix(in srgb, var(--pannello) 70%, transparent); }
 .tema input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.tema label { cursor: pointer; font-size: .78rem; color: var(--tenue); padding: .22rem .62rem;
+.tema label { cursor: pointer; font-size: .78rem; color: var(--tenue); padding: .22rem .64rem;
   border-radius: 999px; transition: color .15s, background .15s; }
 .tema label:hover { color: var(--testo); }
 .tema input:focus-visible + label { outline: 2px solid var(--accento); outline-offset: 2px; }
-.tema input:checked + label { color: var(--testo);
-  background: color-mix(in srgb, var(--accento) 18%, transparent); }
-.kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; margin-top: 24px; }
+.tema input:checked + label { color: #fff; font-weight: 650;
+  background: linear-gradient(135deg, var(--accento), var(--accento2)); }
+.kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: 12px; margin-top: 26px; }
 .scheda { position: relative; overflow: hidden; background: var(--pannello); border: 1px solid var(--bordo);
-  border-radius: var(--raggio); padding: 13px 14px 14px; box-shadow: var(--ombra);
-  transition: transform .15s, border-color .15s; }
-.scheda:hover { transform: translateY(-1px); border-color: var(--bordo2); }
-.scheda::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px;
-  background: linear-gradient(180deg, var(--accento), var(--accento2)); opacity: .75; }
-.scheda .etichetta { display: block; color: var(--tenue); font-size: .66rem; font-weight: 650;
-  letter-spacing: .07em; text-transform: uppercase; }
-.scheda .valore { display: block; margin-top: 5px; font-size: 1.32rem; font-weight: 780;
-  letter-spacing: -.025em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  border-radius: var(--raggio); padding: 15px 16px 16px; box-shadow: var(--ombra);
+  transition: transform .16s, border-color .16s; }
+.scheda:hover { transform: translateY(-2px); border-color: var(--bordo2); }
+.scheda::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 2px;
+  background: linear-gradient(90deg, var(--accento), var(--accento2)); opacity: .85; }
+.scheda .etichetta { display: block; color: var(--tenue); font-size: .66rem; font-weight: 660;
+  letter-spacing: .09em; text-transform: uppercase; }
+.scheda .valore { display: block; margin-top: 6px; font-size: 1.42rem; font-weight: 800;
+  letter-spacing: -.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 section { margin-top: 26px; }
 .blocco { background: var(--pannello); border: 1px solid var(--bordo); border-radius: var(--raggio);
-  padding: 22px 24px; box-shadow: var(--ombra); }
+  padding: 24px 26px; box-shadow: var(--ombra), inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent); }
 /* Dashboard: a sinistra il tempo e la misura, a destra cosa guardare e i costi. */
-.griglia { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
-  gap: 20px; align-items: start; margin-top: 22px; }
+.griglia { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 22px; align-items: start; margin-top: 24px; }
 @media (max-width: 920px) { .griglia { grid-template-columns: 1fr; } }
-.colonna { display: grid; gap: 20px; align-content: start; }
+.colonna { display: grid; gap: 22px; align-content: start; }
 .griglia section { margin-top: 0; }
 .nota-vuota { margin: 0; color: var(--tenue); }
 /* Quanto e' misurato: anello delle ancore e verifica del video. */
-.salute { display: grid; grid-template-columns: auto 1fr; gap: 24px; align-items: center; }
-@media (max-width: 560px) { .salute { grid-template-columns: 1fr; justify-items: start; } }
-.anello { width: 126px; height: 126px; border-radius: 50%; position: relative; display: grid;
+.salute { display: grid; grid-template-columns: auto 1fr; gap: 26px; align-items: center; }
+@media (max-width: 560px) {
+  .salute { grid-template-columns: 1fr; justify-items: start; }
+  main { padding: 28px 16px 64px; }
+  .hero { padding: 22px 20px; }
+}
+.anello { width: 132px; height: 132px; border-radius: 50%; position: relative; display: grid;
   place-items: center; flex: none;
   background: conic-gradient(var(--ok) calc(var(--pct) * 1%), var(--bordo) 0);
-  box-shadow: 0 0 0 1px var(--bordo); }
-.anello::before { content: ""; position: absolute; inset: 13px; border-radius: 50%; background: var(--pannello); }
-.anello strong { position: relative; font-size: 1.42rem; font-weight: 800; letter-spacing: -.04em;
+  box-shadow: 0 0 0 1px var(--bordo), 0 12px 26px color-mix(in srgb, var(--ok) 22%, transparent); }
+.anello::before { content: ""; position: absolute; inset: 13px; border-radius: 50%; background: var(--pannello);
+  box-shadow: inset 0 0 0 1px var(--bordo); }
+.anello strong { position: relative; font-size: 1.5rem; font-weight: 820; letter-spacing: -.04em;
   font-variant-numeric: tabular-nums; }
 .salute p { margin: 0 0 6px; }
 .salute .nota, .frame .nota { color: var(--tenue); font-size: .88rem; margin: 0; line-height: 1.5; }
-.frame { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--bordo); }
+.frame { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--bordo); }
 .frame.nudo { margin-top: 0; padding: 0; border-top: 0; }
-.barra-frame { height: 8px; border-radius: 999px; background: var(--bordo); overflow: hidden; margin: 8px 0; }
+.barra-frame { height: 9px; border-radius: 999px; background: var(--bordo); overflow: hidden; margin: 10px 0; }
 .barra-frame i { display: block; height: 100%; border-radius: 999px;
   background: linear-gradient(90deg, var(--ok), var(--accento)); }
 /* Riga di tempo in SVG: le posizioni sono numeri, non percentuali di flex. */
-.tempo-svg { display: block; width: 100%; height: auto; margin-top: 2px; overflow: visible; }
-.tempo-svg .segmento { stroke: var(--bg); stroke-width: 1.2; transition: opacity .15s; }
+.tempo-svg { display: block; width: 100%; height: auto; margin-top: 4px; overflow: visible; }
+.tempo-svg .segmento { stroke: var(--bg); stroke-width: 1.5; transition: opacity .15s; }
 .tempo-svg .segmento.ancora { fill: var(--ancora); }
 .tempo-svg .segmento.stimata { fill: var(--stimata); }
-.tempo-svg a:hover .segmento, .tempo-svg .segmento:hover { opacity: .82; }
-.tempo-svg .verdetto-disallineata { stroke: var(--ko); stroke-width: 3; }
-.tempo-svg .verdetto-incerto { stroke: var(--attesa); stroke-width: 3; }
-.tempo-svg .numero { font-size: 12.5px; font-weight: 800; fill: #04121f; pointer-events: none;
+.tempo-svg a:hover .segmento, .tempo-svg .segmento:hover { opacity: .85; }
+.tempo-svg .verdetto-disallineata { stroke: var(--ko); stroke-width: 3.5; }
+.tempo-svg .verdetto-incerto { stroke: var(--attesa); stroke-width: 3.5; }
+.tempo-svg .numero { font-size: 12.5px; font-weight: 820; fill: #04121f; pointer-events: none;
   font-variant-numeric: tabular-nums; }
 .tempo-svg .numero.stimata { fill: var(--testo); }
-.tempo-svg .scarto { fill: var(--ko); opacity: .9; }
-.tempo-svg .marker { stroke: var(--attesa); stroke-width: 2; opacity: .95; }
+.tempo-svg .scarto { fill: var(--ko); opacity: .95; }
+.tempo-svg .marker { stroke: var(--attesa); stroke-width: 2.2; opacity: .95; }
 .tempo-svg .punto { fill: var(--attesa); }
 .tempo-svg line { stroke: var(--bordo2); stroke-width: 1; }
 .tempo-svg text.tacca { fill: var(--tenue); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .tempo-svg a { text-decoration: none; }
 .tempo-svg a:focus-visible { outline: none; }
 .tempo-svg a:focus-visible rect { stroke: var(--accento); stroke-width: 3; }
-.legenda-timeline { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0 0;
+.legenda-timeline { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 14px 0 0;
   color: var(--tenue); font-size: .82rem; }
-.chiave { display: inline-block; width: 11px; height: 11px; border-radius: 3px;
+.chiave { display: inline-block; width: 11px; height: 11px; border-radius: 4px;
   margin-right: 6px; vertical-align: -1px; }
 .chiave.ancora { background: var(--ancora); }
 .chiave.stimata { background: var(--stimata); }
 .chiave.ko { background: transparent; box-shadow: inset 0 0 0 2px var(--ko); }
 .chiave.attesa { background: transparent; box-shadow: inset 0 0 0 2px var(--attesa); }
 /* Elenco delle slide: la stessa sequenza della riga di tempo, in tabella. */
-.elenco { margin: 16px 0 0; border-top: 1px solid var(--bordo); padding-top: 12px; }
-.elenco summary { cursor: pointer; color: var(--tenue); font-size: .84rem; font-weight: 600; }
+.elenco { margin: 18px 0 0; border-top: 1px solid var(--bordo); padding-top: 14px; }
+.elenco summary { cursor: pointer; color: var(--tenue); font-size: .84rem; font-weight: 640; }
 .elenco summary:hover { color: var(--testo); }
 .elenco table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: .86rem;
   font-variant-numeric: tabular-nums; }
-.elenco th, .elenco td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--bordo); }
-.elenco thead th { color: var(--tenue); font-size: .68rem; letter-spacing: .08em;
-  text-transform: uppercase; font-weight: 650; }
-.elenco tbody th { font-weight: 700; width: 3.2em; }
+.elenco th, .elenco td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--bordo); }
+.elenco tbody tr:nth-child(odd) { background: color-mix(in srgb, var(--pannello-alto) 55%, transparent); }
+.elenco thead th { color: var(--tenue); font-size: .68rem; letter-spacing: .09em;
+  text-transform: uppercase; font-weight: 660; }
+.elenco tbody th { font-weight: 760; width: 3.2em; }
 .elenco tbody tr:last-child th, .elenco tbody tr:last-child td { border-bottom: 0; }
-.dubbi { margin: 0; padding-left: 20px; }
-.dubbi li { margin: 8px 0; }
+.dubbi { margin: 0; padding-left: 22px; }
+.dubbi li { margin: 10px 0; }
 .dubbi li:last-child { margin-bottom: 0; }
-.dubbi.nessuno { list-style: none; padding: 12px 14px; color: var(--ok); font-weight: 600;
+.dubbi.nessuno { list-style: none; padding: 14px 16px; color: var(--ok); font-weight: 650;
   background: color-mix(in srgb, var(--ok) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ok) 32%, transparent); border-radius: 12px; }
+  border: 1px solid color-mix(in srgb, var(--ok) 34%, transparent); border-radius: 14px; }
 .dubbi.nessuno li { margin: 0; }
-.dubbi .suggerimento { display: block; margin-top: 4px; color: var(--tenue);
-  font-size: .87rem; line-height: 1.45; }
+.dubbi .suggerimento { display: block; margin-top: 6px; padding: 6px 10px; border-left: 2px solid var(--bordo2);
+  color: var(--tenue); font-size: .87rem; line-height: 1.5;
+  background: color-mix(in srgb, var(--pannello-alto) 55%, transparent); border-radius: 0 8px 8px 0; }
 .tempi { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .tempi li { display: grid; grid-template-columns: minmax(90px, 128px) 1fr 64px; align-items: center; gap: 12px; }
-.tempi .traccia { height: 8px; border-radius: 999px; background: var(--bordo); overflow: hidden; }
+.tempi .traccia { height: 9px; border-radius: 999px; background: var(--bordo); overflow: hidden; }
 .tempi .barra { display: block; height: 100%; border-radius: 999px;
   background: linear-gradient(90deg, var(--accento), var(--accento2)); }
 .tempi .cifra { text-align: right; color: var(--tenue); font-variant-numeric: tabular-nums; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .chips li { background: var(--pannello-alto); border: 1px solid var(--bordo); border-radius: 999px;
-  padding: .26rem .7rem; font-size: .84rem; }
-.leggi { margin-top: 44px; padding-top: 18px; border-top: 1px solid var(--bordo);
-  color: var(--tenue); font-size: .86rem; }
-.leggi summary { cursor: pointer; color: var(--testo); font-weight: 650; margin-bottom: 8px; }
+  padding: .28rem .75rem; font-size: .84rem; }
+.leggi { margin-top: 46px; padding: 18px 22px; border: 1px dashed var(--bordo2); border-radius: var(--raggio);
+  color: var(--tenue); font-size: .86rem; background: color-mix(in srgb, var(--pannello) 55%, transparent); }
+.leggi summary { cursor: pointer; color: var(--testo); font-weight: 660; margin-bottom: 8px; }
 .leggi p { margin: 6px 0; max-width: 78ch; }
 /* Intestazione che si ripete su OGNI pagina stampata (position: fixed). */
 .stampa { display: none; }
 /* Copertina di stampa: una pagina di apertura, poi il contenuto. */
 .copertina { display: none; }
-.copertina-meta { margin: 6px 0 14px; color: var(--tenue); font-size: 1.05rem; }
+.copertina-meta { margin: 8px 0 16px; color: var(--tenue); font-size: 1.05rem; }
+/* Alto contrasto di sistema (Windows): i colori imposti dal tema grafico
+   vincono su tutto; qui si usano solo i colori di sistema, senza decorazioni. */
+@media (forced-colors: active) {
+  .scheda, .blocco, .stato, .nav a, .tema, .leggi, .dubbi.nessuno { border: 1px solid CanvasText; }
+  .anello { background: none; border: 3px solid Highlight; box-shadow: none; }
+  .anello::before { display: none; }
+  .tempo-svg .segmento.ancora { fill: Highlight; }
+  .tempo-svg .segmento.stimata { fill: GrayText; }
+  .tempo-svg .numero, .tempo-svg .numero.stimata { fill: CanvasText; }
+  .tempi .barra, .barra-frame i, .marchio { background: Highlight; }
+  .scheda::before, .hero::before, .hero::after { display: none; }
+  .tema input:checked + label { background: Highlight; color: HighlightText; }
+}
 @media print {
   /* Anche col tema di sistema scuro la carta e' bianca: qui i colori tornano
      quelli del tema chiaro, o titoli e pillole restano chiari sul foglio. */
   :root, html:has(#tema-chiaro:checked), html:has(#tema-scuro:checked) {
-    --bg: #fff; --pannello: #fff; --pannello-alto: #fff;
+    --bg: #fff; --bg2: #fff; --pannello: #fff; --pannello-alto: #fff;
     --bordo: #cbd5e1; --bordo2: #94a3b8;
     --testo: #000; --tenue: #475569;
     --accento: #0c5c8a; --accento2: #4c3db8;
     --ok: #06634a; --attesa: #8a4b06; --ko: #9b1c1c; --prova: #4c3db8;
     --ancora: #0b6fa4; --stimata: #cbd5e1;
-    --ombra: none;
+    --ombra: none; --vetro: transparent;
   }
-  @page { margin: 14mm; }
+  @page { margin: 15mm 14mm; }
   body { background: #fff; color: #000; }
   .stampa { display: block; position: fixed; top: 0; left: 0; right: 0;
-    border-bottom: 1px solid #ccc; padding-bottom: 2mm; font-size: 9pt; color: #444; }
-  .copertina { display: block; break-after: page; min-height: 55vh; padding-top: 8mm; }
-  .copertina h1 { font-size: 2.4rem; }
+    border-bottom: 1px solid #cbd5e1; padding-bottom: 2mm; font-size: 9pt; color: #444; }
+  .copertina { display: block; break-after: page; min-height: 60vh; padding-top: 10mm; }
+  .copertina h1 { font-size: 2.5rem; }
   main { padding-top: 10mm; max-width: none; }
-  .hero { border-left: 0; padding-left: 0; }
+  .hero { border: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+  .hero::before, .hero::after { display: none; }
   .striscia { display: none; }
   .tema { display: none; }
   .elenco { display: none; }
+  .leggi { border-style: solid; }
   .griglia { grid-template-columns: 1fr; }
   /* Senza questo, stampanti e "risparmia inchiostro" azzerano i riempimenti
      dell'SVG e le pillole: il foglio resterebbe senza barre e senza stato. */
-  .stato, .tempo-svg, .anello, .barra-frame i {
+  .stato, .tempo-svg, .anello, .barra-frame i, .chiave, .marchio {
     -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .blocco, .scheda, .tempo-svg, .chips li { box-shadow: none; }
   .blocco, .scheda { border-color: #ccc; }
@@ -530,6 +582,7 @@ section { margin-top: 26px; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
+  html { scroll-behavior: auto; }
 }
 """
 
@@ -1186,6 +1239,8 @@ def riepilogo_html(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="sync-video">
 <meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#070b16" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f7fb" media="(prefers-color-scheme: light)">
 <meta http-equiv="Content-Security-Policy"
       content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>Riepilogo · {titolo}</title>
@@ -1193,9 +1248,9 @@ def riepilogo_html(
 </head>
 <body>
 <main>
-<div class="stampa">Sync Video · Riepilogo · <span>{titolo}</span></div>
+<div class="stampa"><span class="marchio" aria-hidden="true"></span>Sync Video · Riepilogo · <span>{titolo}</span></div>
 <section class="copertina">
-<p class="occhiello">Sync Video · riepilogo della lezione</p>
+<p class="occhiello"><span class="marchio" aria-hidden="true"></span>Sync Video · riepilogo della lezione</p>
 <h1>Riepilogo della lezione</h1>
 <p class="copertina-meta">{meta_html}</p>
 <p class="verdetto">{_esc(verdetto)}</p>
@@ -1205,7 +1260,7 @@ def riepilogo_html(
 </section>
 <header class="hero" data-stato="{stato}">
 <div>
-<p class="occhiello">Sync Video · riepilogo della lezione</p>
+<p class="occhiello"><span class="marchio" aria-hidden="true"></span>Sync Video · riepilogo della lezione</p>
 <h1>Riepilogo della lezione</h1>
 <p class="sorgenti">{sorgenti_html}</p>
 <p class="verdetto">{_esc(verdetto)}</p>

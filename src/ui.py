@@ -12,8 +12,8 @@ Regole:
   pipe, suite di test) o quando `NO_COLOR` e' impostata: un log su file non
   deve contenere ESC.
 - Solo caratteri che `chcp 65001` (lo impostano tutti i `.bat`) renderizza:
-  ``─ │ ╭ ╮ ╰ ╯``, gli stessi che ``pipeline_report.print_timing`` usa da
-  sempre.
+  ``─ │ ╭ ╮ ╰ ╯ ├ ┤ •``, gli stessi che ``pipeline_report.print_timing`` usa
+  da sempre (piu' il pallino ``•`` dei dettagli nel banner).
 
 Nessuna dipendenza: il tema e' puro testo.
 """
@@ -36,6 +36,9 @@ RESET = "\033[0m"
 GRASSETTO = "\033[1m"
 GRIGIO = "\033[90m"
 CIANO = "\033[36m"
+# Titolo del banner: bianco brillante, stacca dal bordo ciano anche su
+# console con palette scura.
+CHIARO = "\033[97m"
 # Usati dal formatter del log (config._LivelloColorato).
 GIALLO = "\033[33m"
 ROSSO = "\033[31m"
@@ -113,26 +116,40 @@ def banner(titolo: str, sottotitolo: str = "", dettagli: Sequence[str] = ()) -> 
     di colore non contano) e i dettagli troppo lunghi vengono troncati con
     ``…``: il banner non deve mai andare a capo, altrimenti il riquadro si
     sfascia in un terminale stretto.
+
+    Struttura: bordo superiore, titolo (in evidenza), sottotitolo, una riga di
+    separazione interna e i dettagli con un pallino d'accento. La riga di
+    separazione c'e' solo se ci sono dettagli da separare.
     """
     interno = LARGHEZZA - 4  # "│ " + contenuto + " │"
     righe = [colora("╭" + "─" * (LARGHEZZA - 2) + "╮", CIANO)]
 
-    def contenuto(testo: str, *codici: str) -> str:
-        visibile = _tronca(testo, interno)
-        riempimento = " " * (interno - len(visibile))
-        return colora("│ ", CIANO) + colora(visibile, *codici) + riempimento + colora(" │", CIANO)
+    def contenuto(testo: str, *codici: str, pallino: bool = False) -> str:
+        prefisso = "• " if pallino else ""
+        visibile = _tronca(testo, interno - len(prefisso))
+        # La larghezza si misura sul SOLO testo visibile: il prefisso colorato
+        # porta codici ANSI che non occupano colonne.
+        riempimento = " " * (interno - len(prefisso) - len(visibile))
+        testa = colora("│ ", CIANO) + (colora(prefisso, CIANO) if prefisso else "")
+        return testa + colora(visibile, *codici) + riempimento + colora(" │", CIANO)
 
-    righe.append(contenuto(titolo, GRASSETTO))
+    righe.append(contenuto(titolo, GRASSETTO, CHIARO))
     if sottotitolo:
         righe.append(contenuto(sottotitolo, GRIGIO))
-    for dettaglio in dettagli:
-        righe.append(contenuto(dettaglio, GRIGIO))
+    if dettagli:
+        righe.append(colora("├" + "─" * (LARGHEZZA - 2) + "┤", GRIGIO))
+        for dettaglio in dettagli:
+            righe.append(contenuto(dettaglio, GRIGIO, pallino=True))
     righe.append(colora("╰" + "─" * (LARGHEZZA - 2) + "╯", CIANO))
     return "\n".join(righe)
 
 
 def sezione(titolo: str, *, larghezza: int = LARGHEZZA) -> str:
-    """Riga di separazione col titolo: ``── TITOLO ─────…``."""
+    """Riga di separazione col titolo: ``── TITOLO ─────…``.
+
+    Il titolo va in grassetto; con i colori spenti la riga e' esattamente il
+    testo di sempre (i test e i log su file non cambiano).
+    """
     testa = f"── {titolo} "
     coda = "─" * max(0, larghezza - len(testa))
-    return colora(testa + coda, CIANO)
+    return colora("── ", CIANO) + colora(titolo, GRASSETTO, CHIARO) + colora(" " + coda, CIANO)
