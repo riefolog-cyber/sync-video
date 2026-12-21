@@ -46,11 +46,17 @@ def _model_dirs(cache_dir: Path) -> list[str]:
     anche i modelli non ancora noti al momento della scrittura di questo modulo.
     """
     trovati: list[str] = []
-    if (cache_dir / EMBEDDING_MODEL_DIR).is_dir():
-        trovati.append(EMBEDDING_MODEL_DIR)
+    with contextlib.suppress(OSError):
+        embedding = cache_dir / EMBEDDING_MODEL_DIR
+        if embedding.is_dir() and not embedding.is_symlink():
+            trovati.append(EMBEDDING_MODEL_DIR)
     with contextlib.suppress(OSError):
         trovati.extend(
-            sorted(p.name for p in cache_dir.iterdir() if p.is_dir() and p.name.startswith(OPENVINO_MODEL_PREFIX))
+            sorted(
+                p.name
+                for p in cache_dir.iterdir()
+                if p.is_dir() and not p.is_symlink() and p.name.startswith(OPENVINO_MODEL_PREFIX)
+            )
         )
     return trovati
 
@@ -67,6 +73,10 @@ def _dir_size(cartella: Path) -> int:
     try:
         for f in cartella.rglob("*"):
             try:
+                # Un symlink punta fuori dalla cache: contarlo (o seguirlo)
+                # farebbe dire a --cache-du un peso che non e' suo.
+                if f.is_symlink():
+                    continue
                 if f.is_file():
                     totale += f.stat().st_size
             except OSError:
@@ -92,7 +102,8 @@ def cache_disk_usage(cache_dir: Path) -> list[tuple[str, int]]:
             if voce.is_dir() and not voce.is_symlink():
                 righe.append((voce.name + "/", _dir_size(voce)))
             else:
-                righe.append((voce.name, voce.stat().st_size))
+                # lstat: per un symlink conta il link, non il file puntato.
+                righe.append((voce.name, voce.lstat().st_size))
     righe.sort(key=lambda r: r[1], reverse=True)
     return righe
 
@@ -259,7 +270,11 @@ def clean_cache(
         for cartella in dict.fromkeys(cartelle_modelli):
             if cartella.exists():
                 try:
-                    peso = sum(f.stat().st_size for f in cartella.rglob("*") if f.is_file())
+                    peso = sum(
+                        f.stat().st_size
+                        for f in cartella.rglob("*")
+                        if f.is_file() and not f.is_symlink()
+                    )
                 except OSError:
                     peso = 0
                 shutil.rmtree(cartella, ignore_errors=True)

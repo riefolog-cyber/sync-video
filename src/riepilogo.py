@@ -19,6 +19,7 @@ import html
 import json
 import math
 import time
+from collections import deque
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 from urllib.parse import quote
@@ -90,9 +91,9 @@ def _tutte_ancorate(anchors: object) -> bool:
     return transitions > 0 and anchored >= transitions and not senza
 
 
-def _dubbi(anchors: dict[str, Any]) -> list[str]:
-    """I confini in cui l'annuncio e il video non coincidono."""
-    righe: list[str] = []
+def _dubbi_voci(anchors: dict[str, Any]) -> list[tuple[str, int, float]]:
+    """I confini dubbi come ``(riga, slide, secondo_dove_guardare)``."""
+    righe: list[tuple[str, int, float]] = []
     for item in _lista_sicura(anchors.get("mentions_off")):
         if not isinstance(item, dict):
             continue
@@ -108,7 +109,7 @@ def _dubbi(anchors: dict[str, Any]) -> list[str]:
         )
         if item.get("preview"):
             riga += f" (anteprima: {item['preview']})"
-        righe.append(riga)
+        righe.append((riga, slide, declared))
     return righe
 
 
@@ -200,7 +201,10 @@ def _pagine_mai_discusse(notes: dict[str, Any]) -> list[tuple[int, float, str]]:
 
 
 def _voci_da_guardare(
-    pagine: int, anchors: dict[str, Any], notes: dict[str, Any]
+    pagine: int,
+    anchors: dict[str, Any],
+    notes: dict[str, Any],
+    video_per_link: str = "",
 ) -> list[tuple[str, str]]:
     """Le righe di "Cosa guardare a mano" con il suggerimento pratico.
 
@@ -219,8 +223,19 @@ def _voci_da_guardare(
                 "Guarda l'ultimo tratto del video a occhio: il parlato non lo copre.",
             )
         )
-    for riga in _dubbi(anchors):
-        voci.append((riga, _SUGGERIMENTO_REVIEW))
+    for riga, slide, secondo in _dubbi_voci(anchors):
+        suggerimento = _SUGGERIMENTO_REVIEW
+        if video_per_link:
+            suggerimento += (
+                " <a href=\""
+                + _esc_attr(_href_tempo(video_per_link, secondo))
+                + "\" title=\""
+                + _esc_attr(f"Apri il video al minuto {format_time(secondo)} (slide {slide})")
+                + "\">"
+                + _esc(f"Guarda il punto a {format_time(secondo)}")
+                + "</a>."
+            )
+        voci.append((riga, suggerimento))
     for slide, naturale, minimo in _pagine_poco_parlate(notes):
         if naturale > 0 and minimo > 0:
             testo = (
@@ -268,68 +283,69 @@ def _voci_da_guardare(
     return [("Alcuni confini sono stimati dal contenuto.", "")]
 
 _CSS_RIEPILOGO = """
-/* "Prisma": un solo set di token per chiaro e scuro. Geometria editoriale:
-   spigoli netti, bordo d'accento, righe a doppio tratto; stessi nomi di
-   classe del resto del codice. */
+/* "Faro": un solo set di token per chiaro e scuro. Geometria a lanterna:
+   spigoli morbidi, fasce d'accento, luce calda e verde mare; stessi nomi di
+   classe del resto del codice. Niente blur fisso: lo scorrimento resta fluido
+   anche su computer modesti. */
 :root {
   color-scheme: dark light;
-  --bg: #0b0d17;
-  --bg2: #111427;
-  --pannello: #151a2e;
-  --pannello-alto: #1e2540;
-  --bordo: #2b3557;
-  --bordo2: #43527f;
-  --testo: #f4f2ff;
-  --tenue: #aab4d4;
-  --accento: #ffb86b;
-  --accento2: #7dd3fc;
-  --ok: #5eead4;
-  --attesa: #fde047;
-  --ko: #fb7185;
-  --prova: #c4b5fd;
-  --ancora: #f6bd60;
-  --su-ancora: #0b0d17;
-  --stimata: #334166;
-  --raggio: 14px;
-  --ombra: 0 20px 48px rgba(0, 0, 0, .42);
-  --vetro: rgba(21, 26, 46, .86);
+  --bg: #07131a;
+  --bg2: #0b1d27;
+  --pannello: #102631;
+  --pannello-alto: #173542;
+  --bordo: #254b5a;
+  --bordo2: #3f7486;
+  --testo: #f6f4ec;
+  --tenue: #aec3c9;
+  --accento: #ffb454;
+  --accento2: #5eead4;
+  --ok: #7ce8b0;
+  --attesa: #ffd166;
+  --ko: #ff8b8b;
+  --prova: #c9b8ff;
+  --ancora: #ffcf70;
+  --su-ancora: #07131a;
+  --stimata: #33505b;
+  --raggio: 18px;
+  --ombra: 0 18px 40px rgba(0, 0, 0, .42);
+  --vetro: rgba(11, 29, 39, .95);
 }
 /* Nel tema chiaro i colori semantici sono piu' scuri: le tinte vive su carta
    bianca non si leggono e il testo delle pillole spariva. */
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #fbf8f2; --bg2: #f3ede2; --pannello: #ffffff; --pannello-alto: #f8f4ec;
-    --bordo: #e3d9c8; --bordo2: #c8b89e;
-    --testo: #201a14; --tenue: #62584c;
-    --accento: #b45309; --accento2: #0e7490;
-    --ok: #047857; --attesa: #a16207; --ko: #be123c; --prova: #6d28d9;
-    --ancora: #0f766e; --su-ancora: #ffffff; --stimata: #c9bfae;
-    --ombra: 0 16px 36px rgba(52, 39, 20, .12);
-    --vetro: rgba(255, 255, 255, .88);
+    --bg: #fbf7ef; --bg2: #f2eadc; --pannello: #ffffff; --pannello-alto: #f9f4e9;
+    --bordo: #e2d6c2; --bordo2: #c8b699;
+    --testo: #1c1914; --tenue: #5b5347;
+    --accento: #9a4b00; --accento2: #0f6f75;
+    --ok: #0b6b4f; --attesa: #8a5a00; --ko: #b3243c; --prova: #5b3fc4;
+    --ancora: #8f4a06; --su-ancora: #ffffff; --stimata: #cbbdab;
+    --ombra: 0 14px 30px rgba(56, 43, 22, .12);
+    --vetro: rgba(255, 255, 255, .96);
   }
 }
 /* Tema scelto a mano, senza una riga di script: radio nascosti e :has().
    Dove :has() non c'e' i pulsanti non fanno niente e resta il tema di
    sistema, che e' il default. */
 html:has(#tema-chiaro:checked) {
-  --bg: #fbf8f2; --bg2: #f3ede2; --pannello: #ffffff; --pannello-alto: #f8f4ec;
-  --bordo: #e3d9c8; --bordo2: #c8b89e;
-  --testo: #201a14; --tenue: #62584c;
-  --accento: #b45309; --accento2: #0e7490;
-  --ok: #047857; --attesa: #a16207; --ko: #be123c; --prova: #6d28d9;
-  --ancora: #0f766e; --su-ancora: #ffffff; --stimata: #c9bfae;
-  --ombra: 0 16px 36px rgba(52, 39, 20, .12);
-  --vetro: rgba(255, 255, 255, .88);
+  --bg: #fbf7ef; --bg2: #f2eadc; --pannello: #ffffff; --pannello-alto: #f9f4e9;
+  --bordo: #e2d6c2; --bordo2: #c8b699;
+  --testo: #1c1914; --tenue: #5b5347;
+  --accento: #9a4b00; --accento2: #0f6f75;
+  --ok: #0b6b4f; --attesa: #8a5a00; --ko: #b3243c; --prova: #5b3fc4;
+  --ancora: #8f4a06; --su-ancora: #ffffff; --stimata: #cbbdab;
+  --ombra: 0 14px 30px rgba(56, 43, 22, .12);
+  --vetro: rgba(255, 255, 255, .96);
 }
 html:has(#tema-scuro:checked) {
-  --bg: #0b0d17; --bg2: #111427; --pannello: #151a2e; --pannello-alto: #1e2540;
-  --bordo: #2b3557; --bordo2: #43527f;
-  --testo: #f4f2ff; --tenue: #aab4d4;
-  --accento: #ffb86b; --accento2: #7dd3fc;
-  --ok: #5eead4; --attesa: #fde047; --ko: #fb7185; --prova: #c4b5fd;
-  --ancora: #f6bd60; --su-ancora: #0b0d17; --stimata: #334166;
-  --ombra: 0 20px 48px rgba(0, 0, 0, .42);
-  --vetro: rgba(21, 26, 46, .86);
+  --bg: #07131a; --bg2: #0b1d27; --pannello: #102631; --pannello-alto: #173542;
+  --bordo: #254b5a; --bordo2: #3f7486;
+  --testo: #f6f4ec; --tenue: #aec3c9;
+  --accento: #ffb454; --accento2: #5eead4;
+  --ok: #7ce8b0; --attesa: #ffd166; --ko: #ff8b8b; --prova: #c9b8ff;
+  --ancora: #ffcf70; --su-ancora: #07131a; --stimata: #33505b;
+  --ombra: 0 18px 40px rgba(0, 0, 0, .42);
+  --vetro: rgba(11, 29, 39, .95);
 }
 /* Terzo tema: contrasto elevato scelto a mano, oltre a forced-colors. */
 html:has(#tema-contrasto:checked) {
@@ -339,7 +355,7 @@ html:has(#tema-contrasto:checked) {
   --accento: #ffe066; --accento2: #66e0ff;
   --ok: #7dffb3; --attesa: #ffe066; --ko: #ff99aa; --prova: #d9c2ff;
   --ancora: #ffe066; --su-ancora: #000000; --stimata: #555555;
-  --raggio: 8px; --ombra: none; --vetro: rgba(0, 0, 0, .96);
+  --raggio: 8px; --ombra: none; --vetro: rgba(0, 0, 0, .98);
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -347,59 +363,64 @@ body {
   margin: 0; min-height: 100vh; color: var(--testo);
   background-color: var(--bg);
   background-image:
-    radial-gradient(900px 480px at 88% -10%, color-mix(in srgb, var(--accento2) 18%, transparent), transparent 60%),
-    radial-gradient(720px 420px at 0% 0%, color-mix(in srgb, var(--accento) 16%, transparent), transparent 58%),
-    repeating-linear-gradient(115deg, transparent 0 72px, color-mix(in srgb, var(--bordo) 24%, transparent) 72px 73px),
-    linear-gradient(180deg, var(--bg), var(--bg2));
+    radial-gradient(760px 380px at 92% 2%, color-mix(in srgb, var(--accento) 17%, transparent), transparent 63%),
+    radial-gradient(640px 380px at 4% 12%, color-mix(in srgb, var(--accento2) 15%, transparent), transparent 60%),
+    linear-gradient(165deg, var(--bg), var(--bg2));
   font: 16px/1.62 ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Display",
     "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 .salta { position: absolute; left: 14px; top: -64px; z-index: 20; padding: .58rem 1rem;
-  border-radius: 8px; background: var(--testo); color: var(--bg);
+  border-radius: 999px; background: var(--testo); color: var(--bg);
   font-weight: 720; font-size: .88rem; text-decoration: none; }
 .salta:focus-visible { top: 14px; }
 main { max-width: 1080px; margin: 0 auto; padding: 46px 24px 96px; }
-h1 { font-size: clamp(2rem, 4.6vw, 3rem); line-height: 1.03; margin: 0 0 12px;
-  letter-spacing: -.04em; font-weight: 860; }
+h1 { font-size: clamp(2rem, 4.6vw, 3rem); line-height: 1.04; margin: 0 0 12px;
+  letter-spacing: -.035em; font-weight: 850; }
 h2 { display: flex; align-items: center; gap: 11px; font-size: .72rem; font-weight: 780;
   letter-spacing: .2em; text-transform: uppercase; color: var(--tenue); margin: 0 0 20px; }
-h2::before { content: ""; flex: none; width: 4px; height: 15px; border-radius: 2px;
-  background: linear-gradient(180deg, var(--accento), var(--accento2)); }
-h2::after { content: ""; flex: 1; height: 2px;
-  background: linear-gradient(90deg, var(--bordo2), transparent); }
+h2::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%;
+  background: radial-gradient(circle, var(--accento) 0 38%,
+    color-mix(in srgb, var(--accento) 25%, transparent) 42% 100%);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accento) 16%, transparent); }
+h2::after { content: ""; flex: 1; height: 1px;
+  background: repeating-linear-gradient(90deg, var(--bordo2) 0 4px, transparent 4px 8px); }
 code { font: .88em ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
-  background: color-mix(in srgb, var(--tenue) 15%, transparent); padding: .14em .46em;
-  border-radius: 5px; overflow-wrap: anywhere; }
+  background: color-mix(in srgb, var(--tenue) 14%, transparent); padding: .14em .46em;
+  border-radius: 6px; overflow-wrap: anywhere; }
+a { color: var(--accento); text-decoration-color: color-mix(in srgb, var(--accento) 45%, transparent);
+  text-underline-offset: 2px; }
 a:focus-visible, summary:focus-visible { outline: 2px solid var(--accento); outline-offset: 3px; }
 .occhiello { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; color: var(--accento);
   font-size: .72rem; letter-spacing: .2em; text-transform: uppercase; font-weight: 760; }
-/* Marchio: un tassello col triangolo "play", tutto in CSS (nessuna immagine). */
-.marchio { flex: none; display: inline-grid; place-items: center; width: 19px; height: 19px;
-  vertical-align: -4px; border-radius: 4px;
+/* Marchio: un tassello con la luce del faro, tutto in CSS (nessuna immagine). */
+.marchio { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px;
+  vertical-align: -4px; border-radius: 6px 2px 6px 2px;
   background: linear-gradient(135deg, var(--accento), var(--accento2));
-  box-shadow: 0 5px 14px color-mix(in srgb, var(--accento) 35%, transparent); }
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accento) 30%, transparent); }
 .marchio::before { content: ""; width: 0; height: 0; margin-left: 2px;
   border-left: 6px solid var(--bg); border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
 .hero { position: relative; display: grid; gap: 8px; padding: 32px 34px; overflow: hidden;
-  border: 1px solid var(--bordo); border-left: 5px solid var(--accento);
-  border-radius: 4px 26px 4px 26px;
+  border: 1px solid var(--bordo); border-top: 4px solid var(--accento);
+  border-radius: 22px 6px 22px 6px;
   background:
-    linear-gradient(135deg, color-mix(in srgb, var(--pannello-alto) 94%, transparent), var(--pannello) 62%),
+    linear-gradient(135deg, color-mix(in srgb, var(--pannello-alto) 94%, transparent), var(--pannello) 64%),
     var(--pannello);
   box-shadow: var(--ombra); }
 .hero::before { content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(112deg, transparent 55%, color-mix(in srgb, var(--accento2) 13%, transparent) 55% 68%,
-    transparent 68% 74%, color-mix(in srgb, var(--accento) 11%, transparent) 74% 80%, transparent 80%); }
-.hero::after { content: ""; position: absolute; right: -70px; top: -110px; width: 280px; height: 280px;
-  border-radius: 26% 74% 62% 38% / 40% 42% 58% 60%; pointer-events: none;
-  background: radial-gradient(circle at 40% 40%,
-    color-mix(in srgb, var(--accento) 20%, transparent), transparent 68%); }
+  background: conic-gradient(from 210deg at 88% -8%,
+    transparent 0 22deg, color-mix(in srgb, var(--accento2) 12%, transparent) 22deg 36deg,
+    transparent 36deg 54deg, color-mix(in srgb, var(--accento) 12%, transparent) 54deg 68deg,
+    transparent 68deg 360deg); }
+.hero::after { content: ""; position: absolute; right: -84px; top: -120px; width: 300px; height: 300px;
+  border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 45% 45%,
+    color-mix(in srgb, var(--accento) 24%, transparent), transparent 65%); }
 .hero > div { position: relative; }
-.hero[data-stato="ok"] { border-left-color: var(--ok); }
-.hero[data-stato="prova"] { border-left-color: var(--prova); }
-.hero[data-stato="manca"] { border-left-color: var(--attesa); }
-.hero[data-stato="ko"] { border-left-color: var(--ko); }
+.hero[data-stato="ok"] { border-top-color: var(--ok); }
+.hero[data-stato="prova"] { border-top-color: var(--prova); }
+.hero[data-stato="manca"] { border-top-color: var(--attesa); }
+.hero[data-stato="ko"] { border-top-color: var(--ko); }
 .sorgenti { margin: 0 0 12px; color: var(--tenue); font-size: .95rem; }
 .verdetto { margin: 0 0 8px; font-size: 1.18rem; font-weight: 680; letter-spacing: -.012em;
   line-height: 1.35; max-width: 62ch; }
@@ -409,8 +430,8 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--accento); outl
 .meta a { color: var(--accento); font-weight: 640; text-decoration: none;
   border-bottom: 1px solid color-mix(in srgb, var(--accento) 45%, transparent); }
 .meta a:hover { border-bottom-color: var(--accento); }
-.stato { display: inline-flex; align-items: center; gap: .45rem; margin: 0; padding: .38rem .8rem;
-  border-radius: 8px; font-weight: 700; font-size: .84rem; border: 1px solid; line-height: 1.35; }
+.stato { display: inline-flex; align-items: center; gap: .45rem; margin: 0; padding: .38rem .85rem;
+  border-radius: 999px; font-weight: 700; font-size: .84rem; border: 1px solid; line-height: 1.35; }
 .stato::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .stato.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent);
   border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
@@ -421,47 +442,47 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--accento); outl
 .stato.ko { color: var(--ko); background: color-mix(in srgb, var(--ko) 12%, transparent);
   border-color: color-mix(in srgb, var(--ko) 40%, transparent); }
 .motivo { margin: 16px 0 0; padding: .7rem 1rem; border-left: 4px solid var(--ko);
-  background: color-mix(in srgb, var(--ko) 10%, transparent); border-radius: 6px; font-size: .92rem; }
+  background: color-mix(in srgb, var(--ko) 10%, transparent); border-radius: 6px 14px 14px 6px; font-size: .92rem; }
 .avviso { margin: 16px 0 0; padding: .7rem 1rem; border-left: 4px solid var(--attesa);
-  background: color-mix(in srgb, var(--attesa) 10%, transparent); border-radius: 6px; font-size: .92rem; }
-/* Dock sticky: stato a sinistra, sezioni al centro, tema a destra. Una barra sola. */
+  background: color-mix(in srgb, var(--attesa) 10%, transparent); border-radius: 6px 14px 14px 6px; font-size: .92rem; }
+/* Barra sticky: stato a sinistra, sezioni al centro, tema a destra. Una barra sola. */
 .striscia { position: sticky; top: 12px; z-index: 5; display: flex; gap: 12px; align-items: center;
   flex-wrap: wrap; margin: 24px 0 10px; padding: 10px 14px;
-  background: var(--vetro); backdrop-filter: blur(14px) saturate(140%);
-  border: 1px solid var(--bordo); border-top: 2px solid var(--accento2); border-radius: 14px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, .22); }
+  background: var(--vetro);
+  border: 1px solid var(--bordo); border-top: 3px solid var(--accento2); border-radius: 16px 6px 16px 6px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .2); }
 .striscia .stato { flex: none; }
 .nav { display: flex; gap: 6px; flex-wrap: wrap; margin: 0; padding: 0; }
 .nav a { color: var(--tenue); text-decoration: none; font-size: .82rem; font-weight: 660;
-  padding: .32rem .72rem; border: 1px solid transparent; border-radius: 8px;
+  padding: .32rem .72rem; border: 1px solid transparent; border-radius: 999px;
   transition: color .15s, border-color .15s, background .15s; }
 .nav a:hover { color: var(--testo); border-color: var(--bordo2);
   background: color-mix(in srgb, var(--pannello-alto) 80%, transparent); }
 .tema { display: flex; gap: 2px; margin-left: auto; align-items: center; padding: 3px;
-  border: 1px solid var(--bordo); border-radius: 10px;
-  background: color-mix(in srgb, var(--pannello) 70%, transparent); }
+  border: 1px solid var(--bordo); border-radius: 999px;
+  background: color-mix(in srgb, var(--pannello) 75%, transparent); }
 .tema input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .tema label { cursor: pointer; font-size: .78rem; color: var(--tenue); padding: .22rem .58rem;
-  border-radius: 7px; transition: color .15s, background .15s; }
+  border-radius: 999px; transition: color .15s, background .15s; }
 .tema label:hover { color: var(--testo); }
 .tema input:focus-visible + label { outline: 2px solid var(--accento); outline-offset: 2px; }
-.tema input:checked + label { color: #fff; font-weight: 650;
+.tema input:checked + label { color: var(--bg); font-weight: 680;
   background: linear-gradient(135deg, var(--accento), var(--accento2)); }
 .kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 12px; margin-top: 26px; }
 .scheda { position: relative; overflow: hidden; border: 1px solid var(--bordo);
-  border-left: 3px solid var(--accento); border-radius: 8px 18px 8px 18px;
-  background: linear-gradient(160deg, var(--pannello-alto), var(--pannello) 72%);
+  border-top: 3px solid var(--accento); border-radius: 14px 4px 14px 4px;
+  background: linear-gradient(170deg, var(--pannello-alto), var(--pannello) 76%);
   padding: 15px 16px 16px; box-shadow: var(--ombra);
-  transition: transform .16s, border-color .16s; }
-.scheda:hover { transform: translateY(-2px); border-color: var(--bordo2); }
+  transition: border-color .16s, box-shadow .16s; }
+.scheda:hover { border-color: var(--bordo2); border-top-color: var(--accento2); }
 .scheda::before { content: ""; position: absolute; right: 10px; top: 10px; width: 8px; height: 8px;
-  border-radius: 2px; background: linear-gradient(135deg, var(--accento), var(--accento2)); }
+  border-radius: 50%; background: var(--accento2); opacity: .7; }
 .scheda .etichetta { display: block; color: var(--tenue); font-size: .64rem; font-weight: 700;
   letter-spacing: .12em; text-transform: uppercase; }
 .scheda .valore { display: block; margin-top: 6px; font-size: 1.3rem; font-weight: 820;
   letter-spacing: -.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 section { margin-top: 26px; }
-.blocco { background: linear-gradient(180deg, var(--pannello-alto), var(--pannello) 84px);
+.blocco { background: linear-gradient(180deg, var(--pannello-alto), var(--pannello) 90px);
   border: 1px solid var(--bordo); border-radius: var(--raggio);
   padding: 24px 26px; box-shadow: var(--ombra), inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent); }
 /* Dashboard: a sinistra il tempo e la misura, a destra cosa guardare e i costi. */
@@ -481,24 +502,24 @@ section { margin-top: 26px; }
 .anello { width: 130px; height: 130px; border-radius: 50%; position: relative; display: grid;
   place-items: center; flex: none;
   background: conic-gradient(from -90deg, var(--accento) calc(var(--pct) * 1%), var(--bordo) 0);
-  box-shadow: 0 0 0 1px var(--bordo), 0 12px 26px color-mix(in srgb, var(--accento) 24%, transparent); }
+  box-shadow: 0 0 0 1px var(--bordo), 0 10px 24px color-mix(in srgb, var(--accento) 22%, transparent); }
 .anello::before { content: ""; position: absolute; inset: 13px; border-radius: 50%; background: var(--pannello);
   box-shadow: inset 0 0 0 1px var(--bordo); }
 .anello strong { position: relative; font-size: 1.48rem; font-weight: 840; letter-spacing: -.04em;
   font-variant-numeric: tabular-nums; }
 .salute p { margin: 0 0 6px; }
 .salute .nota, .frame .nota { color: var(--tenue); font-size: .88rem; margin: 0; line-height: 1.5; }
-.frame { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--bordo); }
+.frame { margin-top: 20px; padding-top: 18px; border-top: 1px dashed var(--bordo2); }
 .frame.nudo { margin-top: 0; padding: 0; border-top: 0; }
-.barra-frame { height: 9px; border-radius: 4px; background: var(--bordo); overflow: hidden; margin: 10px 0; }
-.barra-frame i { display: block; height: 100%; border-radius: 4px;
+.barra-frame { height: 9px; border-radius: 999px; background: var(--bordo); overflow: hidden; margin: 10px 0; }
+.barra-frame i { display: block; height: 100%; border-radius: 999px;
   background: linear-gradient(90deg, var(--accento), var(--accento2)); }
 /* Riga di tempo in SVG: le posizioni sono numeri, non percentuali di flex. */
 .tempo-svg { display: block; width: 100%; height: auto; margin-top: 4px; overflow: visible; }
 .tempo-svg .segmento { stroke: var(--bg); stroke-width: 2; transition: opacity .15s; }
 .tempo-svg .segmento.ancora { fill: var(--ancora); }
 .tempo-svg .segmento.stimata { fill: var(--stimata); }
-.tempo-svg a:hover .segmento, .tempo-svg .segmento:hover { opacity: .85; }
+.tempo-svg a:hover .segmento, .tempo-svg .segmento:hover { opacity: .78; }
 .tempo-svg .verdetto-disallineata { stroke: var(--ko); stroke-width: 3.5; }
 .tempo-svg .verdetto-incerto { stroke: var(--attesa); stroke-width: 3.5; }
 .tempo-svg .numero { font-size: 12.5px; font-weight: 840; fill: var(--su-ancora); pointer-events: none;
@@ -509,7 +530,7 @@ section { margin-top: 26px; }
 .tempo-svg .punto { fill: var(--attesa); }
 .tempo-svg line { stroke: var(--bordo2); stroke-width: 1; }
 .tempo-svg text.tacca { fill: var(--tenue); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.tempo-svg a { text-decoration: none; }
+.tempo-svg a { text-decoration: none; cursor: pointer; }
 .tempo-svg a:focus-visible { outline: none; }
 .tempo-svg a:focus-visible rect { stroke: var(--accento); stroke-width: 3; }
 .legenda-timeline { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 14px 0 0;
@@ -521,7 +542,7 @@ section { margin-top: 26px; }
 .chiave.ko { background: transparent; box-shadow: inset 0 0 0 2px var(--ko); }
 .chiave.attesa { background: transparent; box-shadow: inset 0 0 0 2px var(--attesa); }
 /* Elenco delle slide: la stessa sequenza della riga di tempo, in tabella. */
-.elenco { margin: 18px 0 0; border-top: 1px solid var(--bordo); padding-top: 14px; }
+.elenco { margin: 18px 0 0; border-top: 1px dashed var(--bordo2); padding-top: 14px; }
 .elenco summary { cursor: pointer; color: var(--tenue); font-size: .84rem; font-weight: 640; }
 .elenco summary:hover { color: var(--testo); }
 .elenco table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: .86rem;
@@ -532,26 +553,27 @@ section { margin-top: 26px; }
   text-transform: uppercase; font-weight: 660; }
 .elenco tbody th { font-weight: 760; width: 3.2em; }
 .elenco tbody tr:last-child th, .elenco tbody tr:last-child td { border-bottom: 0; }
+.elenco td a { font-weight: 650; }
 .dubbi { margin: 0; padding-left: 22px; }
 .dubbi li { margin: 10px 0; }
 .dubbi li:last-child { margin-bottom: 0; }
 .dubbi.nessuno { list-style: none; padding: 14px 16px; color: var(--ok); font-weight: 660;
   background: color-mix(in srgb, var(--ok) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ok) 34%, transparent); border-radius: 8px; }
+  border: 1px solid color-mix(in srgb, var(--ok) 34%, transparent); border-radius: 8px 16px 8px 16px; }
 .dubbi.nessuno li { margin: 0; }
-.dubbi .suggerimento { display: block; margin-top: 6px; padding: 6px 10px; border-left: 2px solid var(--accento2);
+.dubbi .suggerimento { display: block; margin-top: 6px; padding: 6px 10px; border-left: 3px solid var(--accento2);
   color: var(--tenue); font-size: .87rem; line-height: 1.5;
-  background: color-mix(in srgb, var(--pannello-alto) 60%, transparent); border-radius: 0 6px 6px 0; }
+  background: color-mix(in srgb, var(--pannello-alto) 60%, transparent); border-radius: 0 10px 10px 0; }
 .tempi { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .tempi li { display: grid; grid-template-columns: minmax(90px, 128px) 1fr 64px; align-items: center; gap: 12px; }
-.tempi .traccia { height: 9px; border-radius: 4px; background: var(--bordo); overflow: hidden; }
-.tempi .barra { display: block; height: 100%; border-radius: 4px;
+.tempi .traccia { height: 9px; border-radius: 999px; background: var(--bordo); overflow: hidden; }
+.tempi .barra { display: block; height: 100%; border-radius: 999px;
   background: linear-gradient(90deg, var(--accento), var(--accento2)); }
 .tempi .cifra { text-align: right; color: var(--tenue); font-variant-numeric: tabular-nums; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.chips li { background: var(--pannello-alto); border: 1px solid var(--bordo); border-radius: 7px;
+.chips li { background: var(--pannello-alto); border: 1px solid var(--bordo); border-radius: 999px;
   padding: .28rem .7rem; font-size: .84rem; }
-.leggi { margin-top: 46px; padding: 18px 22px; border: 1px dashed var(--bordo2); border-radius: 12px;
+.leggi { margin-top: 46px; padding: 18px 22px; border: 1px dashed var(--bordo2); border-radius: 16px 6px 16px 6px;
   color: var(--tenue); font-size: .86rem; background: color-mix(in srgb, var(--pannello) 55%, transparent); }
 .leggi summary { cursor: pointer; color: var(--testo); font-weight: 660; margin-bottom: 8px; }
 .leggi p { margin: 6px 0; max-width: 78ch; }
@@ -671,8 +693,8 @@ def _esc_attr(valore: object) -> str:
     return html.escape(str(valore), quote=True)
 
 
-def _video_html(nome_video: str, titolo: str) -> str:
-    """Il nome del video: link se e' un file semplice, altrimenti testo.
+def _nome_video_link(nome_video: str) -> str:
+    """Nome del video se e' un file semplice adatto a un link, altrimenti vuoto.
 
     Il report e' input: un nome con `:` (es. `javascript:`) o con separatori
     di percorso non diventa mai un href. Con le parentesi quadre, gli spazi
@@ -682,8 +704,32 @@ def _video_html(nome_video: str, titolo: str) -> str:
     nome = nome_video.strip()
     vietati = set(':/\\<>"\'#?%')
     if nome and nome not in {".", ".."} and nome == Path(nome).name and not (vietati & set(nome)):
+        return nome
+    return ""
+
+
+def _video_html(nome_video: str, titolo: str) -> str:
+    """Il nome del video: link se e' un file semplice, altrimenti testo."""
+    nome = _nome_video_link(nome_video)
+    if nome:
         return f'<a href="{_esc_attr(quote(nome))}">{_esc(nome)}</a>'
     return f"<code>{titolo}</code>"
+
+
+def _href_tempo(nome: str, secondi: float) -> str:
+    """Frammento media (`#t=SECONDI`) per aprire il video a un minuto preciso."""
+    return f"{quote(nome)}#t={max(0, int(secondi))}"
+
+
+def _link_tempo(nome: str, secondi: float, testo: str, etichetta: str) -> str:
+    """Link al video al secondo indicato, oppure solo testo se il nome non e' sicuro."""
+    if not nome:
+        return _esc(testo)
+    href = _href_tempo(nome, secondi)
+    return (
+        f'<a href="{_esc_attr(href)}" title="{_esc_attr(etichetta)}">'
+        f"{_esc(testo)}</a>"
+    )
 
 
 def _nav(voci: list[tuple[str, str]]) -> str:
@@ -753,12 +799,14 @@ def _timeline(
     senza: list[int],
     mentions_off: object,
     totale: float,
+    nome_video: str = "",
 ) -> str:
     """La riga di tempo in SVG: barre, tacche degli annunci, asse dei minuti.
 
     SVG e non flex: ogni barra comincia dove comincia DAVVERO (x in unita' di
     tempo, non "il 5% circa"), le tacche cadono al pixel giusto e la pagina
     stampa senza sorprese. Nessuno script: `<title>` nativo per l'hover.
+    Se il nome del video e' sicuro, barre e orari aprono il video al minuto.
     """
     if not segmenti:
         return ""
@@ -766,6 +814,7 @@ def _timeline(
     larghezza = 1000.0
     scala = larghezza / durata_totale
     altezza = 54.0
+    nome_link = _nome_video_link(nome_video)
     pezzi: list[str] = []
     righe_tabella: list[str] = []
     senza_set = set(senza)
@@ -781,8 +830,14 @@ def _timeline(
         confine = "stimata dal contenuto" if stimata else "annunciata a voce"
         if verdetto in {"disallineata", "incerto"}:
             confine += f" · verdetto: {verdetto}"
+        orario = _link_tempo(
+            nome_link,
+            inizio,
+            _orologio(inizio),
+            f"Apri il video al minuto {_orologio(inizio)} (slide {numero})",
+        )
         righe_tabella.append(
-            f'<tr><th scope="row">{numero}</th><td>{_orologio(inizio)}</td>'
+            f'<tr><th scope="row">{numero}</th><td>{orario}</td>'
             f"<td>{format_time(durata)}</td><td>{_esc(confine)}</td></tr>"
         )
         # Una barra non esce dal viewBox: con molte slide da pochi secondi la
@@ -807,6 +862,12 @@ def _timeline(
             # spiega sotto, e senza una riga di JavaScript.
             pezzi.append(
                 f'<a href="#mano" aria-label="Vai ai dubbi per la slide {numero}">'
+                f"{rettangolo}</a>"
+            )
+        elif nome_link:
+            pezzi.append(
+                f'<a href="{_esc_attr(_href_tempo(nome_link, inizio))}" '
+                f'aria-label="Apri il video al minuto {_orologio(inizio)} (slide {numero})">'
                 f"{rettangolo}</a>"
             )
         else:
@@ -894,6 +955,70 @@ class DatiFoglio(NamedTuple):
     senza: list[int]
     frame_check: object
     mentions_off: object
+
+
+def _anchors_condivisi(valore: object) -> object:
+    """Anchors senza percorsi delle anteprime (dati locali) per la copia condivisa."""
+    if not isinstance(valore, dict):
+        return valore
+    anchors = dict(valore)
+    if isinstance(anchors.get("mentions_off"), list):
+        voci: list[object] = []
+        for voce in anchors["mentions_off"]:
+            if isinstance(voce, dict):
+                copia = dict(voce)
+                copia.pop("preview", None)
+                voci.append(copia)
+            else:
+                voci.append(voce)
+        anchors["mentions_off"] = voci
+    return anchors
+
+
+def _note_condivise(valore: object) -> object:
+    """Note senza nomi corretti e titoli delle slide per la copia condivisa."""
+    if not isinstance(valore, dict):
+        return valore
+    note = dict(valore)
+    note.pop("correzioni_nomi", None)
+    note.pop("sorgenti", None)
+    if "anchors" in note:
+        note["anchors"] = _anchors_condivisi(note["anchors"])
+    mai_discusse = note.get("pagine_mai_discusse")
+    if isinstance(mai_discusse, list):
+        voci: list[object] = []
+        for voce in mai_discusse:
+            if isinstance(voce, dict):
+                copia = dict(voce)
+                copia["titolo"] = ""
+                voci.append(copia)
+            else:
+                voci.append(voce)
+        note["pagine_mai_discusse"] = voci
+    return note
+
+
+def _report_condiviso(report: dict[str, object]) -> dict[str, object]:
+    """Copia del report senza sorgenti, percorsi, nomi corretti e titoli."""
+    pulito = dict(report)
+    pulito.pop("sorgenti", None)
+    pulito.pop("correzioni_nomi", None)
+    if "anchors" in pulito:
+        pulito["anchors"] = _anchors_condivisi(pulito["anchors"])
+    if "notes" in pulito:
+        pulito["notes"] = _note_condivise(pulito["notes"])
+    mai_discusse = pulito.get("pagine_mai_discusse")
+    if isinstance(mai_discusse, list):
+        voci: list[object] = []
+        for voce in mai_discusse:
+            if isinstance(voce, dict):
+                copia = dict(voce)
+                copia["titolo"] = ""
+                voci.append(copia)
+            else:
+                voci.append(voce)
+        pulito["pagine_mai_discusse"] = voci
+    return pulito
 
 
 def _dati(report: dict[str, object], dry_run: bool) -> DatiFoglio:
@@ -1038,8 +1163,11 @@ def _storico_tempi(cache_dir: Path | None) -> dict[str, object] | None:
     if cache_dir is None:
         return None
     try:
-        righe = (cache_dir / "timing_history.jsonl").read_text(encoding="utf-8").splitlines()
-    except OSError:
+        with (cache_dir / "timing_history.jsonl").open(encoding="utf-8") as handle:
+            # Solo la coda dello storico: il file cresce a ogni run e la pagina
+            # non ha bisogno di caricarlo tutto per trovare l'ultima riga valida.
+            righe = list(deque(handle, maxlen=200))
+    except (OSError, UnicodeDecodeError):
         return None
     for riga in reversed(righe):
         try:
@@ -1058,11 +1186,19 @@ def _confronto_tempi(tempi: dict[str, object], cache_dir: Path | None) -> str:
         return ""
     # Nome della fase nel report -> nome della fase nello storico.
     mappa = {"ocr": "ocr", "trascrizione": "transcribe", "sincronizzazione": "sync"}
-    coppie = [
-        (nome, _float_sicuro(tempi[nome]), _float_sicuro(precedente.get(chiave)))
-        for nome, chiave in mappa.items()
-        if nome in tempi
-    ]
+    coppie: list[tuple[str, float, float]] = []
+    for nome, chiave in mappa.items():
+        if nome not in tempi:
+            continue
+        prima_grezza = precedente.get(chiave)
+        # Una fase assente o sporca nello storico non equivale a 0 secondi:
+        # inventare un delta da zero faceva dire "+207 s" a ogni run nuova.
+        if isinstance(prima_grezza, bool) or not isinstance(prima_grezza, (int, float)):
+            continue
+        prima = float(prima_grezza)
+        if not math.isfinite(prima):
+            continue
+        coppie.append((nome, _float_sicuro(tempi[nome]), prima))
     if not coppie:
         return ""
     if all(attuale == prima for _, attuale, prima in coppie):
@@ -1086,6 +1222,7 @@ def riepilogo_html(
     video_presente: bool = True,
     *,
     cache_dir: Path | None = None,
+    condiviso: bool = False,
 ) -> str:
     """La pagina HTML del riepilogo: stessa sostanza del markdown, in una UI.
 
@@ -1093,8 +1230,13 @@ def riepilogo_html(
     foglio si guarda accanto al video. La pagina e' AUTOCONSISTENTE (nessun
     font, script o immagine esterna: si apre offline, anche da una chiavetta),
     segue il tema chiaro/scuro di sistema e stampa bene. Ogni valore che
-    arriva dal report passa da ``html.escape``.
+    arriva dal report passa da ``html.escape``. Con ``condiviso`` escono i
+    dati personali: percorsi, nomi dei file, titoli, trascrizione e allegati.
     """
+    if condiviso:
+        report = _report_condiviso(report)
+        nome_video = ""
+        data = ""
     (
         segmenti,
         anchors,
@@ -1136,8 +1278,10 @@ def riepilogo_html(
     )
 
     # Timeline: barre proporzionali, tacche degli annunci e asse dei minuti.
+    # I salti al minuto valgono solo se il video esiste e la pagina non e' condivisa.
+    video_per_link = nome_video if (video_presente and not dry_run and not motivo and not condiviso) else ""
     if segmenti:
-        timeline = _timeline(segmenti, senza, mentions_off, totale)
+        timeline = _timeline(segmenti, senza, mentions_off, totale, video_per_link)
     else:
         # Nessun segmento (dry-run senza presentazione, report vecchio): la
         # colonna sinistra non resta con un buco, dice cosa manca.
@@ -1173,7 +1317,7 @@ def riepilogo_html(
         )
 
     # "Cosa guardare a mano": verde quando non c'e' nulla da controllare.
-    voci_da_guardare = _voci_da_guardare(pagine, anchors, notes)
+    voci_da_guardare = _voci_da_guardare(pagine, anchors, notes, video_per_link)
     da_guardare = [riga for riga, _ in voci_da_guardare]
     nessun_dubbio = len(da_guardare) == 1 and da_guardare[0].startswith(
         ("Niente", "Nessuna pagina", "Una sola pagina")
@@ -1202,12 +1346,15 @@ def riepilogo_html(
 
     sorgenti = report.get("sorgenti")
     pezzi: list[str] = []
-    if isinstance(sorgenti, dict):
-        if sorgenti.get("pdf"):
-            pezzi.append(f"slide da <code>{_esc(sorgenti['pdf'])}</code>")
-        if sorgenti.get("audio"):
-            pezzi.append(f"voce da <code>{_esc(sorgenti['audio'])}</code>")
-    sorgenti_html = " · ".join(pezzi) or "sorgenti non dichiarate"
+    if condiviso:
+        sorgenti_html = "sorgenti e nomi dei file omessi in questa copia"
+    else:
+        if isinstance(sorgenti, dict):
+            if sorgenti.get("pdf"):
+                pezzi.append(f"slide da <code>{_esc(sorgenti['pdf'])}</code>")
+            if sorgenti.get("audio"):
+                pezzi.append(f"voce da <code>{_esc(sorgenti['audio'])}</code>")
+        sorgenti_html = " · ".join(pezzi) or "sorgenti non dichiarate"
     versione = report.get("versione")
     meta_pezzi: list[str] = []
     if data:
@@ -1266,7 +1413,7 @@ def riepilogo_html(
         )
 
     titolo = _esc(nome_video or "Riepilogo della lezione")
-    video_link = _video_html(nome_video, titolo)
+    video_link = "non incluso in questa copia" if condiviso else _video_html(nome_video, titolo)
     # Il motivo dell'interruzione era solo nel vecchio foglio markdown: sulla
     # pagina deve stare in chiaro, non solo dentro la pillola di stato. E con
     # esso la distinzione che il foglio faceva: video NON generato, oppure
@@ -1287,6 +1434,11 @@ def riepilogo_html(
             "(quella corrente è stata interrotta)</p>"
         )
     avviso_html = _avviso_schema(report)
+    if condiviso:
+        avviso_html = (
+            '<p class="avviso">Versione condivisibile: percorsi, nomi dei file, '
+            "titoli delle slide e trascrizione omessi.</p>"
+        ) + avviso_html
     return f"""<!DOCTYPE html>
 <html lang="it">
 <head>
@@ -1294,8 +1446,8 @@ def riepilogo_html(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="sync-video">
 <meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#0b0d17" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#fbf8f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#07131a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbf7ef" media="(prefers-color-scheme: light)">
 <meta http-equiv="Content-Security-Policy"
       content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>Riepilogo · {titolo}</title>
@@ -1340,14 +1492,15 @@ def riepilogo_html(
 <details class="leggi" open>
 <summary>Come si legge questo foglio</summary>
 <p><strong>Le schede</strong> in alto sono i numeri della lezione; <strong>la riga
-di tempo</strong> mostra la sequenza delle slide (ambra = annunciata a voce,
-grigio-blu = stimata dal contenuto, bordo rosso o giallo = verdetto sospetto).</p>
+di tempo</strong> mostra la sequenza delle slide (oro = annunciata a voce,
+verde mare scuro = stimata dal contenuto, bordo rosso o giallo = verdetto sospetto).</p>
 <p>Le tacche gialle sono i punti in cui l'annuncio è stato pronunciato; la
 barretta rossa è lo scarto rispetto a dove la slide appare.</p>
 <p><strong>«Cosa guardare a mano»</strong> elenca le uniche cose che chiedono un
 occhio umano: se è verde, non c'è niente da controllare.</p>
 <p>Sotto la riga di tempo, <strong>«Elenco delle slide»</strong> riporta per ogni
-pagina l'inizio, la durata e il tipo di confine, con l'eventuale verdetto.</p>
+pagina l'inizio, la durata e il tipo di confine, con l'eventuale verdetto.
+Un clic su una barra o su un orario apre il video a quel minuto.</p>
 <p>Il selettore del tema offre <strong>Contrasto</strong> per chi preferisce lettere
 e bordi piu' netti; in stampa la pagina usa sempre i colori chiari.</p>
 </details>
@@ -1365,15 +1518,17 @@ def scrivi_riepilogo(
     dry_run: bool = False,
     video_presente: bool = True,
     cache_dir: Path | None = None,
+    condiviso: bool = False,
 ) -> Path | None:
-    """Scrive `riepilogo.html` accanto al video. Non interrompe MAI la run.
+    """Scrive `riepilogo.html` (o `riepilogo_condiviso.html`) accanto al video.
 
-    Qualunque errore resta un avviso, compreso un report malformato: il file e'
-    una cortesia scritta DOPO il video, e un traceback qui rovinerebbe una run
-    gia' riuscita.
+    Non interrompe MAI la run. Qualunque errore resta un avviso, compreso un
+    report malformato: il file e' una cortesia scritta DOPO il video, e un
+    traceback qui rovinerebbe una run gia' riuscita.
     """
     try:
-        path = output_path.parent / "riepilogo.html"
+        nome_file = "riepilogo_condiviso.html" if condiviso else "riepilogo.html"
+        path = output_path.parent / nome_file
         giorno = _data_lezione(output_path) if data is None else data
         if not giorno:
             # La run normale scrive il riepilogo PRIMA del video: stat fallisce
@@ -1395,16 +1550,17 @@ def scrivi_riepilogo(
                 # Lo storico dei tempi vive nella cache: senza, il confronto
                 # con la run precedente non si puo' fare.
                 cache_dir=cache_dir,
+                condiviso=condiviso,
             ),
         )
-        log.info("   Pagina della lezione: %s", path)
+        log.info("   Pagina %s: %s", "condivisibile" if condiviso else "della lezione", path)
         return path
     except Exception as e:  # noqa: BLE001 - cortesia: mai fatale
         log.warning("   Riepilogo non scritto (%s): %s", output_path.parent, e)
         return None
 
 
-def rigenera(cache_dir: Path, output_path: Path) -> int:
+def rigenera(cache_dir: Path, output_path: Path, *, condiviso: bool = False) -> int:
     """Riscrive `riepilogo.html` dal report dell'ultima run (`--solo-riepilogo`).
 
     Esce 0 se il file e' scritto, 1 se manca il report: la pipeline non gira,
@@ -1433,4 +1589,5 @@ def rigenera(cache_dir: Path, output_path: Path) -> int:
         dry_run=dry_run,
         video_presente=output_path.exists(),
         cache_dir=cache_dir,
+        condiviso=condiviso,
     ) is not None else 1

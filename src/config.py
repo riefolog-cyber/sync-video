@@ -3667,6 +3667,20 @@ Esempi:
         help="Rigenera solo riepilogo.html dal report dell'ultima run, senza rifare la pipeline",
     )
     uscite_esclusive.add_argument(
+        "--riepilogo-condivisibile",
+        dest="riepilogo_condivisibile",
+        action="store_true",
+        help="Scrive riepilogo_condiviso.html dal report dell'ultima run, senza "
+        "percorsi, nomi dei file, titoli delle slide e trascrizione, poi esce",
+    )
+    uscite_esclusive.add_argument(
+        "--annulla-fix",
+        dest="annulla_fix",
+        action="store_true",
+        help="Annulla l'ultima correzione salvata in timeline_override.json "
+        "(ripristina il backup .bak, oppure rimuove il file se creato da zero) ed esce",
+    )
+    uscite_esclusive.add_argument(
         "--review",
         action="store_true",
         help="Rivede i confini dubbi di una run già fatta: legge report, timeline "
@@ -3905,7 +3919,8 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
     # `--review --clean-cache --include-models --yes` faceva credere che i
     # modelli fossero stati rimossi mentre restavano intatti.
     uscita_anticipata = (
-        "review", "solo_riepilogo", "elenca_lezioni", "cache_du", "version", "frozen_report",
+        "review", "solo_riepilogo", "riepilogo_condivisibile", "annulla_fix",
+        "elenca_lezioni", "cache_du", "version", "frozen_report",
         "prefetch_models", "openvino_download",
     )
     if args.clean_cache and any(getattr(args, flag, False) for flag in uscita_anticipata):

@@ -61,10 +61,10 @@ def elenca(base_dir: Path) -> list[LezioneInfo]:
         return []
     fuori: list[LezioneInfo] = []
     for voce in voci:
-        if voce.name.startswith(".") or voce.is_symlink():
+        if voce.name.startswith("."):
             continue
         try:
-            if not voce.is_dir():
+            if voce.is_symlink() or not voce.is_dir():
                 continue
         except OSError:
             continue

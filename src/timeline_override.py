@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -237,11 +238,57 @@ def applica_override(
     return nuove, mosse
 
 
+_BACKUP_CREAZIONE = "__nessun_file_precedente__"
+
+
+def _percorso_backup(path: Path) -> Path:
+    """Accanto all'override, con lo stesso nome e suffisso `.bak`."""
+    return path.with_name(path.name + ".bak")
+
+
+def _salva_backup(path: Path) -> None:
+    """Conserva lo stato precedente del file per ``--annulla-fix``.
+
+    Se il file non esisteva ancora, il `.bak` porta il segnaposto di creazione:
+    annullare toglie il file invece di ripristinare un vecchio backup rimasto
+    da un file cancellato a mano.
+    """
+    bak = _percorso_backup(path)
+    if not path.exists():
+        atomic_write_text(bak, _BACKUP_CREAZIONE)
+        return
+    try:
+        precedente = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        # Il file non e' un override leggibile: non lo si tocca.
+        raise ValueError(f"{path.name}: il file non e' UTF-8, backup impossibile") from None
+    atomic_write_text(bak, precedente)
+
+
+def annulla_file(path: Path) -> str:
+    """Annulla l'ultima scrittura dell'override.
+
+    Restituisce ``"ripristinato"`` se c'era un backup, ``"rimosso"`` se il
+    file era stato creato da zero, ``"niente"`` se non c'e' nulla da annullare.
+    Un secondo annulla non tocca il file ripristinato.
+    """
+    bak = _percorso_backup(path)
+    if not bak.exists():
+        return "niente"
+    if bak.read_text(encoding="utf-8") == _BACKUP_CREAZIONE:
+        path.unlink(missing_ok=True)
+        bak.unlink(missing_ok=True)
+        return "rimosso"
+    os.replace(bak, path)
+    return "ripristinato"
+
+
 def aggiorna_file(path: Path, fissaggi: Mapping[int, float]) -> dict[int, float]:
     """Unisce ``fissaggi`` al file di override (creandolo) e lo riscrive.
 
     Serve a ``--fix-slide``: le correzioni da riga di comando e quelle scritte
-    a mano finiscono nello stesso file, e una non cancella l'altra.
+    a mano finiscono nello stesso file, e una non cancella l'altra. Prima di
+    riscrivere conserva il contenuto precedente in ``.bak`` per l'annulla.
     """
     try:
         esistenti = leggi_override(path) if path.exists() else {}
@@ -253,8 +300,10 @@ def aggiorna_file(path: Path, fissaggi: Mapping[int, float]) -> dict[int, float]
         esistenti = {}
     esistenti.update(fissaggi)
     testo = json.dumps({str(s): t for s, t in sorted(esistenti.items())}, indent=2)
-    # Scrittura atomica: il file contiene correzioni scritte a mano, e un crash
-    # a meta' scrittura non deve lasciare un JSON troncato.
+    # Backup prima della scrittura: se il backup fallisce, l'override resta
+    # com'era. Scrittura atomica: il file contiene correzioni scritte a mano,
+    # e un crash a meta' scrittura non deve lasciare un JSON troncato.
+    _salva_backup(path)
     atomic_write_text(path, testo + "\n")
     return esistenti
 

@@ -17,7 +17,9 @@ errore di scrittura non ferma mai la pipeline.
 from __future__ import annotations
 
 import json
+import math
 import time
+from collections import deque
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -64,8 +66,11 @@ def _storico(cache_dir: Path) -> dict[str, float]:
     """Media delle ultime 5 run per ogni tempo di fase (solo valori validi)."""
     path = cache_dir / "timing_history.jsonl"
     try:
-        righe = path.read_text(encoding="utf-8").splitlines()[-5:]
-    except OSError:
+        with path.open(encoding="utf-8") as handle:
+            # Solo le ultime 5 righe: non serve caricare in memoria uno storico
+            # che cresce a ogni run.
+            righe = list(deque(handle, maxlen=5))
+    except (OSError, UnicodeDecodeError):
         return {}
     somme: dict[str, float] = {}
     conteggi: dict[str, int] = {}
@@ -78,7 +83,12 @@ def _storico(cache_dir: Path) -> dict[str, float]:
             continue
         for chiave in ("ocr", "transcribe", "sync", "video"):
             valore = voce.get(chiave)
-            if isinstance(valore, (int, float)) and not isinstance(valore, bool) and valore >= 0:
+            if (
+                isinstance(valore, (int, float))
+                and not isinstance(valore, bool)
+                and math.isfinite(float(valore))
+                and valore >= 0
+            ):
                 somme[chiave] = somme.get(chiave, 0.0) + float(valore)
                 conteggi[chiave] = conteggi.get(chiave, 0) + 1
     return {k: somme[k] / conteggi[k] for k in somme if conteggi[k]}
@@ -180,7 +190,11 @@ def fase_completata(cache_dir: Path, fase: str, secondi: float) -> None:
     totale = int(dati.get("totale_fasi") or 4)
     tempi = dati.get("tempi")
     tempi = dict(tempi) if isinstance(tempi, dict) else {}
-    secondi_sani = max(0.0, float(secondi)) if isinstance(secondi, (int, float)) else 0.0
+    secondi_sani = (
+        max(0.0, float(secondi))
+        if isinstance(secondi, (int, float)) and not isinstance(secondi, bool) and math.isfinite(float(secondi))
+        else 0.0
+    )
     tempi[fase] = round(secondi_sani, 1)
     rimanente = dati.get("stima_rimanente")
     if isinstance(rimanente, (int, float)) and not isinstance(rimanente, bool):

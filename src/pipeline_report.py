@@ -101,8 +101,10 @@ def append_timing_history(
             "total": round(t_total, 1),
         }
         with (cd / "timing_history.jsonl").open("a", encoding="utf-8") as f:
-            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-    except OSError:
+            # allow_nan=False: un NaN/inf non deve finire nello storico come
+            # token non valido per JSON, che poi rompe i lettori.
+            f.write(json.dumps(entry, ensure_ascii=False, allow_nan=False) + "\n")
+    except (OSError, TypeError, ValueError):
         log.debug("   Impossibile salvare lo storico tempi (ignorato).")
 
 

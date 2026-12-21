@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Tema di console "Prisma": un banner, una palette, una larghezza.
+"""Tema di console "Faro": un banner, una palette, una larghezza.
 
 La "UI" di questo programma e' cio' che si legge in console: l'intestazione
 della run, i riquadri del riepilogo tempi e il banner dei launcher `.bat`.
 Qui c'e' una sola geometria — 66 colonne, entra in un cmd 80x25 — e una sola
-palette, la stessa della pagina `riepilogo.html` (ambra e azzurro su inchiostro).
+palette, la stessa della pagina `riepilogo.html` (oro e verde mare su inchiostro).
 
 Regole:
 
@@ -35,9 +35,9 @@ RESET = "\033[0m"
 GRASSETTO = "\033[1m"
 GRIGIO = "\033[90m"
 CIANO = "\033[96m"
-# Titolo del banner: bianco brillante, stacca dal bordo azzurro anche su
-# console con palette scura.
-CHIARO = "\033[97m"
+# Titolo del banner: oro luminoso del faro, stacca dal bordo verde mare
+# anche su console con palette scura.
+CHIARO = "\033[93m"
 # Usati dal formatter del log (config._LivelloColorato) e dagli esiti di
 # verifica_pc (colorati solo su terminale, mai nel bundle diagnostico).
 VERDE = "\033[32m"

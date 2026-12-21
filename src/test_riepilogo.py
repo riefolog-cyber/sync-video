@@ -359,7 +359,11 @@ class TestPaginaHtml(unittest.TestCase):
         pagina = riepilogo_html(report, "video_finale.mp4")
         self.assertIn('<details class="elenco">', pagina)
         self.assertIn("Elenco delle slide (2)", pagina)
-        self.assertIn('<th scope="row">1</th><td>0:00</td><td>2m00s</td>', pagina)
+        self.assertIn(
+            '<th scope="row">1</th><td><a href="video_finale.mp4#t=0" '
+            'title="Apri il video al minuto 0:00 (slide 1)">0:00</a></td><td>2m00s</td>',
+            pagina,
+        )
         self.assertIn("annunciata a voce", pagina)
         self.assertIn("stimata dal contenuto", pagina)
 

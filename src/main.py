@@ -90,6 +90,8 @@ _FLAG_SENZA_EFFETTI = frozenset({
     "--elenca-lezioni",
     "--frozen-report",
     "--solo-riepilogo",
+    "--riepilogo-condivisibile",
+    "--annulla-fix",
     # --review NON e' qui: scrive il report e le anteprime e ha bisogno di
     # ffmpeg, quindi non e' un'ispezione innocua come le altre.
 })
@@ -257,6 +259,7 @@ from timeline import (
 )
 from timeline_override import (
     aggiorna_file,
+    annulla_file,
     applica_override,
     fissaggi_da_voci,
     leggi_override,
@@ -3908,6 +3911,42 @@ def _main_impl(argv: list | None = None) -> None:
         from riepilogo import rigenera
 
         sys.exit(rigenera(CACHE_DIR, Path(args.output_video)))
+
+    # --- Solo il riepilogo condivisibile: copia senza dati personali ---
+    if getattr(args, "riepilogo_condivisibile", False):
+        from riepilogo import rigenera
+
+        sys.exit(rigenera(CACHE_DIR, Path(args.output_video), condiviso=True))
+
+    # --- Annulla l'ultima correzione della timeline ---
+    # Stesso file di --fix-slide e --review: ripristina il backup creato
+    # prima dell'ultima scrittura, o rimuove il file se era stato creato
+    # da zero. Comando di sola manutenzione: esce senza pipeline.
+    if getattr(args, "annulla_fix", False):
+        if getattr(args, "fix_slide", None):
+            log.error(
+                "\n❌ --annulla-fix non si combina con --fix-slide: "
+                "prima annulla, poi scrivi la correzione nuova."
+            )
+            sys.exit(2)
+        _op = _percorso_override(
+            getattr(args, "timeline_override", "") or "", Path(args.output_video)
+        )
+        try:
+            esito_annulla = annulla_file(_op)
+        except (OSError, ValueError) as e:
+            log.error("\n❌ Impossibile annullare %s: %s", _op, e)
+            sys.exit(1)
+        if esito_annulla == "niente":
+            log.warning(
+                "   Nessuna correzione da annullare: %s non esiste.", _op
+            )
+            sys.exit(1)
+        if esito_annulla == "ripristinato":
+            log.info("   Correzioni ripristinate allo stato precedente in %s.", _op)
+        else:
+            log.info("   Correzioni rimosse: %s non esiste piu'.", _op)
+        sys.exit(0)
 
     # --- Misura cache e uscita (P1: policy sicura) ---
     # PRIMA di bootstrap/setup/update-check: e' un comando di ispezione che non
