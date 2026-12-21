@@ -117,6 +117,20 @@ class TestSezioneRestyling(unittest.TestCase):
         self.assertIn("├", testo)
         self.assertIn("╰", testo)
 
+    def test_newline_non_spezza_il_riquadro(self) -> None:
+        testo = _banner("Titolo\ncon a capo", "sotto\ttitolo", ("dettaglio\nlungo",))
+        righe = testo.splitlines()
+        self.assertEqual(len(righe), 6)
+        for riga in righe:
+            self.assertEqual(ui.larghezza_visibile(riga), ui.LARGHEZZA)
+        self.assertIn("Titolo con a capo", testo)
+
+    def test_sezione_tronca_un_titolo_lungo(self) -> None:
+        with mock.patch.object(ui, "colori_attivi", return_value=False):
+            riga = ui.sezione("X" * 300)
+        self.assertEqual(ui.larghezza_visibile(riga), ui.LARGHEZZA)
+        self.assertIn("…", riga)
+
 
 class TestPaletteAurora(unittest.TestCase):
     def test_contrasto_minimo_sui_testi(self) -> None:

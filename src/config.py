@@ -6,7 +6,6 @@ Costanti, argparse, logging e setup automatico dipendenze.
 
 import argparse
 import contextlib
-import importlib.metadata
 import json
 import logging
 import math
@@ -647,33 +646,43 @@ def setup_debug_logging() -> None:
 
 
 # ---------------------------------------------------------------------------
-# tqdm: import opzionale con fallback (centralizzato per evitare duplicazione)
+# tqdm: barra di progresso con fallback testuale
 # ---------------------------------------------------------------------------
-try:
-    from tqdm import tqdm
-except ImportError:
+def _tqdm_fallback(iterable: Any, desc: str = "", **kwargs: Any) -> Any:
+    """Fallback se tqdm non è installato.
+    Supporta total/unit/unit_scale per mostrare progresso reale."""
+    total = kwargs.get("total")
+    unit = kwargs.get("unit", "it")
 
-    def tqdm(iterable: Any, desc: str = "", **kwargs: Any) -> Any:
-        """Fallback se tqdm non è installato.
-        Supporta total/unit/unit_scale per mostrare progresso reale."""
-        total = kwargs.get("total")
-        unit = kwargs.get("unit", "it")
+    if total is None:
+        log.info("   %s...", desc)
+        return iterable
 
-        if total is None:
-            log.info("   %s...", desc)
-            return iterable
+    # Mostra progresso ogni 10% se iterable è un generatore
+    log.info("   %s (totale: %d %s)...", desc, total, unit)
+    last_pct = -1
+    for i, item in enumerate(iterable):
+        if total > 0:
+            pct = int(i * 100 / total)
+            if pct != last_pct and pct % 10 == 0:
+                log.info("   %s: %d%% (%d/%d %s)", desc, pct, i, total, unit)
+                last_pct = pct
+        yield item
+    log.info("   %s: 100%% (%d/%d %s)", desc, total, total, unit)
 
-        # Mostra progresso ogni 10% se iterable è un generatore
-        log.info("   %s (totale: %d %s)...", desc, total, unit)
-        last_pct = -1
-        for i, item in enumerate(iterable):
-            if total > 0:
-                pct = int(i * 100 / total)
-                if pct != last_pct and pct % 10 == 0:
-                    log.info("   %s: %d%% (%d/%d %s)", desc, pct, i, total, unit)
-                    last_pct = pct
-            yield item
-        log.info("   %s: 100%% (%d/%d %s)", desc, total, total, unit)
+
+def tqdm(iterable: Any, desc: str = "", **kwargs: Any) -> Any:
+    """Barra di progresso: tqdm se installato, altrimenti il fallback testuale.
+
+    Import pigro: `from tqdm import tqdm` in cima a config costava ~80 ms a
+    OGNI avvio (tqdm.version tira dentro importlib.metadata, con la scansione
+    di sys.path), compreso `--version` che di barre non ne usa nessuna.
+    """
+    try:
+        from tqdm import tqdm as _tqdm_reale
+    except ImportError:
+        return _tqdm_fallback(iterable, desc=desc, **kwargs)
+    return _tqdm_reale(iterable, desc=desc, **kwargs)
 
 
 # =====================================================================
@@ -2018,6 +2027,11 @@ def _installed_version(pip_name: str) -> str | None:
     veloce = _versioni_installate().get(_normalizza_nome_pip(pip_name))
     if veloce is not None:
         return veloce
+    # Import locale: `importlib.metadata` costa ~60 ms (scansione di sys.path
+    # all'import) e serve solo come ripiego quando manca la cartella .dist-info.
+    # Tenerlo in cima lo faceva pagare a OGNI avvio, anche a --version.
+    import importlib.metadata
+
     try:
         return importlib.metadata.version(pip_name)
     except importlib.metadata.PackageNotFoundError:

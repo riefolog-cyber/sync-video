@@ -145,6 +145,20 @@ def installa_dipendenze_se_mancano(argv: Sequence[str] | None = None) -> bool:
     return _config.installa_dipendenze_se_mancano()
 
 
+# Fast-path dei comandi di sola informazione: `--version` e `--help` non
+# devono importare moviepy, numpy, PIL, PyMuPDF ne' OCR (~0,9 s misurati con
+# `python -X importtime`). Con l'argomento UNICO la risposta esce qui, prima
+# di installa_dipendenze_se_mancano() e degli import pesanti; combinazioni
+# come `--clean-cache --version` restano al parser, che le rifiuta (exit 2).
+# Solo quando il file e' il programma (`__main__`): chi lo importa resta com'e'.
+if __name__ == "__main__" and sys.argv[1:] in (["--version"], ["--help"], ["-h"]):
+    if sys.argv[1:] == ["--version"]:
+        print(_config.versione_programma())
+        raise SystemExit(0)
+    _config.parse_args(["--help"])  # argparse stampa l'aiuto ed esce con 0
+    raise SystemExit(0)
+
+
 installa_dipendenze_se_mancano()
 
 from boundary_snap import aggancia_confini, confini_dentro_parole, starts_parole

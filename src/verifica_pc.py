@@ -29,6 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import ui
 from hardware import (
     PYTHON_MAX,
     PYTHON_MIN,
@@ -747,8 +748,17 @@ def _righe(rep: Relazione) -> list[str]:
 
 
 def _stampa(rep: Relazione) -> None:
+    """Stampa il referto: gli stati si colorano SOLO su terminale.
+
+    `_righe` resta senza ANSI perche' lo stesso testo finisce nel bundle
+    diagnostico (verifica.txt): li' i codici di colore sarebbero rumore.
+    """
     for riga in _righe(rep):
-        print(riga)
+        print(
+            riga.replace("[ ok ]", ui.colora("[ ok ]", ui.VERDE))
+            .replace("[avv]", ui.colora("[avv]", ui.GIALLO))
+            .replace("[ KO ]", ui.colora("[ KO ]", ui.ROSSO))
+        )
 
 
 def _prove(radice: Path) -> list[tuple[Callable[..., None], tuple[object, ...]]]:
@@ -785,9 +795,7 @@ def _esegui_prove(rep: Relazione, prove: list[tuple[Callable[..., None], tuple[o
 def main() -> int:
     radice = project_root()
     print()
-    print("=" * 74)
-    print("   SYNC VIDEO - verifica del computer")
-    print("=" * 74)
+    print(ui.sezione("SYNC VIDEO - verifica del computer", larghezza=74))
     print(f"   Cartella: {radice}")
     print()
 
@@ -808,7 +816,7 @@ def main() -> int:
         )
         nota_pptx = "; per un .pptx serve un converter" if ha_converter else ""
         print(f"   ESITO: il PC puo' produrre un video{nota_pptx}{coda}.")
-    print("=" * 74)
+    print(ui.colora("─" * 74, ui.CIANO))
     print()
     return 1 if ko else 0
 

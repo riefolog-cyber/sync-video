@@ -39,7 +39,9 @@ CIANO = "\033[36m"
 # Titolo del banner: bianco brillante, stacca dal bordo ciano anche su
 # console con palette scura.
 CHIARO = "\033[97m"
-# Usati dal formatter del log (config._LivelloColorato).
+# Usati dal formatter del log (config._LivelloColorato) e dagli esiti di
+# verifica_pc (colorati solo su terminale, mai nel bundle diagnostico).
+VERDE = "\033[32m"
 GIALLO = "\033[33m"
 ROSSO = "\033[31m"
 
@@ -109,13 +111,19 @@ def _tronca(testo: str, larghezza: int) -> str:
     return testo[: max(0, larghezza - 1)] + "…"
 
 
+def _riga_pulita(testo: str) -> str:
+    """Testo su UNA riga: un newline o un tab non devono spezzare il riquadro."""
+    return re.sub(r"[\r\n\t]+", " ", str(testo)).strip()
+
+
 def banner(titolo: str, sottotitolo: str = "", dettagli: Sequence[str] = ()) -> str:
     """Riquadro d'apertura: titolo, una riga di contesto, i dettagli.
 
     Ogni riga e' larga esattamente ``LARGHEZZA`` caratteri VISIBILI (i codici
     di colore non contano) e i dettagli troppo lunghi vengono troncati con
     ``…``: il banner non deve mai andare a capo, altrimenti il riquadro si
-    sfascia in un terminale stretto.
+    sfascia in un terminale stretto. Anche un newline nel testo viene
+    appiattito in uno spazio.
 
     Struttura: bordo superiore, titolo (in evidenza), sottotitolo, una riga di
     separazione interna e i dettagli con un pallino d'accento. La riga di
@@ -126,7 +134,7 @@ def banner(titolo: str, sottotitolo: str = "", dettagli: Sequence[str] = ()) -> 
 
     def contenuto(testo: str, *codici: str, pallino: bool = False) -> str:
         prefisso = "• " if pallino else ""
-        visibile = _tronca(testo, interno - len(prefisso))
+        visibile = _tronca(_riga_pulita(testo), interno - len(prefisso))
         # La larghezza si misura sul SOLO testo visibile: il prefisso colorato
         # porta codici ANSI che non occupano colonne.
         riempimento = " " * (interno - len(prefisso) - len(visibile))
@@ -148,8 +156,14 @@ def sezione(titolo: str, *, larghezza: int = LARGHEZZA) -> str:
     """Riga di separazione col titolo: ``── TITOLO ─────…``.
 
     Il titolo va in grassetto; con i colori spenti la riga e' esattamente il
-    testo di sempre (i test e i log su file non cambiano).
+    testo di sempre (i test e i log su file non cambiano). Un titolo piu'
+    lungo dello spazio disponibile viene troncato con ``…``: la riga resta
+    della larghezza chiesta, come il banner.
     """
+    titolo = _riga_pulita(titolo)
+    spazio_titolo = larghezza - len("── ") - len(" ")
+    if spazio_titolo >= 1 and len(titolo) > spazio_titolo:
+        titolo = _tronca(titolo, spazio_titolo)
     testa = f"── {titolo} "
     coda = "─" * max(0, larghezza - len(testa))
     return colora("── ", CIANO) + colora(titolo, GRASSETTO, CHIARO) + colora(" " + coda, CIANO)

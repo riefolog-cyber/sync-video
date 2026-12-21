@@ -22,6 +22,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import ui
 import verifica_pc
 from config import CACHE_DIR, versione_programma
 from hardware import project_root
@@ -301,12 +302,12 @@ def main() -> int:
         print(f"\n   [Diagnostica] impossibile scrivere il bundle: {e}")
         return 1
     print()
-    print("=" * 72)
+    print(ui.sezione("DIAGNOSTICA", larghezza=72))
     print("   Diagnostica pronta: invia questo file a chi ti assiste.")
     print(f"   {percorso}")
     print("   Contiene versioni, referto e numeri dell'ultima run.")
     print("   NON contiene audio, slide, video ne' trascrizioni.")
-    print("=" * 72)
+    print(ui.colora("─" * 72, ui.CIANO))
     return 0
 
 
