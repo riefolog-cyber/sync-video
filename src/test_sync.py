@@ -4663,8 +4663,8 @@ class TestAnomalousContentValidation(unittest.TestCase):
         self.assertEqual(segments[1]["end"], 150.0)
         self.assertEqual(segments[1]["verdict"], "disallineata")
         self.assertNotIn("verdict", segments[2])
-        # Senza note né revisione il report resta minimale.
-        self.assertEqual(sorted(report), ["audio_duration", "segments"])
+        # Senza note né revisione il report resta minimale (piu' lo schema).
+        self.assertEqual(sorted(report), ["audio_duration", "schema_report", "segments"])
 
     def test_sync_report_carries_notes(self):
         # Le scelte della run (es. motore usato, segnale debole) devono restare

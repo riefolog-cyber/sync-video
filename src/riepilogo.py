@@ -24,7 +24,7 @@ from typing import Any, NamedTuple, cast
 from urllib.parse import quote
 
 from config import atomic_write_text, log
-from pipeline_report import TempiPerFase, format_time
+from pipeline_report import SCHEMA_REPORT, TempiPerFase, format_time
 
 
 def _intero_sicuro(valore: object) -> int:
@@ -146,7 +146,7 @@ def _etichetta_motivo(motivo: str) -> str:
 
 _SUGGERIMENTO_REVIEW = (
     "Esegui <code>python src/main.py --review</code> per rivedere il confine "
-    "con l'anteprima del fotogramma."
+    "con l'anteprima del fotogramma e, se serve, correggerlo scrivendo il nuovo secondo."
 )
 _SUGGERIMENTO_PODCAST = (
     "Rigenera l'audio chiedendo una sezione per ogni pagina (vedi "
@@ -401,6 +401,8 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--accento); outl
   border-color: color-mix(in srgb, var(--ko) 40%, transparent); }
 .motivo { margin: 16px 0 0; padding: .7rem 1rem; border-left: 3px solid var(--ko);
   background: color-mix(in srgb, var(--ko) 10%, transparent); border-radius: 12px; font-size: .92rem; }
+.avviso { margin: 16px 0 0; padding: .7rem 1rem; border-left: 3px solid var(--attesa);
+  background: color-mix(in srgb, var(--attesa) 10%, transparent); border-radius: 12px; font-size: .92rem; }
 /* Dock sticky: stato a sinistra, sezioni al centro, tema a destra. Una barra sola. */
 .striscia { position: sticky; top: 12px; z-index: 5; display: flex; gap: 12px; align-items: center;
   flex-wrap: wrap; margin: 24px 0 10px; padding: 10px 14px;
@@ -595,6 +597,30 @@ def _esc(valore: object) -> str:
     `&` vanno comunque neutralizzati.
     """
     return html.escape(str(valore), quote=False)
+
+
+def _avviso_schema(report: dict[str, object]) -> str:
+    """Avviso quando il report e' vecchio, incompleto o di un'altra versione.
+
+    Senza questo, un report scritto prima di un controllo nuovo non aveva i
+    campi nuovi e la pagina taceva: sembrava che non ci fosse nulla da dire.
+    """
+    schema = report.get("schema_report")
+    if isinstance(schema, int) and not isinstance(schema, bool) and schema == SCHEMA_REPORT:
+        return ""
+    if isinstance(schema, int) and not isinstance(schema, bool) and schema > SCHEMA_REPORT:
+        testo = (
+            "Report creato da una versione più nuova del programma: alcuni dati "
+            "potrebbero non essere letti da questa pagina. Aggiorna il programma "
+            "oppure rigenera il report con <code>python src/main.py --preview</code>."
+        )
+    else:
+        testo = (
+            "Report incompleto o creato da una versione precedente: i controlli "
+            "nuovi possono mancare. Rigenera il report con "
+            "<code>python src/main.py --preview</code> (oppure con una run completa)."
+        )
+    return f'<p class="avviso">{testo}</p>'
 
 
 def _stato_css(motivo: str, dry_run: bool, video_presente: bool) -> str:
@@ -1232,6 +1258,7 @@ def riepilogo_html(
             '<p class="motivo">Dati della run precedente '
             "(quella corrente è stata interrotta)</p>"
         )
+    avviso_html = _avviso_schema(report)
     return f"""<!DOCTYPE html>
 <html lang="it">
 <head>
@@ -1269,6 +1296,7 @@ def riepilogo_html(
 </div>
 </header>
 {motivo_html}
+{avviso_html}
 <div class="striscia">
 <p class="stato {stato}">{_esc(_testo_stato(motivo, dry_run, video_presente))}</p>
 {_nav(voci_nav)}

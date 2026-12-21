@@ -41,6 +41,9 @@ KEEP_CACHE_STEMS = frozenset(
         # cancellarlo a ogni run faceva ripartire da zero la cronologia dei
         # candidati gia' valutati, con lo stesso allarme a ogni avvio.
         "embedding_model_check",
+        # Checkpoint di avanzamento della run (pipeline_progress): dice dove
+        # si e' fermata la run precedente e non e' una cache orfana.
+        "run_progress",
     }
 )
 

@@ -28,6 +28,19 @@ scelta automatica (CUDA/OpenVINO) e il controllo aggiornamenti non sono
 coperti in modo deterministico: vanno provati a mano (`--force-setup` per il
 motore, `aggiornamenti.bat` per gli aggiornamenti).
 
+## 🧷 Casi fissi dei confini (`casi_confini.py`)
+
+Quattro casi piccoli e deterministici, presi dagli errori reali già visti:
+richiamo di una slide, conteggio totale delle pagine, "passiamo alla prossima
+slide" e pagina saltata (che non deve ricevere un'ancora finta). Non usano
+modelli né audio: girano in un secondo e controllano i confini attesi.
+
+```bash
+python src/scripts/casi_confini.py
+```
+
+Esce con 0 se tutti i casi sono rispettati, con 1 se almeno uno cambia.
+
 ## 📌 Baseline delle run verdi
 
 Una riga per run verificata: data, slide, ancore, durata minima, fiducia

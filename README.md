@@ -107,6 +107,11 @@ Da quel momento `genera_video.bat`, `aggiornamenti.bat`, `prova.bat`, `controlli
 | `set SYNC_VIDEO_NO_VENV=1` | Usa il Python di sistema, ignorando `.venv` (Windows) |
 | `pulisci.bat` | Cancella cache, `temp_slides` e i prodotti rigenerabili della run; non tocca `.venv`, `tessdata` né gli input |
 
+Per tenere più lezioni separate nella stessa cartella usa `python src/main.py --lezione nome`:
+crea `lezioni/nome/` con gli input copiati, video, riepilogo, sottotitoli, capitoli e cache locale.
+Una run completa scrive anche `video_finale.srt` (sottotitoli) e `video_finale.capitoli.txt` (capitoli)
+accanto al video.
+
 La venv **riusa i modelli già scaricati** (cartella `.cache` e cache di HuggingFace): non riscarica nulla, e la prima run resta veloce. Dentro `.venv` `pip check` non segnala conflitti; nel Python globale ne convivono diversi (pacchetti di altri progetti).
 
 > **Cambio di PC / hardware**: il motore di trascrizione **non viene mai

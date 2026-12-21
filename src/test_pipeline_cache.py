@@ -186,6 +186,7 @@ class TestKeepCacheStems(_CacheTemp):
                     "openvino_attempt",
                     "pin_overrides",
                     "embedding_model_check",
+                    "run_progress",
                 }
             ),
         )

@@ -33,6 +33,11 @@ from config import (
 _ENCODER_GPU = frozenset({"h264_nvenc", "h264_qsv", "h264_amf", "h264_videotoolbox"})
 
 
+# Versione dello schema di sync_report.json. Cambia quando un campo nuovo
+# rende un report vecchio incompleto: il riepilogo lo legge e avvisa.
+SCHEMA_REPORT = 1
+
+
 class TempiPerFase(TypedDict):
     """Le tre fasi cronometrate: le chiavi di ``sync_report.tempi``.
 

@@ -14,6 +14,8 @@ embedder.py              ← Interfaccia embedding (Protocol `Embedder`, backend
 video.py                 ← Fase 4: Assemblaggio MP4 (1080p)
 pipeline_cache.py        ← Hash/caricamento/salvataggio cache (estratto da main)
 pipeline_report.py       ← Formattazione tempi + report (estratto da main)
+pipeline_progress.py     ← Avanzamento per fase, stima del tempo e checkpoint
+sottotitoli.py           ← Sottotitoli `.srt` e capitoli `.capitoli.txt` dal lavoro già fatto
 riepilogo.py             ← `riepilogo.html` accanto al video (una pagina per lezione)
 cache_maintenance.py     ← `--cache-du` / `--clean-cache` (peso e pulizia sicura)
 controlli.py             ← Verifica completa in un comando (CI + mypy 3 piattaforme + debug)
@@ -63,7 +65,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2219 test)
+# Test (suite completa, unittest - 2273 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Type-check (mypy: codice di produzione e test, tranne la deny-list in mypy.ini;
@@ -104,11 +106,14 @@ sorvegliato.
 | File | Descrizione |
 |---|---|
 | `video_finale.mp4` | Output video |
+| `video_finale.srt` | Sottotitoli dalla trascrizione, accanto al video (scritti a fine run completa) |
+| `video_finale.capitoli.txt` | Capitoli del video dai confini delle slide, nel formato `MM:SS Titolo` |
+| `lezioni/NOME/` | Cartella di una lezione con `--lezione`: input copiati, video, riepilogo, sottotitoli, slide e cache locale |
 | `riepilogo.html` | La lezione come pagina web autoconsistente: stato e motivo, anello dei confini misurati, riga di tempo in SVG (asse, tacche, scarti), elenco delle slide in tabella, verifica del video, suggerimenti pratici per ogni dubbio (`--review`, `--skip-slides N`) e pagine poco parlate o mai discusse (`--solo-riepilogo` la rigenera) |
 | `temp_slides/` | Slide renderizzate, tenute finché la cache le trova (le cancella `pulisci.bat`) |
 | `.cache/transcript_raw_<hash>.txt` | Trascrizione RAW (`parola [1.2s]`), per debug e come fallback delle parole: l'hash è il percorso dell'audio, così due podcast nella stessa cartella non si sovrascrivono |
 | `.cache/embedding_cache/` | Vettori embedding content-addressed (`.npz`); potatura per **byte** (300 MB) e per **età** (30 giorni) |
-| `.cache/` | Cache OCR, trascrizione, embedding |
+| `.cache/` | Cache OCR, trascrizione, embedding; `run_progress.json` è il checkpoint fra le fasi (stima del tempo e ripresa) |
 
 La cache della trascrizione è indicizzata da **tutto ciò che cambia il testo
 prodotto** — audio, lingua, modello, motore risolto (`auto` può essere OpenVINO

@@ -12,6 +12,7 @@ import logging
 import math
 import os
 import re
+import shutil
 import sys
 import threading
 import time
@@ -161,6 +162,7 @@ if __name__ == "__main__" and sys.argv[1:] in (["--version"], ["--help"], ["-h"]
 
 installa_dipendenze_se_mancano()
 
+import pipeline_progress
 from boundary_snap import aggancia_confini, confini_dentro_parole, starts_parole
 from chunks import Word
 from hardware import choose_video_encoder, encoder_valido, ffmpeg_encoders
@@ -199,7 +201,7 @@ from pipeline_inputs import (
     find_audio_file,
     find_presentation_file,
 )
-from pipeline_report import TempiPerFase
+from pipeline_report import SCHEMA_REPORT, TempiPerFase
 from pipeline_report import append_timing_history as _append_timing_history
 from pipeline_report import format_time as _format_time
 from pipeline_report import print_timing as _print_timing_impl
@@ -496,6 +498,7 @@ def _abort(
             video_presente=video_presente,
             report_corrente=report_corrente,
         )
+    pipeline_progress.run_interrotta(CACHE_DIR, message)
     log.error("\n" + "=" * 70)
     log.error(" [ESECUZIONE INTERROTTA] ")
     log.error(" %s", message)
@@ -723,6 +726,96 @@ def _percorso_override(indicato: str, output: Path) -> Path:
         return accanto
     nella_radice = BASE_DIR / "timeline_override.json"
     return nella_radice if nella_radice.exists() else accanto
+
+
+def _prepara_cartella_lezione(args: Any) -> None:
+    """Prepara ``lezioni/NOME``: input copiati e cache dedicata della lezione.
+
+    I modelli ML (embedding, Whisper, OpenVINO) restano nella cache condivisa
+    del progetto: sono uguali per tutte le lezioni e copiarli sprecherebbe
+    GB. Tutto il resto (slide, trascrizione, report, timeline) e' per lezione.
+    """
+    global CACHE_DIR
+    cartella = getattr(args, "lezione_dir", None)
+    if cartella is None:
+        return
+    cartella = Path(cartella)
+    cartella.mkdir(parents=True, exist_ok=True)
+
+    def _copia(sorgente: Path) -> Path:
+        destinazione = cartella / sorgente.name
+        if sorgente.resolve() == destinazione.resolve():
+            return sorgente
+        if not destinazione.exists():
+            shutil.copy2(sorgente, destinazione)
+            log.info("   [Lezione] Copiato %s in %s", sorgente.name, cartella.name)
+        return destinazione
+
+    pdf_path = Path(args.pdf_path)
+    if pdf_path.exists():
+        pdf_scelto = _copia(pdf_path)
+        args.pdf_path = pdf_scelto
+        args.pdf = str(pdf_scelto)
+    else:
+        # Default della lezione mancante: cerca nella cartella del progetto.
+        sorgente = find_presentation_file(BASE_DIR)
+        if sorgente is not None:
+            pdf_scelto = _copia(sorgente)
+            args.pdf_path = pdf_scelto
+            args.pdf = str(pdf_scelto)
+
+    if args.audio:
+        audio_sorgente = Path(args.audio)
+        if not audio_sorgente.is_absolute():
+            audio_sorgente = BASE_DIR / audio_sorgente
+        if audio_sorgente.exists():
+            args.audio = str(_copia(audio_sorgente))
+    else:
+        trovato_audio: Path | None = find_audio_file(cartella)
+        if trovato_audio is None:
+            trovato_audio = find_audio_file(BASE_DIR)
+        if trovato_audio is not None:
+            args.audio = str(_copia(trovato_audio))
+
+    CACHE_DIR = _config.sposta_cache_dir(cartella / ".cache")
+    log.info("   [Lezione] Cartella della lezione: %s", cartella)
+
+
+def _scrivi_file_accessori(
+    output_path: str | Path,
+    words: Sequence[Mapping[str, Any]],
+    slide_ids: Sequence[int],
+    durations: Sequence[float],
+    slide_texts: Sequence[str],
+) -> None:
+    """Scrive ``<video>.srt`` e ``<video>.capitoli.txt`` accanto al video."""
+    from sottotitoli import (
+        capitoli_txt,
+        nomi_file_accessori,
+        srt_da_parole,
+    )
+
+    out = Path(output_path)
+    segmenti: list[dict[str, object]] = []
+    titoli: dict[int, str] = {}
+    inizio = 0.0
+    for slide, durata in zip(slide_ids, durations, strict=True):
+        segmenti.append({"slide": int(slide), "start": round(inizio, 3)})
+        if 1 <= int(slide) <= len(slide_texts):
+            titoli.setdefault(int(slide), _short_title(slide_texts[int(slide) - 1]))
+        inizio += float(durata)
+    percorso_srt, percorso_capitoli = nomi_file_accessori(out)
+    try:
+        srt = srt_da_parole(list(words), durata=inizio)
+        if srt:
+            atomic_write_text(percorso_srt, srt)
+            log.info("   Sottotitoli: %s", percorso_srt.name)
+        capitoli = capitoli_txt(segmenti, titoli)
+        if capitoli:
+            atomic_write_text(percorso_capitoli, capitoli)
+            log.info("   Capitoli: %s", percorso_capitoli.name)
+    except Exception as e:  # noqa: BLE001 - accessori: non rovinano la run
+        log.warning("   File accessori (sottotitoli/capitoli) non scritti: %s", e)
 
 
 # Corpi spostati in pipeline_cache.py / pipeline_report.py (re-export shim
@@ -1705,7 +1798,11 @@ def _frame_check_video(
 
 def _review_boundary_doubts(video_path: Path) -> int:
     """Wrapper shim: vedi pipeline_review._review_boundary_doubts (inietta CACHE_DIR)."""
-    return _review_boundary_doubts_impl(video_path, cache_dir=CACHE_DIR)
+    return _review_boundary_doubts_impl(
+        video_path,
+        cache_dir=CACHE_DIR,
+        interattivo=sys.stdin.isatty() and sys.stdout.isatty(),
+    )
 
 
 def _repair_durations_from_frames(
@@ -2235,6 +2332,7 @@ def _build_sync_report(
         segments.append(segment)
         start += float(d)
     report: dict[str, object] = {
+        "schema_report": SCHEMA_REPORT,
         "audio_duration": round(float(total_duration), 3),
         "segments": segments,
     }
@@ -3788,6 +3886,8 @@ def _main_impl(argv: list | None = None) -> None:
         )
     )
 
+    _prepara_cartella_lezione(args)
+
     # --- Solo il riepilogo: riscrive la pagina dal report, senza pipeline ---
     # Serve dopo aver cambiato una frase del riepilogo, o per recuperare la
     # pagina di una lezione gia' fatta: un secondo al posto di una trascrizione.
@@ -3921,7 +4021,7 @@ def _main_impl(argv: list | None = None) -> None:
                     pdf_qui = trovato
             audio_qui: Path | None = Path(args.audio) if args.audio else None
             if audio_qui is None:
-                audio_qui = find_audio_file(BASE_DIR)
+                audio_qui = find_audio_file(getattr(args, "lezione_dir", None) or BASE_DIR)
             elif not audio_qui.is_absolute():
                 audio_qui = BASE_DIR / audio_qui
             if pdf_qui.exists() and audio_qui is not None and audio_qui.exists():
@@ -4155,7 +4255,7 @@ def _main_impl(argv: list | None = None) -> None:
             )
             sys.exit(1)
     else:
-        audio_path = find_audio_file(BASE_DIR)
+        audio_path = find_audio_file(getattr(args, "lezione_dir", None) or BASE_DIR)
 
     # Primo avvio senza materiali: si arriva qui solo coi default per il lato
     # mancante (i percorsi espliciti sbagliati escono qui sopra con un errore
@@ -4244,9 +4344,11 @@ def _main_impl(argv: list | None = None) -> None:
     slide_texts: list[str] | None = None
     transcript: str | None = None
     words_raw: list[Word] | None = None
+    pipeline_progress.inizia_run(CACHE_DIR, modalita=modalita, totale=4)
 
     # --- Fase 1: Slide + OCR (con cache) ---
     t_phase_start = time.time()
+    pipeline_progress.fase_iniziata(CACHE_DIR, "ocr", indice=1, totale=4)
     if not args.no_cache:
         cached = _load_cache(cache_key_slides)
         if (
@@ -4305,6 +4407,7 @@ def _main_impl(argv: list | None = None) -> None:
     # I file immagine riallineati (se --skip-slides) vengono usati sia per il
     # rendering sia, indicizzati per numero di slide, per la verifica frame.
     t_ocr = time.time() - t_phase_start
+    pipeline_progress.fase_completata(CACHE_DIR, "ocr", t_ocr)
 
     # --- Durata audio ---
     # Basta l'header di ffmpeg: aprire MoviePy per una durata costava l'import
@@ -4333,6 +4436,7 @@ def _main_impl(argv: list | None = None) -> None:
 
         # --- Fase 2: Trascrizione (con cache) ---
         t_phase_start = time.time()
+        pipeline_progress.fase_iniziata(CACHE_DIR, "trascrizione", indice=2, totale=4)
 
         # Impronte delle zone cieche gia' ritrascritte: una zona con lo stesso
         # contenuto non viene ritrascritta di nuovo (costa ~25s e dà lo stesso
@@ -4909,8 +5013,11 @@ def _main_impl(argv: list | None = None) -> None:
                     except (EOFError, KeyboardInterrupt):
                         _abort("Interrotto dall'utente prima della sincronizzazione.")
 
+        pipeline_progress.fase_completata(CACHE_DIR, "trascrizione", t_transcribe)
+
         # --- Fase 3: Sincronizzazione semantica (unico motore) ---
         t_phase_start = time.time()
+        pipeline_progress.fase_iniziata(CACHE_DIR, "sincronizzazione", indice=3, totale=4)
 
         if not words_raw:
             _abort("Trascrizione non disponibile: impossibile sincronizzare.")
@@ -5434,6 +5541,7 @@ def _main_impl(argv: list | None = None) -> None:
                 }
 
         t_sync = time.time() - t_phase_start
+        pipeline_progress.fase_completata(CACHE_DIR, "sincronizzazione", t_sync + beam_ab_seconds)
 
         # --- Riconciliazione (precisione assoluta: interrompe se non valida) ---
         try:
@@ -5883,6 +5991,7 @@ def _main_impl(argv: list | None = None) -> None:
             # questa rimozione analysis_sync la confronterebbe col video della
             # run precedente, segnalando mismatch inventati.
             _rimuovi_timeline_non_renderizzata()
+            pipeline_progress.run_completata(CACHE_DIR)
             return
 
         # --- Controllo incrociato annunci / confini dichiarati ---
@@ -5973,10 +6082,12 @@ def _main_impl(argv: list | None = None) -> None:
             # video che la corrisponda. analysis_sync deve fermarsi (exit 2)
             # invece di confrontarla col video vecchio.
             _rimuovi_timeline_non_renderizzata()
+            pipeline_progress.run_completata(CACHE_DIR)
             return
 
         # --- Fase 4: Assemblaggio video ---
         t_phase_start = time.time()
+        pipeline_progress.fase_iniziata(CACHE_DIR, "video", indice=4, totale=4)
         _verifica_audio_invariato(sync_report, audio_path, audio_hash, Path(args.output_video))
         _build_video_con_gestione(
             sync_report,
@@ -6222,6 +6333,9 @@ def _main_impl(argv: list | None = None) -> None:
                     senza_video=False,
                 )
 
+        _scrivi_file_accessori(args.output_video, words_raw or [], slide_ids, durations, slide_texts or [])
+        pipeline_progress.fase_completata(CACHE_DIR, "video", t_video + t_verify)
+
         # --- Riepilogo finale ---
         t_total = time.time() - t_total_start
         _print_timing(
@@ -6337,6 +6451,7 @@ def _main_impl(argv: list | None = None) -> None:
             never_discussed=_never_note,
             coda_senza_parole=_coda_senza_parole,
         )
+        pipeline_progress.run_completata(CACHE_DIR)
 
     finally:
         # Cleanup garantito dell'audio_clip. `close()` puo' sollevare su una
@@ -6402,6 +6517,7 @@ def main(argv: list | None = None) -> None:
     try:
         _main_impl(argv)
     finally:
+        pipeline_progress.run_interrotta(CACHE_DIR, "run terminata prima del completamento")
         blocco = getattr(_STATO_RUN, "blocco", None)
         _STATO_RUN.blocco = None
         if blocco is not None:

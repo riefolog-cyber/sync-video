@@ -568,6 +568,31 @@ BASE_DIR = project_root()
 # finale) e per girare in una cartella temporanea.
 CACHE_DIR = Path(os.environ.get("SYNC_VIDEO_CACHE_DIR") or (BASE_DIR / ".cache")).expanduser()
 
+
+def sposta_cache_dir(nuova: Path) -> Path:
+    """Sposta la cache della run (usata da ``--lezione``) e restituisce il path.
+
+    I moduli che hanno fatto ``from config import CACHE_DIR`` tengono una copia
+    del riferimento: vanno aggiornati anche loro, altrimenti la pipeline
+    scriverebbe il report nella cartella della lezione e la trascrizione
+    nella cache vecchia. ``config.CACHE_DIR`` resta invece la cache condivisa
+    del progetto: i modelli pesanti (embedding, Whisper, OpenVINO) e il pin
+    approvato sono uguali per ogni lezione, e non vanno riscaricati.
+    """
+    nuova = Path(nuova)
+    for nome_modulo in (
+        "pipeline_cache",
+        "transcription",
+        "updates",
+        "video_riuso",
+        "diagnostica",
+        "main",
+    ):
+        modulo = sys.modules.get(nome_modulo)
+        if modulo is not None and hasattr(modulo, "CACHE_DIR"):
+            vars(modulo)["CACHE_DIR"] = nuova
+    return nuova
+
 # Nome del file con la versione quando il programma gira da ZIP (niente .git):
 # lo scrive la CI impacchettando (data + sha del commit).
 VERSIONE_FILE = "VERSIONE.txt"
@@ -3368,6 +3393,15 @@ Esempi:
     parser.add_argument(
         "--slides-dir", default=DEFAULT_SLIDES_DIR, help=f"Directory temporanea slide (default: {DEFAULT_SLIDES_DIR})"
     )
+    parser.add_argument(
+        "--lezione",
+        default="",
+        metavar="NOME",
+        help="Raccoglie la lezione in lezioni/NOME: input copiati nella cartella, "
+        "video, riepilogo, sottotitoli, capitoli, slide e cache restano li' dentro. "
+        "Senza --pdf/--audio/--output espliciti usa quella cartella; i modelli ML "
+        "restano nella cache condivisa del progetto.",
+    )
 
     # Transcriber (faster-whisper, unico motore)
     def normalizza_modello(valore: str) -> str:
@@ -3821,6 +3855,28 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
                 "   %s da .env non valido ('%s'): uso '%s'.", nome.upper(), valore, ripiego
             )
             setattr(args, nome, ripiego)
+
+    # --lezione: una cartella per lezione, cosi' due lezioni non si
+    # sovrascrivono video_finale.mp4 e non si pestano le cache.
+    args.lezione_dir = None
+    _nome_lezione = str(getattr(args, "lezione", "") or "").strip()
+    if _nome_lezione:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", _nome_lezione) or _nome_lezione in (".", ".."):
+            log.error(
+                "\n❌ --lezione '%s' non e' un nome valido: usa lettere, numeri, "
+                "punto, trattino o underscore (niente barre o '..').",
+                _nome_lezione,
+            )
+            sys.exit(2)
+        args.lezione = _nome_lezione
+        _cartella_lezione = BASE_DIR / "lezioni" / _nome_lezione
+        args.lezione_dir = _cartella_lezione
+        if args.output == DEFAULT_OUTPUT_VIDEO:
+            args.output = str(_cartella_lezione / DEFAULT_OUTPUT_VIDEO)
+        if args.slides_dir == DEFAULT_SLIDES_DIR:
+            args.slides_dir = str(_cartella_lezione / DEFAULT_SLIDES_DIR)
+        if args.pdf == DEFAULT_PDF:
+            args.pdf = str(_cartella_lezione / DEFAULT_PDF)
 
     # I comandi a uscita anticipata non eseguono la pulizia: accettare
     # `--review --clean-cache --include-models --yes` faceva credere che i

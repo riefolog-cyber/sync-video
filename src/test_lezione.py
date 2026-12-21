@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Test della cartella per lezione (--lezione)."""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import config
+import main
+import pipeline_cache
+import transcription
+
+
+class TestParseLezione(unittest.TestCase):
+    def test_nome_e_percorsi_della_lezione(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            with mock.patch.object(config, "BASE_DIR", base):
+                args = config.parse_args(["--lezione", "lezione1"])
+            lezione = base / "lezioni" / "lezione1"
+            self.assertEqual(args.lezione, "lezione1")
+            self.assertEqual(args.lezione_dir, lezione)
+            self.assertEqual(args.output_video, lezione / "video_finale.mp4")
+            self.assertEqual(args.slides_dir, lezione / "temp_slides")
+            self.assertEqual(args.pdf_path, lezione / "presentazione.pdf")
+            self.assertEqual(args.audio, None)
+
+    def test_output_esplicito_non_viene_sostituito(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            with mock.patch.object(config, "BASE_DIR", base):
+                args = config.parse_args(["--lezione", "l1", "--output", "mio.mp4"])
+            self.assertEqual(args.output_video, base / "mio.mp4")
+
+    def test_nome_non_valido_rifiutato(self) -> None:
+        for nome in ("../fuori", "a/b", "..", ".", "con spazio", "-inizio"):
+            with self.subTest(nome=nome):
+                with self.assertRaises(SystemExit) as esito:
+                    config.parse_args(["--lezione", nome])
+                self.assertEqual(esito.exception.code, 2)
+
+    def test_aiuto_nomina_lezione(self) -> None:
+        self.assertIn("--lezione", config.build_parser().format_help())
+
+    def test_solo_riepilogo_legge_la_cartella_della_lezione(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            with mock.patch.object(config, "BASE_DIR", base):
+                args = config.parse_args(["--lezione", "l1", "--solo-riepilogo"])
+            self.assertTrue(args.solo_riepilogo)
+            self.assertEqual(
+                args.output_video, base / "lezioni" / "l1" / "video_finale.mp4"
+            )
+
+
+class TestPreparazioneLezione(unittest.TestCase):
+    def _salva_cache(self) -> dict[object, object]:
+        moduli = (main, pipeline_cache, transcription)
+        return {modulo: modulo.CACHE_DIR for modulo in moduli}
+
+    def _ripristina(self, prima: dict[object, object]) -> None:
+        for modulo, cartella in prima.items():
+            vars(modulo)["CACHE_DIR"] = cartella
+
+    def test_copia_input_e_sposta_la_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "presentazione.pdf").write_bytes(b"%PDF finto")
+            (base / "podcast.m4a").write_bytes(b"audio finto")
+            prima_cache = self._salva_cache()
+            cache_condivisa = config.CACHE_DIR
+            try:
+                with (
+                    mock.patch.object(config, "BASE_DIR", base),
+                    mock.patch.object(main, "BASE_DIR", base),
+                    self.assertLogs("slide2video", level="INFO") as logs,
+                ):
+                    args = config.parse_args(["--lezione", "storia"])
+                    main._prepara_cartella_lezione(args)
+                lezione = base / "lezioni" / "storia"
+                self.assertEqual((lezione / "presentazione.pdf").read_bytes(), b"%PDF finto")
+                self.assertEqual((lezione / "podcast.m4a").read_bytes(), b"audio finto")
+                self.assertEqual(args.pdf_path, lezione / "presentazione.pdf")
+                self.assertEqual(args.audio, str(lezione / "podcast.m4a"))
+                self.assertTrue(lezione.is_dir())
+                self.assertEqual(main.CACHE_DIR, lezione / ".cache")
+                self.assertEqual(pipeline_cache.CACHE_DIR, lezione / ".cache")
+                self.assertEqual(transcription.CACHE_DIR, lezione / ".cache")
+                # I modelli restano nella cache condivisa del progetto.
+                self.assertEqual(config.CACHE_DIR, cache_condivisa)
+                self.assertIn("[Lezione]", "\n".join(logs.output))
+            finally:
+                self._ripristina(prima_cache)
+
+    def test_input_gia_nella_lezione_non_si_sovrascrive(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "presentazione.pdf").write_bytes(b"radice")
+            lezione = base / "lezioni" / "storia"
+            lezione.mkdir(parents=True)
+            (lezione / "presentazione.pdf").write_bytes(b"locale")
+            prima_cache = self._salva_cache()
+            try:
+                with (
+                    mock.patch.object(config, "BASE_DIR", base),
+                    mock.patch.object(main, "BASE_DIR", base),
+                    self.assertLogs("slide2video", level="INFO"),
+                ):
+                    args = config.parse_args(["--lezione", "storia"])
+                    main._prepara_cartella_lezione(args)
+                self.assertEqual((lezione / "presentazione.pdf").read_bytes(), b"locale")
+                self.assertEqual(args.pdf_path, lezione / "presentazione.pdf")
+            finally:
+                self._ripristina(prima_cache)
+
+    def test_input_espliciti_copiati_nella_lezione(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "alt.pdf").write_bytes(b"pdf")
+            (base / "voce.wav").write_bytes(b"wav")
+            prima_cache = self._salva_cache()
+            try:
+                with (
+                    mock.patch.object(config, "BASE_DIR", base),
+                    mock.patch.object(main, "BASE_DIR", base),
+                    self.assertLogs("slide2video", level="INFO"),
+                ):
+                    args = config.parse_args(
+                        ["--lezione", "prova", "--pdf", "alt.pdf", "--audio", "voce.wav"]
+                    )
+                    main._prepara_cartella_lezione(args)
+                lezione = base / "lezioni" / "prova"
+                self.assertEqual(args.pdf_path, lezione / "alt.pdf")
+                self.assertEqual(args.audio, str(lezione / "voce.wav"))
+                self.assertTrue((lezione / "alt.pdf").exists())
+                self.assertTrue((lezione / "voce.wav").exists())
+            finally:
+                self._ripristina(prima_cache)
+
+    def test_senza_lezione_non_cambia_nulla(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            prima_cache = self._salva_cache()
+            try:
+                with mock.patch.object(config, "BASE_DIR", base):
+                    args = config.parse_args([])
+                self.assertIsNone(args.lezione_dir)
+                self.assertEqual(args.output_video, base / "video_finale.mp4")
+                main._prepara_cartella_lezione(args)
+                self.assertEqual(main.CACHE_DIR, prima_cache[main])
+            finally:
+                self._ripristina(prima_cache)
+
+
+if __name__ == "__main__":
+    unittest.main()

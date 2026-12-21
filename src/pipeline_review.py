@@ -12,14 +12,15 @@ from __future__ import annotations
 import contextlib
 import json
 import math
+import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from pathlib import Path
 from typing import cast
 
 from chunks import Word
-from config import log
+from config import DEFAULT_SEMANTIC_MIN_DURATION, log
 from pipeline_cache import latest_transcript_words, load_sync_report, save_sync_report
 from pipeline_report import format_time as _format_time
 from pipeline_report import slide_list_text as _slide_list_text
@@ -28,7 +29,13 @@ from pipeline_report import slide_list_text as _slide_list_text
 # sola: qui ne esistevano copie identiche, e due copie della stessa difesa
 # divergono (una delle due non spiegava perche' `Infinity` va scartato).
 from riepilogo import _float_sicuro, _intero_sicuro, scrivi_riepilogo
-from timeline import _is_page_word, announcements_off_timeline
+from timeline import _is_page_word, announcements_off_timeline, anti_flicker_floor
+from timeline_override import (
+    aggiorna_file,
+    applica_override,
+    fissaggi_da_voci,
+    leggi_override,
+)
 
 
 def _json_sanitizzato(obj: object, _in_corso: set[int] | None = None) -> object:
@@ -271,7 +278,123 @@ def _boundary_doubt_text(item: dict[str, object]) -> str:
     )
 
 
-def _review_boundary_doubts(video_path: Path, *, cache_dir: Path) -> int:
+def _secondi_da_testo(testo: str) -> float:
+    """Un tempo scritto dall'utente: ``12.5``, ``2:05`` o ``1:02:05``."""
+    ripulito = testo.strip().replace(",", ".")
+    if not ripulito:
+        raise ValueError("nessun tempo indicato")
+    parti = ripulito.split(":")
+    if len(parti) > 3:
+        raise ValueError(f"'{testo}': usa secondi (12.5), minuti:secondi (2:05) o ore:minuti:secondi")
+    try:
+        numeri = [float(p.strip()) for p in parti]
+    except ValueError:
+        raise ValueError(f"'{testo}' non e' un tempo leggibile") from None
+    if any(not math.isfinite(n) or n < 0 for n in numeri):
+        raise ValueError(f"'{testo}': il tempo deve essere un numero finito e non negativo")
+    if len(numeri) == 1:
+        return numeri[0]
+    if len(numeri) == 2:
+        minuti, secondi = numeri
+        if secondi >= 60:
+            raise ValueError(f"'{testo}': i secondi dopo i minuti vanno da 0 a 59")
+        return minuti * 60 + secondi
+    ore, minuti, secondi = numeri
+    if minuti >= 60 or secondi >= 60:
+        raise ValueError(f"'{testo}': minuti e secondi vanno da 0 a 59")
+    return ore * 3600 + minuti * 60 + secondi
+
+
+def _correggi_confini_interattivo(
+    video_path: Path,
+    items: Sequence[dict[str, object]],
+    starts: dict[int, float],
+    total_duration: float,
+    *,
+    input_fn: Callable[[str], str] | None = None,
+) -> dict[int, float]:
+    """Chiede il nuovo secondo per ogni confine dubbio e salva l'override.
+
+    Stesso file e stessa validazione di ``--fix-slide``: un valore che rompe
+    l'ordine o il minimo leggibile viene rifiutato e richiesto di nuovo.
+    Invio (vuoto) lascia il confine com'e'.
+    """
+    if not items or not starts or total_duration <= 0.0:
+        return {}
+    from main import _percorso_override
+
+    letto = input_fn or input
+    percorso = _percorso_override("", video_path)
+    try:
+        esistenti = leggi_override(percorso) if percorso.exists() else {}
+    except ValueError as e:
+        if "vuoto" in str(e):
+            esistenti = {}
+        else:
+            log.error("   [Revisione] Override attuale non leggibile (%s): %s", percorso, e)
+            return {}
+    modifiche: dict[int, float] = {}
+    base = dict(esistenti)
+    minima = anti_flicker_floor(DEFAULT_SEMANTIC_MIN_DURATION)
+    log.info(
+        "\n   Correzione guidata: per ogni dubbio scrivi il nuovo secondo in cui "
+        "deve comparire la slide (es. 2:05 o 125.0). Invio = lascia com'e'."
+    )
+    for item in items:
+        slide = _intero_sicuro(item.get("slide"))
+        if slide <= 1 or slide not in starts:
+            continue
+        declared = _float_sicuro(item.get("declared"))
+        while True:
+            try:
+                risposta = letto(
+                    f"   Slide {slide} (ora a {_format_time(declared)}): nuovo secondo? "
+                )
+            except (EOFError, KeyboardInterrupt):
+                log.info("")
+                risposta = ""
+            if not risposta.strip():
+                break
+            try:
+                secondo = _secondi_da_testo(risposta)
+                candidato = dict(base)
+                candidato[slide] = secondo
+                # Validazione identica a --fix-slide: si rifiuta, non si aggiusta.
+                applica_override(starts, candidato, total_duration, minima)
+            except ValueError as e:
+                log.warning("   Correzione non valida: %s. Riprova o premi Invio.", e)
+                continue
+            base = candidato
+            modifiche[slide] = secondo
+            log.info(
+                "   Slide %d: da %s a %s (in sospeso, non ancora applicata).",
+                slide,
+                _format_time(declared),
+                _format_time(secondo),
+            )
+            break
+    if not modifiche:
+        log.info("   Nessuna correzione scritta.")
+        return {}
+    try:
+        fissaggi_da_voci([f"{s}={t}" for s, t in modifiche.items()])
+        nel_file = aggiorna_file(percorso, modifiche)
+    except (ValueError, OSError) as e:
+        log.error("   [Revisione] Correzione non salvata: %s", e)
+        return {}
+    log.info(
+        "   Salvate %d correzioni in %s (%d nel file). Rilancia la pipeline per "
+        "applicarle al video.",
+        len(modifiche),
+        percorso.name,
+        len(nel_file),
+    )
+    return modifiche
+
+
+def _review_boundary_doubts(
+    video_path: Path, *, cache_dir: Path, interattivo: bool = False
+) -> int:
     """Rivede i confini dubbi di una run GIÀ fatta, senza rifare la pipeline.
 
     Il report e la trascrizione della run sono già in cache: la revisione
@@ -567,5 +690,10 @@ def _review_boundary_doubts(video_path: Path, *, cache_dir: Path) -> int:
     report["anchors"] = anchors
     if not _salva_report_e_riepilogo(report, video_path, cache_dir):
         return 1
+    if interattivo and items and sys.stdin.isatty() and sys.stdout.isatty():
+        durata = _float_sicuro(report.get("audio_duration"))
+        if durata <= 0.0:
+            durata = max((_float_sicuro(seg.get("end")) for seg in segments), default=0.0)
+        _correggi_confini_interattivo(video_path, items, starts, durata)
     log.info("=" * 70)
     return 0
