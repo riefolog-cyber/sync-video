@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Restyling (batch 131): console e pagina con una sola identita' visiva.
+"""Restyling "Prisma": console e pagina con una sola identita' visiva.
 
 Verifica il contratto visivo nuovo senza un browser:
-- banner: titolo in evidenza, riga di separazione interna, pallini sui
-  dettagli, larghezza 66 rispettata anche coi colori accesi;
+- banner: doppio bordo, titolo in evidenza, riga di separazione interna,
+  pallini sui dettagli, larghezza 66 rispettata anche coi colori accesi;
 - sezione: titolo in grassetto, testo identico a colori spenti;
-- pagina "Aurora": marchio in CSS, theme-color allineato alla palette,
-  forced-colors per l'alto contrasto, nessuna risorsa esterna;
+- pagina "Prisma": marchio in CSS, theme-color allineato alla palette,
+  forced-colors per l'alto contrasto, skip link, nessuna risorsa esterna;
 - palette: contrasto WCAG >= 4.5 su testo, tenue, accento e stati in
-  entrambi i temi; nessuna variabile CSS definita e mai usata.
+  tutti i temi (scuro, chiaro, contrasto); nessuna variabile CSS morta.
 """
 
 from __future__ import annotations
@@ -50,6 +50,11 @@ def _temi() -> tuple[dict[str, str], dict[str, str]]:
     return scuro, chiaro
 
 
+def _tema_contrasto() -> dict[str, str]:
+    """Palette del tema manuale "Contrasto"."""
+    return _regola(riepilogo._CSS_RIEPILOGO, "html:has(#tema-contrasto:checked) {")
+
+
 def _luminanza(colore: str) -> float:
     """Luminanza relativa WCAG di un colore #rgb / #rrggbb."""
     hex_ = colore.lstrip("#")
@@ -70,7 +75,9 @@ class TestBannerRestyling(unittest.TestCase):
     def test_titolo_evidenziato_e_separatore_interno(self) -> None:
         righe = _banner("Sync Video", "sottotitolo", ("dettaglio 1", "dettaglio 2")).splitlines()
         self.assertEqual(len(righe), 7)
-        self.assertTrue(righe[3].startswith("├") and righe[3].endswith("┤"))
+        self.assertTrue(righe[0].startswith("╔") and righe[0].endswith("╗"))
+        self.assertTrue(righe[3].startswith("╠") and righe[3].endswith("╣"))
+        self.assertTrue(righe[6].startswith("╚") and righe[6].endswith("╝"))
         self.assertIn("• dettaglio 1", righe[4])
         self.assertIn("• dettaglio 2", righe[5])
         for riga in righe:
@@ -86,15 +93,15 @@ class TestBannerRestyling(unittest.TestCase):
     def test_senza_dettagli_niente_separatore(self) -> None:
         righe = _banner("Titolo", "sub").splitlines()
         self.assertEqual(len(righe), 4)
-        self.assertFalse([r for r in righe if r.startswith("├")])
+        self.assertFalse([r for r in righe if r.startswith("╠")])
 
 
 class TestSezioneRestyling(unittest.TestCase):
     def test_testo_identico_a_colori_spenti(self) -> None:
         with mock.patch.object(ui, "colori_attivi", return_value=False):
             riga = ui.sezione("RIEPILOGO TEMPI")
-        testa = "── RIEPILOGO TEMPI "
-        self.assertEqual(riga, testa + "─" * (ui.LARGHEZZA - len(testa)))
+        testa = "══ RIEPILOGO TEMPI "
+        self.assertEqual(riga, testa + "═" * (ui.LARGHEZZA - len(testa)))
 
     def test_titolo_in_grassetto_e_larghezza(self) -> None:
         with mock.patch.object(ui, "colori_attivi", return_value=True):
@@ -114,8 +121,8 @@ class TestSezioneRestyling(unittest.TestCase):
         testo = "\n".join(str(r) for r in logs.output)
         self.assertIn("RIEPILOGO TEMPI", testo)
         self.assertIn("TOTALE", testo)
-        self.assertIn("├", testo)
-        self.assertIn("╰", testo)
+        self.assertIn("╠", testo)
+        self.assertIn("╚", testo)
 
     def test_newline_non_spezza_il_riquadro(self) -> None:
         testo = _banner("Titolo\ncon a capo", "sotto\ttitolo", ("dettaglio\nlungo",))
@@ -132,29 +139,23 @@ class TestSezioneRestyling(unittest.TestCase):
         self.assertIn("…", riga)
 
 
-class TestPaletteAurora(unittest.TestCase):
+class TestPalettePrisma(unittest.TestCase):
     def test_contrasto_minimo_sui_testi(self) -> None:
         scuro, chiaro = _temi()
-        self.assertTrue(scuro and chiaro, "palette non trovate nella CSS")
+        contrasto = _tema_contrasto()
+        self.assertTrue(scuro and chiaro and contrasto, "palette non trovate nella CSS")
         coppie = (
             ("testo", "bg"), ("testo", "pannello"),
             ("tenue", "bg"), ("tenue", "pannello"),
             ("accento", "bg"), ("accento", "pannello"),
             ("ok", "pannello"), ("attesa", "pannello"),
             ("ko", "pannello"), ("prova", "pannello"),
+            ("ancora", "su-ancora"),
         )
-        for nome, palette in (("scuro", scuro), ("chiaro", chiaro)):
+        for nome, palette in (("scuro", scuro), ("chiaro", chiaro), ("contrasto", contrasto)):
             for primo, secondo in coppie:
                 with self.subTest(tema=nome, coppia=f"{primo}/{secondo}"):
                     self.assertGreaterEqual(_contrasto(palette[primo], palette[secondo]), 4.5)
-
-    def test_numero_delle_barre_leggibile(self) -> None:
-        # `.tempo-svg .numero` scrive #04121f sulle barre: la tinta "ancora"
-        # deve reggere quel testo in entrambi i temi.
-        scuro, chiaro = _temi()
-        for nome, palette in (("scuro", scuro), ("chiaro", chiaro)):
-            with self.subTest(tema=nome):
-                self.assertGreaterEqual(_contrasto(palette["ancora"], "#04121f"), 4.5)
 
     def test_nessuna_variabile_css_morta(self) -> None:
         css = riepilogo._CSS_RIEPILOGO
@@ -162,9 +163,10 @@ class TestPaletteAurora(unittest.TestCase):
         usate = set(re.findall(r"var\(--([a-z0-9-]+)", css))
         self.assertEqual(sorted(definite - usate), [])
 
-    def test_i_temi_chiaro_e_scuro_coprono_le_stesse_variabili(self) -> None:
+    def test_i_temi_coprono_le_stesse_variabili(self) -> None:
         scuro, chiaro = _temi()
         self.assertEqual(sorted(set(chiaro) ^ set(scuro)), [])
+        self.assertEqual(sorted(set(_tema_contrasto()) ^ set(scuro)), [])
 
 
 class TestPaginaRestyling(unittest.TestCase):
@@ -172,6 +174,17 @@ class TestPaginaRestyling(unittest.TestCase):
         pagina = riepilogo.riepilogo_html({}, "video_finale.mp4")
         self.assertIn('class="marchio"', pagina)
         self.assertIn(".marchio {", riepilogo._CSS_RIEPILOGO)
+
+    def test_skip_link_e_contenuto_principale(self) -> None:
+        pagina = riepilogo.riepilogo_html({}, "video_finale.mp4")
+        self.assertIn('class="salta" href="#contenuto"', pagina)
+        self.assertIn('<main id="contenuto">', pagina)
+        self.assertIn(".salta {", riepilogo._CSS_RIEPILOGO)
+
+    def test_tema_contrasto_nel_selettore(self) -> None:
+        pagina = riepilogo.riepilogo_html({}, "video_finale.mp4")
+        self.assertIn('id="tema-contrasto"', pagina)
+        self.assertIn("html:has(#tema-contrasto:checked)", pagina)
 
     def test_theme_color_coincide_col_fondo(self) -> None:
         scuro, chiaro = _temi()

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Tema di console: un banner, una palette, una larghezza.
+"""Tema di console "Prisma": un banner, una palette, una larghezza.
 
 La "UI" di questo programma e' cio' che si legge in console: l'intestazione
 della run, i riquadri del riepilogo tempi e il banner dei launcher `.bat`.
-Prima erano tre stili diversi (`====`, `────`, nessun titolo). Qui c'e' una
-sola geometria — 66 colonne, entra in un cmd 80x25 — e una sola palette.
+Qui c'e' una sola geometria — 66 colonne, entra in un cmd 80x25 — e una sola
+palette, la stessa della pagina `riepilogo.html` (ambra e azzurro su inchiostro).
 
 Regole:
 
@@ -12,8 +12,7 @@ Regole:
   pipe, suite di test) o quando `NO_COLOR` e' impostata: un log su file non
   deve contenere ESC.
 - Solo caratteri che `chcp 65001` (lo impostano tutti i `.bat`) renderizza:
-  ``─ │ ╭ ╮ ╰ ╯ ├ ┤ •``, gli stessi che ``pipeline_report.print_timing`` usa
-  da sempre (piu' il pallino ``•`` dei dettagli nel banner).
+  ``═ ║ ╔ ╗ ╚ ╝ ╠ ╣ │ ├ ┤ └ •``, piu' il pallino ``•`` dei dettagli.
 
 Nessuna dipendenza: il tema e' puro testo.
 """
@@ -35,8 +34,8 @@ LARGHEZZA = 66
 RESET = "\033[0m"
 GRASSETTO = "\033[1m"
 GRIGIO = "\033[90m"
-CIANO = "\033[36m"
-# Titolo del banner: bianco brillante, stacca dal bordo ciano anche su
+CIANO = "\033[96m"
+# Titolo del banner: bianco brillante, stacca dal bordo azzurro anche su
 # console con palette scura.
 CHIARO = "\033[97m"
 # Usati dal formatter del log (config._LivelloColorato) e dagli esiti di
@@ -125,12 +124,12 @@ def banner(titolo: str, sottotitolo: str = "", dettagli: Sequence[str] = ()) -> 
     sfascia in un terminale stretto. Anche un newline nel testo viene
     appiattito in uno spazio.
 
-    Struttura: bordo superiore, titolo (in evidenza), sottotitolo, una riga di
-    separazione interna e i dettagli con un pallino d'accento. La riga di
-    separazione c'e' solo se ci sono dettagli da separare.
+    Struttura a doppio bordo: bordo superiore, titolo (in evidenza),
+    sottotitolo, una riga di separazione interna e i dettagli con un pallino
+    d'accento. La riga di separazione c'e' solo se ci sono dettagli da separare.
     """
-    interno = LARGHEZZA - 4  # "│ " + contenuto + " │"
-    righe = [colora("╭" + "─" * (LARGHEZZA - 2) + "╮", CIANO)]
+    interno = LARGHEZZA - 4  # "║ " + contenuto + " ║"
+    righe = [colora("╔" + "═" * (LARGHEZZA - 2) + "╗", CIANO)]
 
     def contenuto(testo: str, *codici: str, pallino: bool = False) -> str:
         prefisso = "• " if pallino else ""
@@ -138,22 +137,22 @@ def banner(titolo: str, sottotitolo: str = "", dettagli: Sequence[str] = ()) -> 
         # La larghezza si misura sul SOLO testo visibile: il prefisso colorato
         # porta codici ANSI che non occupano colonne.
         riempimento = " " * (interno - len(prefisso) - len(visibile))
-        testa = colora("│ ", CIANO) + (colora(prefisso, CIANO) if prefisso else "")
-        return testa + colora(visibile, *codici) + riempimento + colora(" │", CIANO)
+        testa = colora("║ ", CIANO) + (colora(prefisso, CIANO) if prefisso else "")
+        return testa + colora(visibile, *codici) + riempimento + colora(" ║", CIANO)
 
     righe.append(contenuto(titolo, GRASSETTO, CHIARO))
     if sottotitolo:
         righe.append(contenuto(sottotitolo, GRIGIO))
     if dettagli:
-        righe.append(colora("├" + "─" * (LARGHEZZA - 2) + "┤", GRIGIO))
+        righe.append(colora("╠" + "═" * (LARGHEZZA - 2) + "╣", GRIGIO))
         for dettaglio in dettagli:
             righe.append(contenuto(dettaglio, GRIGIO, pallino=True))
-    righe.append(colora("╰" + "─" * (LARGHEZZA - 2) + "╯", CIANO))
+    righe.append(colora("╚" + "═" * (LARGHEZZA - 2) + "╝", CIANO))
     return "\n".join(righe)
 
 
 def sezione(titolo: str, *, larghezza: int = LARGHEZZA) -> str:
-    """Riga di separazione col titolo: ``── TITOLO ─────…``.
+    """Riga di separazione col titolo: ``══ TITOLO ═════…``.
 
     Il titolo va in grassetto; con i colori spenti la riga e' esattamente il
     testo di sempre (i test e i log su file non cambiano). Un titolo piu'
@@ -161,9 +160,9 @@ def sezione(titolo: str, *, larghezza: int = LARGHEZZA) -> str:
     della larghezza chiesta, come il banner.
     """
     titolo = _riga_pulita(titolo)
-    spazio_titolo = larghezza - len("── ") - len(" ")
+    spazio_titolo = larghezza - len("══ ") - len(" ")
     if spazio_titolo >= 1 and len(titolo) > spazio_titolo:
         titolo = _tronca(titolo, spazio_titolo)
-    testa = f"── {titolo} "
-    coda = "─" * max(0, larghezza - len(testa))
-    return colora("── ", CIANO) + colora(titolo, GRASSETTO, CHIARO) + colora(" " + coda, CIANO)
+    testa = f"══ {titolo} "
+    coda = "═" * max(0, larghezza - len(testa))
+    return colora("══ ", CIANO) + colora(titolo, GRASSETTO, CHIARO) + colora(" " + coda, CIANO)

@@ -40,6 +40,17 @@ class TestSottotitoli(unittest.TestCase):
         self.assertEqual(srt_da_parole([]), "")
         self.assertEqual(didascalie_da_parole([{"word": "", "start": 0.0}]), [])
 
+    def test_frase_lunga_spezza_senza_sprechi(self) -> None:
+        parole = [
+            {"word": f"parola{i}", "start": i * 0.4, "end": i * 0.4 + 0.3}
+            for i in range(60)
+        ]
+        didascalie = didascalie_da_parole(parole)
+        self.assertGreater(len(didascalie), 1)
+        for _, _, testo in didascalie:
+            self.assertLessEqual(len(testo), sottotitoli.MAX_CARATTERI_RIGA)
+            self.assertNotIn("  ", testo)
+
     def test_fine_frase_chiude_la_didascalia(self) -> None:
         parole = [
             {"word": "Questa", "start": 0.0, "end": 0.3},

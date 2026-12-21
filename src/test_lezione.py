@@ -36,7 +36,10 @@ class TestParseLezione(unittest.TestCase):
             self.assertEqual(args.output_video, base / "mio.mp4")
 
     def test_nome_non_valido_rifiutato(self) -> None:
-        for nome in ("../fuori", "a/b", "..", ".", "con spazio", "-inizio"):
+        for nome in (
+            "../fuori", "a/b", "..", ".", "con spazio", "-inizio",
+            "lezione.", "CON", "nul", "com1",
+        ):
             with self.subTest(nome=nome):
                 with self.assertRaises(SystemExit) as esito:
                     config.parse_args(["--lezione", nome])

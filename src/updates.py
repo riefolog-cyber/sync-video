@@ -82,6 +82,8 @@ _IMPORT_NAMES: dict[str, str] = {
 # Un verdetto A/B resta spendibile solo per pochi giorni: dopo, testi reali e
 # versione installata possono essere cambiati anche se la candidata e' la stessa.
 _AB_REPORT_TTL_DAYS = 7
+# Tetto alla risposta JSON di PyPI (la piu' grande, numpy, resta sotto 2 MB).
+_MAX_RISPOSTA = 8 * 1024 * 1024
 
 
 def _latest_version_pypi(pip_name: str) -> str | None:
@@ -111,12 +113,17 @@ def _fetch_pypi_json(pip_name: str) -> dict[str, Any] | None:
     Non solleva mai: la interroga anche il thread pool del check aggiornamenti, dove
     un'eccezione farebbe fallire il controllo intero. La riusa la diagnostica, che ha
     bisogno dell'elenco COMPLETO delle versioni, non solo della più alta.
+    La risposta e' limitata a ``_MAX_RISPOSTA`` byte: un server/redirect che
+    risponde con un corpo enorme non deve consumare memoria all'avvio.
     """
     url = f"https://pypi.org/pypi/{pip_name}/json"
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "slide2video-update-check/1.0"})
         with urllib.request.urlopen(req, timeout=10) as resp:
-            data: dict[str, Any] = json.loads(resp.read().decode("utf-8"))
+            corpo = resp.read(_MAX_RISPOSTA + 1)
+            if len(corpo) > _MAX_RISPOSTA:
+                return None
+            data: dict[str, Any] = json.loads(corpo.decode("utf-8"))
         return data
     except Exception:
         return None

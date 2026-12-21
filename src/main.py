@@ -87,6 +87,7 @@ _FLAG_SENZA_EFFETTI = frozenset({
     "--help",
     "-h",
     "--cache-du",
+    "--elenca-lezioni",
     "--frozen-report",
     "--solo-riepilogo",
     # --review NON e' qui: scrive il report e le anteprime e ha bisogno di
@@ -152,9 +153,16 @@ def installa_dipendenze_se_mancano(argv: Sequence[str] | None = None) -> bool:
 # di installa_dipendenze_se_mancano() e degli import pesanti; combinazioni
 # come `--clean-cache --version` restano al parser, che le rifiuta (exit 2).
 # Solo quando il file e' il programma (`__main__`): chi lo importa resta com'e'.
-if __name__ == "__main__" and sys.argv[1:] in (["--version"], ["--help"], ["-h"]):
+if __name__ == "__main__" and sys.argv[1:] in (
+    ["--version"], ["--help"], ["-h"], ["--elenca-lezioni"]
+):
     if sys.argv[1:] == ["--version"]:
         print(_config.versione_programma())
+        raise SystemExit(0)
+    if sys.argv[1:] == ["--elenca-lezioni"]:
+        from lezioni import formatta_elenco
+
+        print(formatta_elenco(_config.BASE_DIR))
         raise SystemExit(0)
     _config.parse_args(["--help"])  # argparse stampa l'aiuto ed esce con 0
     raise SystemExit(0)
@@ -499,10 +507,10 @@ def _abort(
             report_corrente=report_corrente,
         )
     pipeline_progress.run_interrotta(CACHE_DIR, message)
-    log.error("\n" + "=" * 70)
-    log.error(" [ESECUZIONE INTERROTTA] ")
-    log.error(" %s", message)
-    log.error("=" * 70 + "\n")
+    log.error("\n╔" + "═" * 70 + "╗")
+    log.error("║ [ESECUZIONE INTERROTTA] ")
+    log.error("║ %s", message)
+    log.error("╚" + "═" * 70 + "╝\n")
     sys.exit(1)
 
 
@@ -3872,6 +3880,11 @@ def _main_impl(argv: list | None = None) -> None:
     _versione = versione_programma()
     if args.version:
         print(_versione)
+        return
+    if getattr(args, "elenca_lezioni", False):
+        from lezioni import formatta_elenco
+
+        print(formatta_elenco(BASE_DIR))
         return
     # Il banner e' la prima cosa che l'utente vede: nome, cosa fa e con quale
     # versione. Un solo `log.info` multi-riga (come `print_timing`) perche' il

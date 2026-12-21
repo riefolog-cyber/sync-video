@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Test di ``--elenca-lezioni``: elenco delle cartelle create con --lezione."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import config
+import lezioni
+import main
+
+
+class TestElencoLezioni(unittest.TestCase):
+    def test_cartella_assente(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(lezioni.elenca(Path(tmp)), [])
+            testo = lezioni.formatta_elenco(Path(tmp))
+        self.assertIn("Nessuna lezione", testo)
+        self.assertIn("--lezione NOME", testo)
+
+    def test_elenca_video_riepilogo_report(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            radice = base / "lezioni"
+            (radice / "storia" / ".cache").mkdir(parents=True)
+            (radice / "storia" / "video_finale.mp4").write_bytes(b"v")
+            (radice / "storia" / "riepilogo.html").write_text("x", encoding="utf-8")
+            (radice / "storia" / ".cache" / "sync_report.json").write_text(
+                "{}", encoding="utf-8"
+            )
+            (radice / "prova").mkdir()
+            (radice / "prova" / "lezione.mp4").write_bytes(b"v")
+            (radice / ".nascosta").mkdir()
+            (radice / "file.txt").write_text("x", encoding="utf-8")
+            voci = lezioni.elenca(base)
+        self.assertEqual([v.nome for v in voci], ["prova", "storia"])
+        prova, storia = voci
+        self.assertEqual(prova.video, "lezione.mp4")
+        self.assertFalse(prova.riepilogo)
+        self.assertFalse(prova.report)
+        self.assertEqual(storia.video, "video_finale.mp4")
+        self.assertTrue(storia.riepilogo)
+        self.assertTrue(storia.report)
+
+    def test_video_precedente_ignorato(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            cartella = base / "lezioni" / "storia"
+            cartella.mkdir(parents=True)
+            (cartella / "video_finale (precedente).mp4").write_bytes(b"v")
+            voci = lezioni.elenca(base)
+        self.assertEqual(len(voci), 1)
+        self.assertIsNone(voci[0].video)
+
+    def test_formatta_elenco_tabella(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "lezioni" / "storia").mkdir(parents=True)
+            (base / "lezioni" / "storia" / "video_finale.mp4").write_bytes(b"v")
+            (base / "lezioni" / "prova").mkdir()
+            testo = lezioni.formatta_elenco(base)
+        self.assertIn("LEZIONI", testo)
+        self.assertIn("LEZIONE", testo)
+        self.assertIn("storia", testo)
+        self.assertIn("prova", testo)
+        self.assertIn("2 lezione/i", testo)
+        self.assertIn("si", testo)
+
+
+class TestCliElencaLezioni(unittest.TestCase):
+    def test_flag_parser(self) -> None:
+        args = config.parse_args(["--elenca-lezioni"])
+        self.assertTrue(args.elenca_lezioni)
+        self.assertIn("--elenca-lezioni", config.build_parser().format_help())
+
+    def test_clean_cache_non_si_combina(self) -> None:
+        with self.assertRaises(SystemExit) as esito:
+            config.parse_args(["--clean-cache", "--elenca-lezioni"])
+        self.assertEqual(esito.exception.code, 2)
+
+    def test_main_elenca_senza_pipeline(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "lezioni" / "storia").mkdir(parents=True)
+            buf = io.StringIO()
+            with (
+                mock.patch.object(config, "BASE_DIR", base),
+                mock.patch.object(main, "BASE_DIR", base),
+                mock.patch.object(main, "CACHE_DIR", base / ".cache"),
+                mock.patch.object(
+                    main,
+                    "bootstrap",
+                    side_effect=AssertionError("bootstrap non deve partire"),
+                ),
+                contextlib.redirect_stdout(buf),
+            ):
+                main.main(["--elenca-lezioni"])
+            testo = buf.getvalue()
+        self.assertIn("LEZIONI", testo)
+        self.assertIn("storia", testo)
+
+    def test_fastpath_senza_moduli_pesanti(self) -> None:
+        codice = (
+            "import runpy, sys\n"
+            "sys.path.insert(0, 'src')\n"
+            "sys.argv = ['main.py', '--elenca-lezioni']\n"
+            "try:\n"
+            "    runpy.run_path('src/main.py', run_name='__main__')\n"
+            "except SystemExit as e:\n"
+            "    if e.code not in (0, None):\n"
+            "        raise\n"
+            "pesanti = [m for m in ('numpy', 'PIL', 'moviepy') if m in sys.modules]\n"
+            "print('PESANTI=' + ','.join(pesanti))\n"
+            "sys.exit(1 if pesanti else 0)\n"
+        )
+        radice = Path(__file__).resolve().parent.parent
+        esito = subprocess.run(
+            [sys.executable, "-c", codice],
+            cwd=str(radice),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        self.assertEqual(esito.returncode, 0, f"stderr: {esito.stderr}")
+        self.assertIn("PESANTI=", esito.stdout)
+        self.assertIn("LEZIONI", esito.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

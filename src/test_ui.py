@@ -96,7 +96,7 @@ class TestSezione(unittest.TestCase):
             riga = ui.sezione("RIEPILOGO")
         self.assertEqual(ui.larghezza_visibile(riga), ui.LARGHEZZA)
         self.assertIn("RIEPILOGO", riga)
-        self.assertTrue(riga.startswith("── "))
+        self.assertTrue(riga.startswith("══ "))
 
 
 class TestLogColorato(unittest.TestCase):

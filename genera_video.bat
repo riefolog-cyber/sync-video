@@ -34,22 +34,22 @@ shift
 goto parse
 
 :run
-echo ==============================================================
+echo +============================================================+
 echo.
 echo    S Y N C   V I D E O
 echo    Slide -^> Audio . sincronizzazione semantica offline
 echo.
-echo ==============================================================
+echo +============================================================+
 echo.
 
 echo Avvio pipeline: OCR -^> Trascrizione -^> Sincronizzazione semantica -^> Video
 echo Controllo del video finito: VERIFY_VIDEO=!VERIFY_VIDEO! (0 per disattivarlo)
-echo ========================================
+echo +--------------------------------------+
 echo.
 
 echo  Nota: il controllo aggiornamenti si fa con aggiornamenti.bat
 echo  (qui disattivato per non rallentare la generazione del video).
-echo ========================================
+echo +--------------------------------------+
 echo.
 
 rem --- PATH FFmpeg: cerca in PATH, poi WinGet, poi winget ---
@@ -133,7 +133,7 @@ echo   crash nativo o memoria esaurita, tipicamente durante la trascrizione.
 :uscita_ok
 
 echo.
-echo ========================================
+echo +--------------------------------------+
 if "%PAUSE_IT%"=="1" pause
 rem `endlocal` da solo azzera ERRORLEVEL: il batch usciva sempre 0 anche
 rem quando il programma aveva segnalato un errore (automazione ingannata).

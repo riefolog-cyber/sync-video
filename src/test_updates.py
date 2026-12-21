@@ -1759,5 +1759,16 @@ class TestAskYesNo(unittest.TestCase):
                 self.assertTrue(updates._ask_yes_no("Aggiornare?"))
 
 
+class TestRispostaPypiLimitata(unittest.TestCase):
+    def test_risposta_troppo_grande_ignorata(self) -> None:
+        risposta = mock.MagicMock()
+        risposta.__enter__.return_value.read.return_value = b"x" * 64
+        with (
+            mock.patch.object(updates, "_MAX_RISPOSTA", 16),
+            mock.patch.object(updates.urllib.request, "urlopen", return_value=risposta),
+        ):
+            self.assertIsNone(updates._fetch_pypi_json("pacchetto"))
+
+
 if __name__ == "__main__":
     unittest.main()

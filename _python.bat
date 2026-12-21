@@ -127,9 +127,9 @@ rem --- Nessun Python adatto su questa macchina ---
 if "%SYNC_VIDEO_NO_PYTHON_INSTALL%"=="1" goto nessun_python
 
 echo.
-echo ========================================
+echo +--------------------------------------+
 echo    Python non trovato o non adatto: lo installo
-echo ========================================
+echo +--------------------------------------+
 echo.
 echo Architettura rilevata: %_ARCH%
 echo Installo Python %_PY_VERSION% (%_PY_PKG%, circa 25 MB): provo winget,
@@ -248,9 +248,9 @@ echo Poi rilancia questo programma.
 
 :nessun_python
 echo.
-echo ========================================
+echo +--------------------------------------+
 echo    Serve Python per continuare
-echo ========================================
+echo +--------------------------------------+
 echo.
 call :mostra_interprete_trovato
 rem Finestra garantita: tenere allineata a hardware.PYTHON_MIN/MAX.

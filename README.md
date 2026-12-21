@@ -109,6 +109,7 @@ Da quel momento `genera_video.bat`, `aggiornamenti.bat`, `prova.bat`, `controlli
 
 Per tenere più lezioni separate nella stessa cartella usa `python src/main.py --lezione nome`:
 crea `lezioni/nome/` con gli input copiati, video, riepilogo, sottotitoli, capitoli e cache locale.
+`python src/main.py --elenca-lezioni` mostra le lezioni presenti con video, riepilogo e report.
 Una run completa scrive anche `video_finale.srt` (sottotitoli) e `video_finale.capitoli.txt` (capitoli)
 accanto al video.
 

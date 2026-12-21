@@ -563,6 +563,13 @@ def atomic_write_text(path: Path, text: str, encoding: str = "utf-8") -> None:
 # la cache, il PDF e l'audio verrebbero cercati dentro `src/` SENZA alcun
 # errore — il sintomo sarebbe "non trovo il tuo podcast".
 BASE_DIR = project_root()
+# Nomi di dispositivo riservati da Windows: il controllo di --lezione li
+# rifiuta prima che mkdir fallisca o crei una cartella con un altro nome.
+_NOMI_RISERVATI_WINDOWS = frozenset(
+    {"con", "prn", "aux", "nul"}
+    | {f"com{i}" for i in range(1, 10)}
+    | {f"lpt{i}" for i in range(1, 10)}
+)
 # SYNC_VIDEO_CACHE_DIR: cartella cache alternativa. La usa il test
 # end-to-end per non scrivere nella cache della macchina (referto, timeline
 # finale) e per girare in una cartella temporanea.
@@ -3402,6 +3409,13 @@ Esempi:
         "Senza --pdf/--audio/--output espliciti usa quella cartella; i modelli ML "
         "restano nella cache condivisa del progetto.",
     )
+    parser.add_argument(
+        "--elenca-lezioni",
+        dest="elenca_lezioni",
+        action="store_true",
+        help="Elenca le lezioni in lezioni/ con video, riepilogo e report, poi esce "
+        "senza avviare la pipeline.",
+    )
 
     # Transcriber (faster-whisper, unico motore)
     def normalizza_modello(valore: str) -> str:
@@ -3861,10 +3875,19 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
     args.lezione_dir = None
     _nome_lezione = str(getattr(args, "lezione", "") or "").strip()
     if _nome_lezione:
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", _nome_lezione) or _nome_lezione in (".", ".."):
+        # Su Windows un nome come CON/NUL o che finisce col punto non crea
+        # una cartella normale (il sistema lo riserva o lo tronca).
+        riservato = _nome_lezione.lower() in _NOMI_RISERVATI_WINDOWS
+        if (
+            not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", _nome_lezione)
+            or _nome_lezione in (".", "..")
+            or _nome_lezione.endswith(".")
+            or riservato
+        ):
             log.error(
                 "\n❌ --lezione '%s' non e' un nome valido: usa lettere, numeri, "
-                "punto, trattino o underscore (niente barre o '..').",
+                "punto, trattino o underscore (niente barre, '..', punto finale o "
+                "nomi riservati di Windows).",
                 _nome_lezione,
             )
             sys.exit(2)
@@ -3882,7 +3905,7 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
     # `--review --clean-cache --include-models --yes` faceva credere che i
     # modelli fossero stati rimossi mentre restavano intatti.
     uscita_anticipata = (
-        "review", "solo_riepilogo", "cache_du", "version", "frozen_report",
+        "review", "solo_riepilogo", "elenca_lezioni", "cache_du", "version", "frozen_report",
         "prefetch_models", "openvino_download",
     )
     if args.clean_cache and any(getattr(args, flag, False) for flag in uscita_anticipata):

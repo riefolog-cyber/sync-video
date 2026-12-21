@@ -24,12 +24,12 @@ set "EXIT=2"
 goto fine
 
 :run
-echo ==============================================================
+echo +============================================================+
 echo.
 echo    S Y N C   V I D E O
 echo    Ambiente . venv dedicata al progetto
 echo.
-echo ==============================================================
+echo +============================================================+
 echo.
 echo Un Python separato per questo progetto: quello che si installa qui non
 echo puo' essere cambiato dagli altri programmi del PC (e viceversa).
@@ -118,9 +118,9 @@ if %ERRORLEVEL% NEQ 0 (
 set "_SKIP_FASTER_WHISPER="
 
 echo.
-echo ========================================
+echo +--------------------------------------+
 echo    Pronto: da ora i .bat usano .venv
-echo ========================================
+echo +--------------------------------------+
 set "EXIT=0"
 
 :fine

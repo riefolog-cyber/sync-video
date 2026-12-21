@@ -334,10 +334,11 @@ class TestPaginaHtml(unittest.TestCase):
     def test_il_tema_si_sceglie_senza_script(self) -> None:
         """Auto / Chiaro / Scuro con radio + :has(); nessuno script."""
         pagina = riepilogo_html(_report(), "video_finale.mp4")
-        for ancora in ('id="tema-auto"', 'id="tema-chiaro"', 'id="tema-scuro"'):
+        for ancora in ('id="tema-auto"', 'id="tema-chiaro"', 'id="tema-scuro"', 'id="tema-contrasto"'):
             self.assertIn(ancora, pagina)
         self.assertIn("html:has(#tema-chiaro:checked)", pagina)
         self.assertIn("html:has(#tema-scuro:checked)", pagina)
+        self.assertIn("html:has(#tema-contrasto:checked)", pagina)
         self.assertNotIn("<script", pagina)
         self.assertIn(".tema { display: none; }", pagina)  # in stampa non serve
 

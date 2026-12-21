@@ -816,7 +816,7 @@ def main() -> int:
         )
         nota_pptx = "; per un .pptx serve un converter" if ha_converter else ""
         print(f"   ESITO: il PC puo' produrre un video{nota_pptx}{coda}.")
-    print(ui.colora("─" * 74, ui.CIANO))
+    print(ui.colora("═" * 74, ui.CIANO))
     print()
     return 1 if ko else 0
 

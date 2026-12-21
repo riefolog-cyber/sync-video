@@ -132,5 +132,16 @@ class TestBundleConFileCheScompaiono(unittest.TestCase):
         self.assertEqual(conteggio["nota"], "formato inatteso")
 
 
+class TestOscuraHome(unittest.TestCase):
+    def test_varianti_con_barra_e_backslash(self) -> None:
+        finta = Path(r"C:\Users\Mario")
+        testo = r"uno C:\Users\Mario\Desktop, due C:/Users/mario/Documenti, tre c:\users\MARIO\x"
+        with mock.patch.object(diagnostica.Path, "home", return_value=finta):
+            oscurato = diagnostica._oscura_home(testo)
+        self.assertNotIn("Mario", oscurato)
+        self.assertIn("~/Desktop", oscurato)
+        self.assertIn("~/Documenti", oscurato)
+
+
 if __name__ == "__main__":
     unittest.main()

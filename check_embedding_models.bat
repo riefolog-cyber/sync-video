@@ -4,12 +4,12 @@ chcp 65001 > NUL
 title Check Modello Embedding (regola e5)
 cd /d "%~dp0"
 
-echo ==============================================================
+echo +============================================================+
 echo.
 echo    S Y N C   V I D E O
 echo    Modello embedding . controllo e regola e5
 echo.
-echo ==============================================================
+echo +============================================================+
 echo.
 
 rem --- Scelta Python: helper condiviso (vedi _python.bat) ---
@@ -26,12 +26,12 @@ echo Python scelto: !PY_CMD!
 !PY_CMD! src\scripts\check_embedding_models.py
 set "EXIT=%ERRORLEVEL%"
 echo.
-echo ========================================
+echo +--------------------------------------+
 echo Codice di uscita: %EXIT%
 echo  0 = nessuna azione necessaria
 echo  2 = azione consigliata (fai il test A/B)
 echo  3 = errore di rete (ripeti il controllo)
-echo ========================================
+echo +--------------------------------------+
 echo.
 rem Il percorso del report lo stampa lo script: la cache puo' venire dal .env
 rem (SYNC_VIDEO_CACHE_DIR), che cmd.exe non legge. Ricostruirlo qui indicava

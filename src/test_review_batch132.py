@@ -129,10 +129,10 @@ class TestIntestazioniColTema(unittest.TestCase):
             verifica_pc.main()
         righe = buf.getvalue().splitlines()
         self.assertTrue(
-            any(r.startswith("── SYNC VIDEO - verifica del computer ─") for r in righe),
+            any(r.startswith("══ SYNC VIDEO - verifica del computer ═") for r in righe),
             f"intestazione mancante: {righe[:3]}",
         )
-        self.assertTrue(any(set(r) == {"─"} and len(r) == 74 for r in righe))
+        self.assertTrue(any(set(r) == {"═"} and len(r) == 74 for r in righe))
 
     def test_stati_colorati_solo_su_terminale(self) -> None:
         rep = verifica_pc.Relazione()
@@ -162,8 +162,8 @@ class TestIntestazioniColTema(unittest.TestCase):
         ):
             self.assertEqual(diagnostica.main(), 0)
         testo = buf.getvalue()
-        self.assertIn("── DIAGNOSTICA ", testo)
-        self.assertIn("─" * 72, testo)
+        self.assertIn("══ DIAGNOSTICA ", testo)
+        self.assertIn("═" * 72, testo)
 
 
 if __name__ == "__main__":

@@ -93,12 +93,14 @@ def stima_fase(cache_dir: Path, fase: str) -> float | None:
 
 
 def _stima_rimanente(cache_dir: Path, gia_fatte: set[str]) -> float | None:
-    valori = [
-        stima_fase(cache_dir, fase)
-        for fase in FASI
-        if fase not in gia_fatte
+    # Lo storico si legge UNA volta per l'intera stima: prima `stima_fase`
+    # rileggeva e ri-analizzava il file per ognuna delle 4 fasi.
+    storico = _storico(cache_dir)
+    validi = [
+        storico[chiave]
+        for fase, (_, chiave) in FASI.items()
+        if fase not in gia_fatte and chiave in storico
     ]
-    validi = [v for v in valori if v is not None]
     if not validi:
         return None
     # Se manca la stima di una fase, il totale e' una stima minima: lo si dice

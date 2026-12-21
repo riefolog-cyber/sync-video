@@ -31,12 +31,12 @@ if /i "%~1"=="--no-pause" (set "PAUSE_IT=0"& shift & goto parse)
 goto run
 
 :run
-echo ==============================================================
+echo +============================================================+
 echo.
 echo    S Y N C   V I D E O
 echo    Diagnostica . informazioni per l'assistenza
 echo.
-echo ==============================================================
+echo +============================================================+
 
 rem --- Scelta Python: helper condiviso (vedi _python.bat) ---
 rem Qui non si installa nulla: l'opt-out dice all'helper di limitarsi ad

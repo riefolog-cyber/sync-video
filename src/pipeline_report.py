@@ -156,7 +156,8 @@ def print_timing(
     # (ui), non da `"─" * 50` scritto a mano. La tabella sta in 66 colonne
     # come il banner.
     log.info("\n" + ui.sezione("RIEPILOGO TEMPI"))
-    bordo = ui.colora("│ ", ui.CIANO)
+    log.info("%s", ui.colora("╔" + "═" * (ui.LARGHEZZA - 2) + "╗", ui.CIANO))
+    bordo = ui.colora("║ ", ui.CIANO)
 
     def riga_tempi(etichetta: str, secondi: float, *, forte: bool = False) -> str:
         if forte:
@@ -190,9 +191,9 @@ def print_timing(
         log.info("%s", riga_tempi("Encoding Video", t_video))
     if t_verify > 0:
         log.info("%s", riga_tempi("Verifica frame", t_verify))
-    log.info("%s", ui.colora("├" + "─" * (ui.LARGHEZZA - 2) + "┤", ui.GRIGIO))
+    log.info("%s", ui.colora("╠" + "═" * (ui.LARGHEZZA - 2) + "╣", ui.GRIGIO))
     log.info("%s", riga_tempi("TOTALE", t_total, forte=True))
-    log.info("%s", ui.colora("╰" + "─" * (ui.LARGHEZZA - 2) + "╯", ui.CIANO))
+    log.info("%s", ui.colora("╚" + "═" * (ui.LARGHEZZA - 2) + "╝", ui.CIANO))
     with suppress(Exception):
         from cache_maintenance import cache_disk_usage, format_bytes
 

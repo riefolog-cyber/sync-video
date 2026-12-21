@@ -14,12 +14,12 @@ shift
 goto parse
 
 :run
-echo ==============================================================
+echo +============================================================+
 echo.
 echo    S Y N C   V I D E O
 echo    Prova . run senza generare il video
 echo.
-echo ==============================================================
+echo +============================================================+
 echo.
 
 rem --- Scelta Python: helper condiviso (vedi _python.bat) ---
@@ -42,10 +42,10 @@ if not "%EXIT_CODE%"=="0" (
 )
 
 echo.
-echo ========================================
+echo +--------------------------------------+
 echo  Niente video generato: solo timeline.
 echo  Usa genera_video.bat per il video vero.
-echo ========================================
+echo +--------------------------------------+
 if "%PAUSE_IT%"=="1" pause
 rem Propaga il codice del programma: prima endlocal lo azzerava a 0.
 endlocal & exit /b %EXIT_CODE%

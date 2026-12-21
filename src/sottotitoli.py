@@ -71,18 +71,22 @@ def _parole_pulite(words: Sequence[Mapping[str, Any]]) -> list[tuple[float, floa
     return fuori
 
 
+def _incolla(testo: str, pezzo: str) -> str:
+    """Aggiunge una parola a ``testo`` rispettando punteggiatura e spazi."""
+    if not pezzo:
+        return testo
+    if not testo:
+        return pezzo
+    if pezzo[0] in _ATTACCATE or any(pezzo.startswith(p) for p in _ATTACCATE):
+        return testo + pezzo
+    return testo + " " + pezzo
+
+
 def _unisci_parole(parole: Sequence[str]) -> str:
     """Unisce pezzi di parola rispettando punteggiatura e spazio iniziale."""
     testo = ""
     for pezzo in parole:
-        if not pezzo:
-            continue
-        if not testo:
-            testo = pezzo
-        elif pezzo[0] in _ATTACCATE or any(pezzo.startswith(p) for p in _ATTACCATE):
-            testo += pezzo
-        else:
-            testo += " " + pezzo
+        testo = _incolla(testo, pezzo)
     return " ".join(testo.split())
 
 
@@ -129,12 +133,12 @@ def didascalie_da_parole(
             didascalie.append((inizio, fine, testo))
 
     gruppo: list[tuple[float, float, str]] = []
+    testo_gruppo = ""
     for inizio, fine, testo in parole:
         if gruppo:
             inizio_gruppo = gruppo[0][0]
             fine_gruppo = gruppo[-1][1]
-            testo_attuale = _unisci_parole([p[2] for p in gruppo])
-            testo_con = _unisci_parole([*(p[2] for p in gruppo), testo])
+            testo_con = _incolla(testo_gruppo, testo)
             if (
                 inizio - fine_gruppo >= PAUSA_SECONDI
                 or fine - inizio_gruppo > MAX_DURATA_DIDASCALIA
@@ -142,18 +146,21 @@ def didascalie_da_parole(
             ):
                 _aggiungi(gruppo)
                 gruppo = []
-            elif testo_attuale and testo_attuale[-1] in ".!?" and len(testo_attuale) >= 20:
+                testo_gruppo = ""
+            elif testo_gruppo and testo_gruppo[-1] in ".!?" and len(testo_gruppo) >= 20:
                 # Fine frase: la didascalia si chiude qui, la prossima riparte.
                 gruppo.append((inizio, fine, testo))
                 _aggiungi(gruppo)
                 gruppo = []
+                testo_gruppo = ""
                 continue
         gruppo.append((inizio, fine, testo))
+        testo_gruppo = _incolla(testo_gruppo, testo)
         # Fine frase raggiunta con questa parola: chiude la didascalia.
-        testo_gruppo = _unisci_parole([p[2] for p in gruppo])
         if testo_gruppo and testo_gruppo[-1] in ".!?" and len(testo_gruppo) >= 20:
             _aggiungi(gruppo)
             gruppo = []
+            testo_gruppo = ""
     _aggiungi(gruppo)
     return didascalie
 

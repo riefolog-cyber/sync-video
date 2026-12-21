@@ -67,12 +67,29 @@ def _oscura_home(testo: str) -> str:
     invariato.
     """
     try:
-        casa = str(Path.home())
+        casa = str(Path.home()).rstrip("/\\")
     except RuntimeError:
         return testo
-    if not casa:
+    if not casa or casa in ("/", "\\"):
         return testo
-    return re.sub(re.escape(casa), "~", testo, flags=re.IGNORECASE)
+    # Una cartella puo' comparire con barra o backslash (log Python, percorsi
+    # Windows, output di strumenti esterni): si oscurano tutte le grafie.
+    varianti = sorted(
+        {casa, casa.replace("\\", "/"), casa.replace("/", "\\")},
+        key=len,
+        reverse=True,
+    )
+    for variante in varianti:
+        # Il separatore dopo la home diventa sempre "/": cosi' il referto
+        # mostra "~/Desktop" anche quando il percorso originale usava ",
+        # senza lasciare un backslash isolato.
+        def _sostituisci(m: re.Match[str]) -> str:
+            return "~/" if m.group(1) else "~"
+
+        testo = re.sub(
+            re.escape(variante) + r"([\\/])?", _sostituisci, testo, flags=re.IGNORECASE
+        )
+    return testo
 
 
 def _mtime_sicuro(path: Path) -> float:
@@ -307,7 +324,7 @@ def main() -> int:
     print(f"   {percorso}")
     print("   Contiene versioni, referto e numeri dell'ultima run.")
     print("   NON contiene audio, slide, video ne' trascrizioni.")
-    print(ui.colora("─" * 72, ui.CIANO))
+    print(ui.colora("═" * 72, ui.CIANO))
     return 0
 
 
