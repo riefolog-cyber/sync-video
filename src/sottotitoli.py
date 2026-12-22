@@ -77,7 +77,8 @@ def _incolla(testo: str, pezzo: str) -> str:
         return testo
     if not testo:
         return pezzo
-    if pezzo[0] in _ATTACCATE or any(pezzo.startswith(p) for p in _ATTACCATE):
+    # `_ATTACCATE` contiene solo caratteri singoli: basta il primo.
+    if pezzo[0] in _ATTACCATE:
         return testo + pezzo
     return testo + " " + pezzo
 

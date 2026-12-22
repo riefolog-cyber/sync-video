@@ -62,7 +62,8 @@ echo.
 echo Verranno cancellati, se presenti:
 echo   cache .cache, .mypy_cache, .ruff_cache, __pycache__, *.pyc
 echo   PNG delle slide in temp_slides
-echo   video_finale.mp4, riepilogo.html, *.log,
+echo   video_finale.mp4, video_finale.srt, video_finale.capitoli.txt,
+echo   riepilogo.html, *.log,
 echo   diagnostica-* (zip e cartelle rimaste), .analysis_frames, .analysis_refs
 echo.
 echo NON verranno toccati: .venv, tessdata, gli input.
@@ -133,7 +134,9 @@ rem I nomi vecchi (transcript_raw.txt nella radice, temp_vosk_audio.wav
 rem dell'ex motore Vosk, riepilogo.md del vecchio foglio) non li scrive
 rem piu' nessuno, ma una cartella aggiornata puo' averne ancora uno: si
 rem cancellano come prima, senza pubblicizzarli fra i prodotti della run.
-for %%F in ("video_finale.mp4" "riepilogo.html" "riepilogo.md" "transcript_raw.txt" "temp_vosk_audio.wav") do (
+rem Sottotitoli e capitoli del video predefinito sono prodotti della run:
+rem con --output il nome segue il video scelto e resta accanto a lui.
+for %%F in ("video_finale.mp4" "video_finale.srt" "video_finale.capitoli.txt" "riepilogo.html" "riepilogo.md" "transcript_raw.txt" "temp_vosk_audio.wav") do (
     if exist "%%~F" (
         del /q /f "%%~F" 2>NUL
         if errorlevel 1 (
