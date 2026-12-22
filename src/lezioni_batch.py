@@ -183,7 +183,10 @@ def esegui_tutte(
 ) -> int:
     """Una run per ogni cartella di ``lezioni/``, poi la tabella finale."""
     grezzi = list(sys.argv[1:] if argv is None else argv)
-    extra = senza_flag_blocco(grezzi)
+    # Ripresa opzionale: con --ripresa (o --resume) le lezioni che hanno gia'
+    # video e riepilogo vengono saltate invece di essere rilanciate.
+    ripresa = any(a in ("--ripresa", "--resume") for a in grezzi)
+    extra = [a for a in senza_flag_blocco(grezzi) if a not in ("--ripresa", "--resume")]
     base = Path(base_dir)
     voci = lezioni.elenca(base)
     print(ui.sezione("TUTTE LE LEZIONI"))
@@ -195,6 +198,13 @@ def esegui_tutte(
     esegui = runner or _runner_predefinito
     esiti: list[EsitoLezione] = []
     for voce in voci:
+        if ripresa and voce.video is not None and voce.riepilogo:
+            esiti.append(EsitoLezione(voce.nome, "ok", 0.0, "già pronta (saltata)"))
+            print()
+            print(ui.sezione(f"LEZIONE {voce.nome}"))
+            print("   ⏭️  già pronta: saltata (--ripresa).")
+            sys.stdout.flush()
+            continue
         print()
         print(ui.sezione(f"LEZIONE {voce.nome}"))
         sys.stdout.flush()
