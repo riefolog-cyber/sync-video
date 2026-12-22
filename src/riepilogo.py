@@ -357,9 +357,10 @@ html:has(#tema-contrasto:checked) {
   --raggio: 8px; --ombra: none; --vetro: rgba(0, 0, 0, .98);
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   margin: 0; min-height: 100vh; color: var(--testo);
+  -webkit-tap-highlight-color: transparent;
   background-color: var(--bg);
   background-image:
     radial-gradient(760px 380px at 92% 2%, color-mix(in srgb, var(--accento) 17%, transparent), transparent 63%),
@@ -386,7 +387,7 @@ h2::after { content: ""; flex: 1; height: 1px;
   background: repeating-linear-gradient(90deg, var(--bordo2) 0 4px, transparent 4px 8px); }
 code { font: .88em ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
   background: color-mix(in srgb, var(--tenue) 14%, transparent); padding: .14em .46em;
-  border-radius: 6px; overflow-wrap: anywhere; }
+  border-radius: 6px; overflow-wrap: break-word; overflow-wrap: anywhere; }
 a { color: var(--accento); text-decoration-color: color-mix(in srgb, var(--accento) 45%, transparent);
   text-underline-offset: 2px; }
 a:focus-visible, summary:focus-visible { outline: 2px solid var(--accento); outline-offset: 3px; }
@@ -406,7 +407,7 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--accento); outl
     linear-gradient(135deg, color-mix(in srgb, var(--pannello-alto) 94%, transparent), var(--pannello) 64%),
     var(--pannello);
   box-shadow: var(--ombra); }
-.hero::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+.hero::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none;
   background: conic-gradient(from 210deg at 88% -8%,
     transparent 0 22deg, color-mix(in srgb, var(--accento2) 12%, transparent) 22deg 36deg,
     transparent 36deg 54deg, color-mix(in srgb, var(--accento) 12%, transparent) 54deg 68deg,
@@ -432,6 +433,7 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--accento); outl
 /* Il video e' l'artefatto principale: un pulsante, non un link fra il testo. */
 .meta a.video-link { display: inline-flex; align-items: center; gap: .45rem; margin-left: .15rem;
   padding: .3rem .78rem; border: 0; border-radius: 999px; text-decoration: none;
+  max-width: 100%; vertical-align: middle; overflow-wrap: break-word; overflow-wrap: anywhere;
   font-weight: 720; color: var(--su-ancora);
   background: linear-gradient(135deg, var(--accento), var(--accento2));
   box-shadow: 0 6px 16px color-mix(in srgb, var(--accento) 25%, transparent); }
@@ -455,7 +457,8 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--accento); outl
 .avviso { margin: 16px 0 0; padding: .7rem 1rem; border-left: 4px solid var(--attesa);
   background: color-mix(in srgb, var(--attesa) 10%, transparent); border-radius: 6px 14px 14px 6px; font-size: .92rem; }
 /* Barra sticky: stato a sinistra, sezioni al centro, tema a destra. Una barra sola. */
-.striscia { position: sticky; top: 12px; z-index: 5; display: flex; gap: 12px; align-items: center;
+.striscia { position: -webkit-sticky; position: sticky; top: 12px; z-index: 5;
+  display: flex; gap: 12px; align-items: center;
   flex-wrap: wrap; margin: 24px 0 10px; padding: 10px 14px;
   background: var(--vetro);
   border: 1px solid var(--bordo); border-top: 3px solid var(--accento2); border-radius: 16px 6px 16px 6px;
@@ -489,7 +492,8 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--accento); outl
 .scheda .etichetta { display: block; color: var(--tenue); font-size: .64rem; font-weight: 700;
   letter-spacing: .12em; text-transform: uppercase; }
 .scheda .valore { display: block; margin-top: 6px; font-size: 1.3rem; font-weight: 820;
-  letter-spacing: -.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  letter-spacing: -.03em; font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word; overflow-wrap: anywhere; }
 section { margin-top: 26px; }
 section[id] { scroll-margin-top: 96px; }
 .blocco { background: linear-gradient(180deg, var(--pannello-alto), var(--pannello) 90px);
@@ -513,12 +517,17 @@ section[id] { scroll-margin-top: 96px; }
   .striscia { position: static; margin-top: 18px; }
   .nav { flex: 1 1 100%; }
   .tema { margin-left: 0; }
+  /* Su iPhone la tabella delle slide e il riquadro non devono allargare
+     la pagina: il riquadro stringe i margini, la tabella scorre da sola. */
+  .blocco { padding: 18px 16px; }
+  .elenco { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 }
 .anello { width: 130px; height: 130px; border-radius: 50%; position: relative; display: grid;
   place-items: center; flex: none;
   background: conic-gradient(from -90deg, var(--accento) calc(var(--pct) * 1%), var(--bordo) 0);
   box-shadow: 0 0 0 1px var(--bordo), 0 10px 24px color-mix(in srgb, var(--accento) 22%, transparent); }
-.anello::before { content: ""; position: absolute; inset: 13px; border-radius: 50%; background: var(--pannello);
+.anello::before { content: ""; position: absolute; top: 13px; right: 13px; bottom: 13px; left: 13px;
+  border-radius: 50%; background: var(--pannello);
   box-shadow: inset 0 0 0 1px var(--bordo); }
 .anello strong { position: relative; font-size: 1.48rem; font-weight: 840; letter-spacing: -.04em;
   font-variant-numeric: tabular-nums; }
@@ -655,6 +664,51 @@ section[id] { scroll-margin-top: 96px; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
   html { scroll-behavior: auto; }
+}
+/* Fallback per Safari/iOS prima di iOS 16.2: niente color-mix(). Le tinte
+   semitrasparenti diventano colori pieni del tema, cosi' stato, avvisi,
+   pulsante video e riga di tempo restano leggibili. */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  body { background-image: linear-gradient(165deg, var(--bg), var(--bg2)); }
+  h2::before { background: var(--accento); box-shadow: 0 0 0 3px var(--bordo2); }
+  code { background: var(--pannello-alto); }
+  a { text-decoration-color: var(--bordo2); }
+  .marchio { box-shadow: none; }
+  .hero { background: var(--pannello); }
+  .hero::before, .hero::after { display: none; }
+  .meta a { border-bottom-color: var(--bordo2); }
+  .meta a.video-link { box-shadow: none; }
+  .meta a.video-link:hover { border-bottom-color: transparent; }
+  .stato.ok { background: var(--pannello-alto); border-color: var(--ok); }
+  .stato.prova { background: var(--pannello-alto); border-color: var(--prova); }
+  .stato.manca { background: var(--pannello-alto); border-color: var(--attesa); }
+  .stato.ko { background: var(--pannello-alto); border-color: var(--ko); }
+  .motivo { background: var(--pannello-alto); }
+  .avviso { background: var(--pannello-alto); }
+  .striscia { box-shadow: none; }
+  .nav a:hover { background: var(--pannello-alto); }
+  .tema { background: var(--pannello); }
+  .blocco { box-shadow: none; }
+  .anello { box-shadow: 0 0 0 1px var(--bordo); }
+  .tempo-svg { border-color: var(--bordo); background: var(--bg2); }
+  .elenco tbody tr:nth-child(odd) { background: var(--pannello-alto); }
+  .dubbi.nessuno { background: var(--pannello-alto); border-color: var(--ok); }
+  .dubbi .suggerimento { background: var(--pannello-alto); }
+  .leggi { background: var(--pannello); }
+}
+/* Safari/iOS prima del 15.4 non ha :has(): il selettore del tema non
+   cambierebbe niente, quindi si nasconde e resta il tema di sistema. */
+@supports not selector(:has(*)) {
+  .tema { display: none; }
+}
+/* Stessa soglia per :focus-visible: senza di lui il link "Salta al
+   contenuto" non comparirebbe mai e la tastiera non vedrebbe il fuoco. */
+@supports not selector(:focus-visible) {
+  .salta:focus { top: 14px; }
+  a:focus, summary:focus, .tema input:focus + label {
+    outline: 2px solid var(--accento); outline-offset: 3px; }
+  .tempo-svg a:focus { outline: none; }
+  .tempo-svg a:focus rect { stroke: var(--accento); stroke-width: 3; }
 }
 """
 
