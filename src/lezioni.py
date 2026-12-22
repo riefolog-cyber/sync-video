@@ -133,6 +133,8 @@ def indice_html(base_dir: Path) -> str:
         "<!DOCTYPE html>\n"
         '<html lang="it">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        '<meta http-equiv="Content-Security-Policy" '
+        "content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">\n"
         "<title>Lezioni · Sync Video</title>\n"
         "<style>\n"
         ":root { color-scheme: light dark; }\n"

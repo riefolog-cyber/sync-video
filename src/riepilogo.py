@@ -1325,8 +1325,8 @@ def _confronto_confini(report: dict[str, object], cache_dir: Path | None) -> str
         pezzi.append(f"{spostati} confine/i spostato/i (max {massimo:.1f}s)")
     else:
         pezzi.append("confini invariati")
-    n_attuali = len(_lista_sicura(report.get("segments")))
-    n_vecchi = len(_lista_sicura(precedente.get("segments")))
+    n_attuali = len(attuali)
+    n_vecchi = len(vecchi)
     if n_attuali != n_vecchi:
         pezzi.append(f"slide {n_vecchi} -> {n_attuali}")
     durata_attuale = report.get("audio_duration")

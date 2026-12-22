@@ -170,11 +170,26 @@ def _json_sanitizzato(obj: object, _in_corso: set[int] | None = None) -> object:
     return obj
 
 
-# Una sola volta per processo: la prima scrittura conserva il report della
-# run precedente in `sync_report_precedente.json`, prima di sovrascriverlo.
-# Senza questo flag la seconda scrittura (dry-run, riparazione, dubbi)
-# sposterebbe il punto di riferimento su un report parziale della run nuova.
-_SNAPSHOT_SYNC_REPORT_FATTO = False
+# Cartelle di cache per cui in QUESTA run e' gia' stato conservato il report
+# della run precedente: la prima scrittura di `save_sync_report` copia
+# `sync_report.json` in `sync_report_precedente.json`, le successive no
+# (altrimenti dry-run/riparazioni sposterebbero il riferimento su un report
+# parziale della run nuova). La chiave e' la cartella, non un flag unico:
+# due cache diverse nello stesso processo (test, piu' main() in fila) non si
+# scambiano lo stato. `resetta_snapshot_report()` riarma tutto a inizio run.
+_REPORT_PRECEDENTE_SALVATO: set[str] = set()
+
+
+def resetta_snapshot_report() -> None:
+    """Riarma lo snapshot del report precedente (all'inizio di ogni run)."""
+    _REPORT_PRECEDENTE_SALVATO.clear()
+
+
+def _chiave_cache(cd: Path) -> str:
+    try:
+        return str(cd.resolve())
+    except OSError:
+        return str(cd)
 
 
 def save_sync_report(report: dict[str, object], cache_dir: Path | None = None) -> bool:
@@ -185,14 +200,17 @@ def save_sync_report(report: dict[str, object], cache_dir: Path | None = None) -
     ad un abort successivo, i segmenti del run PRECEDENTE rimasti sul disco.
     """
     cd = cache_dir if cache_dir is not None else CACHE_DIR
-    global _SNAPSHOT_SYNC_REPORT_FATTO
-    if not _SNAPSHOT_SYNC_REPORT_FATTO:
-        _SNAPSHOT_SYNC_REPORT_FATTO = True
+    chiave = _chiave_cache(cd)
+    if chiave not in _REPORT_PRECEDENTE_SALVATO:
+        _REPORT_PRECEDENTE_SALVATO.add(chiave)
         try:
             vecchio = cd / "sync_report.json"
             if vecchio.exists():
-                (cd / "sync_report_precedente.json").write_text(
-                    vecchio.read_text(encoding="utf-8"), encoding="utf-8"
+                # Atomico come il report vero: un crash a meta' non lascia uno
+                # snapshot troncato che il riepilogo leggerebbe come "precedente".
+                atomic_write_text(
+                    cd / "sync_report_precedente.json",
+                    vecchio.read_text(encoding="utf-8"),
                 )
         except OSError:
             pass

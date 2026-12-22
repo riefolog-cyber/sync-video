@@ -195,7 +195,7 @@ from ocr import (
 # CACHE_DIR di QUESTO modulo: i test fanno `main.CACHE_DIR = tmpdir` e
 # devono vedere il cambio (gli alias puri puntavano a config.CACHE_DIR).
 # =====================================================================
-from pipeline_cache import _json_sanitizzato
+from pipeline_cache import _json_sanitizzato, resetta_snapshot_report
 from pipeline_cache import cache_path as _cache_path_impl
 from pipeline_cache import clean_orphan_cache as _clean_orphan_cache_impl
 from pipeline_cache import file_hash as _file_hash
@@ -3888,6 +3888,10 @@ def _main_impl(argv: list | None = None) -> None:
     # una SECONDA main() nella stessa interpreter: il report direbbe
     # "trascrizione ripresa" anche se questa run e' partita da capo.
     azzera_ripresa()
+    # Lo snapshot del report precedente (sync_report_precedente.json) si riarma
+    # a ogni run: una seconda main() nello stesso processo deve confrontare la
+    # sua run con quella appena finita, come farebbe un processo nuovo.
+    resetta_snapshot_report()
     # Anche il DPI effettivo e' stato di modulo: senza azzerarlo, una seconda
     # main() che prende le slide dalla cache erediterebbe quello della prima.
     azzera_dpi_effettivo()
