@@ -3850,6 +3850,9 @@ def _main_impl(argv: list | None = None) -> None:
     # sbagliato, il marker della run precedente resterebbe True e un abort
     # successivo ne conserverebbe i segmenti come se fossero della run nuova.
     _STATO_RUN.report_generato = False
+    # Una main() di blocco (--tutte-le-lezioni) esce senza toccare il
+    # checkpoint della cartella radice: il flag serve al finally di main().
+    _STATO_RUN.batch = False
     # Quando la run e' partita: serve a `--apri-report` per rifiutarsi di
     # aprire una pagina VECCHIA (di una run precedente) se questa non e'
     # riuscita a riscriverla.
@@ -3889,6 +3892,16 @@ def _main_impl(argv: list | None = None) -> None:
 
         print(formatta_elenco(BASE_DIR))
         return
+    # --- Tutte le lezioni in blocco: una run per cartella, poi la tabella ---
+    # Ogni lezione gira in un processo figlio (come una run normale), quindi
+    # cache, blocco e stato restano isolati; qui non si apre il report della
+    # cartella radice, lo apre il figlio se --apri-report e' stato chiesto.
+    if getattr(args, "tutte_le_lezioni", False):
+        from lezioni_batch import esegui_tutte
+
+        _STATO_RUN.batch = True
+        _STATO_RUN.apri_report = False
+        sys.exit(esegui_tutte(BASE_DIR, argv))
     # Il banner e' la prima cosa che l'utente vede: nome, cosa fa e con quale
     # versione. Un solo `log.info` multi-riga (come `print_timing`) perche' il
     # prefisso del logger non si ripeta su ogni riga del riquadro.
@@ -6569,7 +6582,8 @@ def main(argv: list | None = None) -> None:
     try:
         _main_impl(argv)
     finally:
-        pipeline_progress.run_interrotta(CACHE_DIR, "run terminata prima del completamento")
+        if not getattr(_STATO_RUN, "batch", False):
+            pipeline_progress.run_interrotta(CACHE_DIR, "run terminata prima del completamento")
         blocco = getattr(_STATO_RUN, "blocco", None)
         _STATO_RUN.blocco = None
         if blocco is not None:

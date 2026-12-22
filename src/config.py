@@ -3458,6 +3458,14 @@ Esempi:
         help="Elenca le lezioni in lezioni/ con video, riepilogo e report, poi esce "
         "senza avviare la pipeline.",
     )
+    parser.add_argument(
+        "--tutte-le-lezioni",
+        dest="tutte_le_lezioni",
+        action="store_true",
+        help="Esegue la pipeline su tutte le cartelle di lezioni/ una dopo l'altra: "
+        "una lezione che fallisce non ferma le altre; alla fine stampa una tabella "
+        "con esito, tempo e motivo.",
+    )
 
     # Transcriber (faster-whisper, unico motore)
     def normalizza_modello(valore: str) -> str:
@@ -3962,7 +3970,7 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
     # modelli fossero stati rimossi mentre restavano intatti.
     uscita_anticipata = (
         "review", "solo_riepilogo", "riepilogo_condivisibile", "annulla_fix",
-        "elenca_lezioni", "cache_du", "version", "frozen_report",
+        "elenca_lezioni", "tutte_le_lezioni", "cache_du", "version", "frozen_report",
         "prefetch_models", "openvino_download",
     )
     if args.clean_cache and any(getattr(args, flag, False) for flag in uscita_anticipata):
@@ -3984,6 +3992,42 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
             "   Rilancia con --yes solo se vuoi davvero rimuovere i modelli ML."
         )
         sys.exit(2)
+
+    # --tutte-le-lezioni: passa su ogni cartella di lezioni/. Non si combina
+    # con i comandi che escono subito, con --lezione (sceglierebbe una sola
+    # cartella) ne' con i flag che indicano un file preciso: la stessa scelta
+    # verrebbe imposta a ogni lezione, sovrascrivendo i suoi file.
+    if getattr(args, "tutte_le_lezioni", False):
+        if _nome_lezione:
+            log.error(
+                "\n❌ --tutte-le-lezioni non si combina con --lezione: "
+                "il blocco passa da solo su tutte le cartelle di lezioni/."
+            )
+            sys.exit(2)
+        _una_tantum = (
+            "review", "solo_riepilogo", "riepilogo_condivisibile", "annulla_fix",
+            "elenca_lezioni", "cache_du", "version", "frozen_report",
+            "prefetch_models", "openvino_download", "clean_cache",
+        )
+        conflitti = [
+            "--" + f.replace("_", "-")
+            for f in _una_tantum
+            if getattr(args, f, False)
+        ]
+        grezzi = list(sys.argv[1:] if argv is None else argv)
+        for flag in (
+            "--pdf", "--audio", "--output", "--slides-dir",
+            "--timeline-override", "--fix-slide", "--log-file",
+        ):
+            if any(a == flag or a.startswith(flag + "=") for a in grezzi):
+                conflitti.append(flag)
+        if conflitti:
+            log.error(
+                "\n❌ --tutte-le-lezioni non si combina con %s: ogni lezione deve "
+                "usare i propri file. Rilancia senza quei flag.",
+                ", ".join(dict.fromkeys(conflitti)),
+            )
+            sys.exit(2)
 
     # Post-processing
     # --strict-sync è la modalità "non consegnare un video sospetto": attiva
