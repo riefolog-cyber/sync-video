@@ -2367,7 +2367,7 @@ def _openvino_model_fingerprint(args: Any) -> str:
     """
     cartella = vars(args).get("openvino_model_dir", "") if hasattr(args, "__dict__") else ""
     identita = f"{cartella}|{DEFAULT_OPENVINO_MODEL_ID}"
-    return hashlib.sha1(identita.encode("utf-8")).hexdigest()[:12]
+    return hashlib.sha1(identita.encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
 
 
 def _transcript_engine_params(args: Any, beam: int | None = None) -> tuple[str, list[object]]:
@@ -3114,7 +3114,8 @@ def _zone_hash(words: Sequence[Word], lo: float, hi: float) -> str:
         if lo <= float(w["start"]) <= hi
     ]
     return hashlib.sha1(
-        ("|".join(dentro) + f"@{lo:.1f}-{hi:.1f}").encode("utf-8")
+        ("|".join(dentro) + f"@{lo:.1f}-{hi:.1f}").encode("utf-8"),
+        usedforsecurity=False,
     ).hexdigest()[:16]
 
 

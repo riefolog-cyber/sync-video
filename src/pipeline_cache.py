@@ -326,7 +326,7 @@ def file_hash(path: Path) -> str:
         noto = _HASH_CACHE.get(chiave)
         if noto is not None:
             return noto
-    md5 = hashlib.md5()
+    md5 = hashlib.md5(usedforsecurity=False)
     with open(path, "rb") as f:
         for block in iter(lambda: f.read(1024 * 1024), b""):
             md5.update(block)
@@ -354,14 +354,15 @@ def cache_path(key: str, cache_dir: Path | None = None, *, create: bool = True) 
 def load_cache(key: str, cache_dir: Path | None = None) -> dict | None:
     """Carica dati dalla cache, o None se non presente/corrotto."""
     path = cache_path(key, cache_dir, create=False)
-    if path.exists():
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                return data
-        except (OSError, ValueError) as e:
-            log.debug("   Cache corrotta (%s), ignoro: %s", key, e)
-    return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        # Un file assente (FileNotFoundError) e' un OSError come gli altri:
+        # niente stat previa, che era una syscall in piu' e una corsa aperta
+        # fra il controllo e la lettura.
+        log.debug("   Cache corrotta (%s), ignoro: %s", key, e)
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def save_cache(key: str, data: dict, cache_dir: Path | None = None) -> None:

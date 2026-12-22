@@ -211,7 +211,7 @@ def raw_transcript_path(audio_path: Path) -> Path:
         ident = str(audio_path.resolve())
     except OSError:
         ident = str(audio_path.absolute())
-    key = hashlib.sha1(ident.encode("utf-8")).hexdigest()[:12]
+    key = hashlib.sha1(ident.encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
     return CACHE_DIR / f"transcript_raw_{key}.txt"
 
 

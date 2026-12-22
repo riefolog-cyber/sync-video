@@ -72,6 +72,13 @@ def _lista_sicura(valore: object) -> list[Any]:
     return list(valore) if isinstance(valore, (list, tuple)) else []
 
 
+def _e_nessun_dubbio(voci: list[str]) -> bool:
+    """True quando l'elenco dice soltanto "niente da controllare"."""
+    return len(voci) == 1 and voci[0].startswith(
+        ("Niente", "Nessuna pagina", "Una sola pagina")
+    )
+
+
 def _tutte_ancorate(anchors: object) -> bool:
     """Stessa regola di `main._all_transitions_anchored`, senza importare main.
 
@@ -1167,11 +1174,8 @@ def _verdetto(
         return "Prova a secco: nessun video è stato generato."
     if not video_presente:
         return "Il video non è nella cartella: spostato o cancellato dopo la run."
-    nessuno = len(dubbi) == 1 and dubbi[0].startswith(
-        ("Niente", "Nessuna pagina", "Una sola pagina")
-    )
-    if nessuno:
-        if dubbi and dubbi[0].startswith("Nessuna pagina"):
+    if _e_nessun_dubbio(dubbi):
+        if dubbi[0].startswith("Nessuna pagina"):
             frase = "Nessuna slide nella timeline."
         else:
             frase = "Tutto verificato: nessun confine da controllare a mano."
@@ -1409,10 +1413,7 @@ def riepilogo_html(
     # "Cosa guardare a mano": verde quando non c'e' nulla da controllare.
     voci_da_guardare = _voci_da_guardare(pagine, anchors, notes, video_per_link)
     da_guardare = [riga for riga, _ in voci_da_guardare]
-    nessun_dubbio = len(da_guardare) == 1 and da_guardare[0].startswith(
-        ("Niente", "Nessuna pagina", "Una sola pagina")
-    )
-    classe_dubbi = "dubbi nessuno" if nessun_dubbio else "dubbi"
+    classe_dubbi = "dubbi nessuno" if _e_nessun_dubbio(da_guardare) else "dubbi"
     elenco_dubbi = "".join(
         f"<li>{_esc(riga)}"
         + (f'<span class="suggerimento">{sug}</span>' if sug else "")

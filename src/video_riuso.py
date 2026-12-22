@@ -49,7 +49,7 @@ def _hash_file(path: Path, h: Any) -> None:
 
 def _sha1_file(path: Path) -> str:
     """Hash del CONTENUTO del file di output (stream, senza leggerlo tutto in memoria)."""
-    h = hashlib.sha1()
+    h = hashlib.sha1(usedforsecurity=False)
     _hash_file(path, h)
     return h.hexdigest()
 
@@ -79,7 +79,7 @@ def chiave_video(
         video_res = DEFAULT_VIDEO_RES
     if video_buffer_sec is None:
         video_buffer_sec = DEFAULT_VIDEO_BUFFER_SEC
-    h = hashlib.sha1()
+    h = hashlib.sha1(usedforsecurity=False)
     h.update(_VERSIONE.encode("utf-8"))
     h.update(b"\x00")
     parametri = (
@@ -133,7 +133,9 @@ def _intero_marca(valore: object, default: int) -> int:
 
 def _percorso_marca(output_path: Path, cache_dir: Path | None = None) -> Path:
     base = cache_dir if cache_dir is not None else CACHE_DIR
-    h = hashlib.sha1(str(output_path.resolve()).encode("utf-8")).hexdigest()[:16]
+    h = hashlib.sha1(
+        str(output_path.resolve()).encode("utf-8"), usedforsecurity=False
+    ).hexdigest()[:16]
     return base / _CARTELLA / f"{h}.json"
 
 

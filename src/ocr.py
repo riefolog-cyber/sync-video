@@ -171,7 +171,7 @@ def _office_converter_script() -> Path:
 
 def _file_md5(path: Path, chunk: int = 1024 * 1024) -> str:
     """MD5 del contenuto di un file (streaming, non carica in memoria)."""
-    h = hashlib.md5()
+    h = hashlib.md5(usedforsecurity=False)
     with open(path, "rb") as f:
         for block in iter(lambda: f.read(chunk), b""):
             h.update(block)

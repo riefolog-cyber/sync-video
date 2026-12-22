@@ -639,7 +639,7 @@ def _normalizza_l2_in_place(mat: np.ndarray) -> np.ndarray:
 
 def _embed_cache_key(embed_id: str, texts: Sequence[str]) -> str:
     """Chiave content-addressed dell'embedding di una lista di testi."""
-    h = hashlib.sha1()
+    h = hashlib.sha1(usedforsecurity=False)
     h.update(embed_id.encode("utf-8"))
     h.update(b"\x00")
     for t in texts:
@@ -654,7 +654,7 @@ def _embed_cache_key(embed_id: str, texts: Sequence[str]) -> str:
 
 def _chiave_testo(testo: str) -> str:
     """Chiave di un singolo testo (per il riuso parziale fra liste diverse)."""
-    return hashlib.sha1(testo.encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha1(testo.encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
 
 
 def _indice_embedding() -> dict[str, dict[str, tuple[Path, int, float]]]:
