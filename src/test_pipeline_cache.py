@@ -181,6 +181,7 @@ class TestKeepCacheStems(_CacheTemp):
                     "updates_check",
                     "fastembed_ab",
                     "sync_report",
+                    "sync_report_precedente",
                     "timeline_finale",
                     "hardware",
                     "openvino_attempt",

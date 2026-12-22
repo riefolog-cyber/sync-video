@@ -30,6 +30,7 @@ KEEP_CACHE_STEMS = frozenset(
         "updates_check",
         "fastembed_ab",
         "sync_report",
+        "sync_report_precedente",
         "timeline_finale",
         "hardware",
         "openvino_attempt",
@@ -169,6 +170,13 @@ def _json_sanitizzato(obj: object, _in_corso: set[int] | None = None) -> object:
     return obj
 
 
+# Una sola volta per processo: la prima scrittura conserva il report della
+# run precedente in `sync_report_precedente.json`, prima di sovrascriverlo.
+# Senza questo flag la seconda scrittura (dry-run, riparazione, dubbi)
+# sposterebbe il punto di riferimento su un report parziale della run nuova.
+_SNAPSHOT_SYNC_REPORT_FATTO = False
+
+
 def save_sync_report(report: dict[str, object], cache_dir: Path | None = None) -> bool:
     """Scrive sync_report.json in cache. True solo se la scrittura e' riuscita.
 
@@ -177,6 +185,17 @@ def save_sync_report(report: dict[str, object], cache_dir: Path | None = None) -
     ad un abort successivo, i segmenti del run PRECEDENTE rimasti sul disco.
     """
     cd = cache_dir if cache_dir is not None else CACHE_DIR
+    global _SNAPSHOT_SYNC_REPORT_FATTO
+    if not _SNAPSHOT_SYNC_REPORT_FATTO:
+        _SNAPSHOT_SYNC_REPORT_FATTO = True
+        try:
+            vecchio = cd / "sync_report.json"
+            if vecchio.exists():
+                (cd / "sync_report_precedente.json").write_text(
+                    vecchio.read_text(encoding="utf-8"), encoding="utf-8"
+                )
+        except OSError:
+            pass
     try:
         atomic_write_text(
             cd / "sync_report.json",

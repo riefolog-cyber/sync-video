@@ -1268,6 +1268,84 @@ def _storico_tempi(cache_dir: Path | None) -> dict[str, object] | None:
     return None
 
 
+def _confronto_confini(report: dict[str, object], cache_dir: Path | None) -> str:
+    """'Rispetto alla run precedente: N confini spostati, ...' oppure ''.
+
+    Legge il report della run precedente conservato in
+    ``sync_report_precedente.json`` (scritto da ``pipeline_cache`` prima di
+    sovrascrivere il report corrente). Serve a rendere visibili le regressioni
+    di timeline, non solo quelle dei tempi.
+    """
+    if cache_dir is None:
+        return ""
+    try:
+        precedente = json.loads((Path(cache_dir) / "sync_report_precedente.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(precedente, dict):
+        return ""
+
+    def _mappa(segmenti: list[object]) -> dict[int, float]:
+        risultato: dict[int, float] = {}
+        for voce in segmenti:
+            if not isinstance(voce, dict):
+                continue
+            slide = voce.get("slide")
+            inizio = voce.get("start")
+            if isinstance(slide, bool) or not isinstance(slide, int):
+                continue
+            if isinstance(inizio, bool) or not isinstance(inizio, (int, float)):
+                continue
+            try:
+                valore = float(inizio)
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if not math.isfinite(valore):
+                continue
+            risultato[slide] = valore
+        return risultato
+
+    attuali = _mappa(_lista_sicura(report.get("segments")))
+    vecchi = _mappa(_lista_sicura(precedente.get("segments")))
+    if not attuali or not vecchi:
+        return ""
+
+    spostati = 0
+    massimo = 0.0
+    for slide, inizio in attuali.items():
+        if slide not in vecchi:
+            continue
+        scarto = abs(inizio - vecchi[slide])
+        if scarto >= 0.5:
+            spostati += 1
+            if scarto > massimo:
+                massimo = scarto
+    pezzi: list[str] = []
+    if spostati:
+        pezzi.append(f"{spostati} confine/i spostato/i (max {massimo:.1f}s)")
+    else:
+        pezzi.append("confini invariati")
+    n_attuali = len(_lista_sicura(report.get("segments")))
+    n_vecchi = len(_lista_sicura(precedente.get("segments")))
+    if n_attuali != n_vecchi:
+        pezzi.append(f"slide {n_vecchi} -> {n_attuali}")
+    durata_attuale = report.get("audio_duration")
+    durata_vecchia = precedente.get("audio_duration")
+    if (
+        isinstance(durata_attuale, (int, float))
+        and not isinstance(durata_attuale, bool)
+        and isinstance(durata_vecchia, (int, float))
+        and not isinstance(durata_vecchia, bool)
+    ):
+        try:
+            scarto_durata = float(durata_attuale) - float(durata_vecchia)
+        except (TypeError, ValueError, OverflowError):
+            scarto_durata = 0.0
+        if math.isfinite(scarto_durata) and abs(scarto_durata) >= 0.5:
+            pezzi.append(f"durata audio {scarto_durata:+.1f}s")
+    return "Rispetto alla run precedente: " + ", ".join(pezzi) + "."
+
+
 def _confronto_tempi(tempi: dict[str, object], cache_dir: Path | None) -> str:
     """'Rispetto alla run precedente: trascrizione -8 s, ...' oppure ''."""
     precedente = _storico_tempi(cache_dir)
@@ -1404,7 +1482,11 @@ def riepilogo_html(
             for nome, valore in voci_tempi
         )
         confronto = _confronto_tempi(tempi, cache_dir)
-        nota_confronto = f'<p class="nota">{_esc(confronto)}</p>' if confronto else ""
+        confronto_confini = _confronto_confini(report, cache_dir)
+        note_confronto = [c for c in (confronto, confronto_confini) if c]
+        nota_confronto = "".join(
+            f'<p class="nota">{_esc(c)}</p>' for c in note_confronto
+        )
         tempi_html = (
             f'<section id="tempi" class="blocco"><h2>Tempi della run</h2>'
             f'<ul class="tempi">{righe_tempi}</ul>{nota_confronto}</section>'
