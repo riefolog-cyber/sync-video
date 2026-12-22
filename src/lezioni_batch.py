@@ -12,6 +12,7 @@ ha fallito (o se il blocco e' stato interrotto).
 
 from __future__ import annotations
 
+import contextlib
 import subprocess
 import sys
 import time
@@ -221,6 +222,8 @@ def esegui_tutte(
             esiti.append(EsitoLezione(voce.nome, "errore", secondi, _motivo(righe, codice)))
     print()
     print(formatta_riepilogo(esiti))
+    with contextlib.suppress(Exception):
+        lezioni.scrivi_indice(base)
     return 0 if all(e.esito == "ok" for e in esiti) else 1
 
 

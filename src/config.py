@@ -4015,12 +4015,14 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
             if getattr(args, f, False)
         ]
         grezzi = list(sys.argv[1:] if argv is None else argv)
-        for flag in (
-            "--pdf", "--audio", "--output", "--slides-dir",
-            "--timeline-override", "--fix-slide", "--log-file",
-        ):
-            if any(a == flag or a.startswith(flag + "=") for a in grezzi):
-                conflitti.append(flag)
+        conflitti.extend(
+            flag
+            for flag in (
+                "--pdf", "--audio", "--output", "--slides-dir",
+                "--timeline-override", "--fix-slide", "--log-file",
+            )
+            if any(a == flag or a.startswith(flag + "=") for a in grezzi)
+        )
         if conflitti:
             log.error(
                 "\n❌ --tutte-le-lezioni non si combina con %s: ogni lezione deve "

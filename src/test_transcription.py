@@ -1665,7 +1665,7 @@ class TestIndiceCorrezioneNomi(unittest.TestCase):
         words = [{"word": p, "start": float(i)} for i, p in enumerate(parole)]
         correzioni: list[str] = []
         transcription.correct_transcript_names(
-            words, vocabolario={p: 2 for p in vocabolario}, correzioni=correzioni
+            words, vocabolario=dict.fromkeys(vocabolario, 2), correzioni=correzioni
         )
         corrette = {c.split(" -> ")[0] for c in correzioni}
         for parola in parole:

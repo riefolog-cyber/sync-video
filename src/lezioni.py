@@ -8,9 +8,12 @@ Serve a ritrovare le lezioni senza aprire il file explorer.
 
 from __future__ import annotations
 
+import html
 from pathlib import Path
 from typing import NamedTuple
+from urllib.parse import quote
 
+import config
 import ui
 
 
@@ -81,6 +84,105 @@ def elenca(base_dir: Path) -> list[LezioneInfo]:
 
 def _nome_breve(nome: str, larghezza: int = 24) -> str:
     return nome if len(nome) <= larghezza else nome[: larghezza - 1] + "…"
+
+
+def indice_html(base_dir: Path) -> str:
+    """Pagina statica ``lezioni/index.html``: una scheda per lezione.
+
+    Autonoma: CSS in linea, nessun script e nessuna risorsa esterna. I nomi
+    arrivano dal filesystem, quindi passano da ``html.escape`` e gli href da
+    ``quote``.
+    """
+    voci = elenca(base_dir)
+    schede: list[str] = []
+    for voce in voci:
+        nome = html.escape(voce.nome, quote=True)
+        stato: list[str] = []
+        link: list[str] = []
+        if voce.video:
+            stato.append('<span class="badge si">video</span>')
+            href = "/".join(quote(p, safe="") for p in (voce.nome, voce.video))
+            link.append(f'<a href="{href}">Apri il video</a>')
+        else:
+            stato.append('<span class="badge no">video</span>')
+        if voce.riepilogo:
+            stato.append('<span class="badge si">riepilogo</span>')
+            href = "/".join(quote(p, safe="") for p in (voce.nome, "riepilogo.html"))
+            link.append(f'<a href="{href}">Riepilogo</a>')
+        else:
+            stato.append('<span class="badge no">riepilogo</span>')
+        stato.append(
+            '<span class="badge si">report</span>'
+            if voce.report
+            else '<span class="badge no">report</span>'
+        )
+        riga_link = f'<p class="link">{" · ".join(link)}</p>' if link else ""
+        schede.append(
+            '<li class="lezione">'
+            f"<h2>{nome}</h2>"
+            f'<p class="stato">{"".join(stato)}</p>'
+            f"{riga_link}</li>"
+        )
+    if schede:
+        elenco = '<ul class="lezioni">' + "".join(schede) + "</ul>"
+        nota = f"{len(voci)} lezione/i in lezioni/."
+    else:
+        elenco = '<p class="vuoto">Nessuna lezione: creane una con --lezione NOME.</p>'
+        nota = ""
+    return (
+        "<!DOCTYPE html>\n"
+        '<html lang="it">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        "<title>Lezioni · Sync Video</title>\n"
+        "<style>\n"
+        ":root { color-scheme: light dark; }\n"
+        "body { margin: 0; padding: 24px 16px; background: #f6f4ee; color: #1d242b;\n"
+        '  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }\n'
+        "main { max-width: 760px; margin: 0 auto; }\n"
+        "h1 { margin: 0 0 4px; font-size: 1.8rem; }\n"
+        ".nota { margin: 0 0 20px; color: #52606d; }\n"
+        ".lezioni { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }\n"
+        ".lezione { padding: 14px 16px; border: 1px solid #d7d2c5; border-radius: 12px;\n"
+        "  background: #fffdf7; }\n"
+        ".lezione h2 { margin: 0 0 6px; font-size: 1.15rem; overflow-wrap: break-word; }\n"
+        ".stato { margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 6px; }\n"
+        ".badge { padding: 1px 8px; border-radius: 999px; font-size: 0.78rem;\n"
+        "  border: 1px solid currentColor; }\n"
+        ".si { color: #14664a; background: #dff3e8; }\n"
+        ".no { color: #7c5a12; background: #fbefd5; }\n"
+        ".link { margin: 0; }\n"
+        "a { color: #0b5a8a; }\n"
+        ".vuoto { color: #52606d; }\n"
+        "@media (prefers-color-scheme: dark) {\n"
+        "  body { background: #14191f; color: #e8e4d9; }\n"
+        "  .nota, .vuoto { color: #a9b4bf; }\n"
+        "  .lezione { background: #1d252e; border-color: #34414d; }\n"
+        "  .si { color: #7ee0b8; background: #173a2c; }\n"
+        "  .no { color: #f2ce7a; background: #3a2f15; }\n"
+        "  a { color: #8fd3ff; }\n"
+        "}\n"
+        "</style>\n</head>\n<body>\n<main>\n"
+        "<h1>Lezioni</h1>\n"
+        f'<p class="nota">{html.escape(nota)}</p>\n'
+        f"{elenco}\n"
+        "</main>\n</body>\n</html>\n"
+    )
+
+
+def scrivi_indice(base_dir: Path) -> Path | None:
+    """Scrive ``lezioni/index.html`` (se ``lezioni/`` esiste). Best-effort."""
+    radice = Path(base_dir) / "lezioni"
+    try:
+        if not radice.is_dir():
+            return None
+    except OSError:
+        return None
+    pagina = radice / "index.html"
+    try:
+        config.atomic_write_text(pagina, indice_html(base_dir))
+    except OSError:
+        return None
+    return pagina
 
 
 def formatta_elenco(base_dir: Path) -> str:

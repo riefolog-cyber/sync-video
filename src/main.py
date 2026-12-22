@@ -789,6 +789,8 @@ def _prepara_cartella_lezione(args: Any) -> None:
             args.audio = str(_copia(trovato_audio))
 
     CACHE_DIR = _config.sposta_cache_dir(cartella / ".cache")
+    # Alla fine della run main() riscrive lezioni/index.html (best-effort).
+    _STATO_RUN.lezione_base = BASE_DIR
     log.info("   [Lezione] Cartella della lezione: %s", cartella)
 
 
@@ -3853,6 +3855,7 @@ def _main_impl(argv: list | None = None) -> None:
     # Una main() di blocco (--tutte-le-lezioni) esce senza toccare il
     # checkpoint della cartella radice: il flag serve al finally di main().
     _STATO_RUN.batch = False
+    _STATO_RUN.lezione_base = None
     # Quando la run e' partita: serve a `--apri-report` per rifiutarsi di
     # aprire una pagina VECCHIA (di una run precedente) se questa non e'
     # riuscita a riscriverla.
@@ -6590,6 +6593,12 @@ def main(argv: list | None = None) -> None:
             blocco.release()
         if getattr(_STATO_RUN, "apri_report", False):
             _apri_pagina()
+        base_lezione = getattr(_STATO_RUN, "lezione_base", None)
+        if base_lezione is not None:
+            with suppress(Exception):
+                from lezioni import scrivi_indice
+
+                scrivi_indice(base_lezione)
 
 
 # =====================================================================

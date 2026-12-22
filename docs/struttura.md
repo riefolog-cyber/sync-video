@@ -16,7 +16,7 @@ pipeline_cache.py        ← Hash/caricamento/salvataggio cache (estratto da mai
 pipeline_report.py       ← Formattazione tempi + report (estratto da main)
 pipeline_progress.py     ← Avanzamento per fase, stima del tempo e checkpoint
 sottotitoli.py           ← Sottotitoli `.srt` e capitoli `.capitoli.txt` dal lavoro già fatto
-lezioni.py               ← `--elenca-lezioni`: elenco delle cartelle in `lezioni/`
+lezioni.py               ← `--elenca-lezioni`, elenco delle cartelle in `lezioni/` e indice `lezioni/index.html`
 riepilogo.py             ← `riepilogo.html` accanto al video (una pagina per lezione)
 cache_maintenance.py     ← `--cache-du` / `--clean-cache` (peso e pulizia sicura)
 controlli.py             ← Verifica completa in un comando (CI + mypy 3 piattaforme + debug)
@@ -44,7 +44,7 @@ sync-video-architecture (in docs/) ← Diagramma architettura (generato con arch
 
 ### 🛠️ Sviluppo
 
-`main.py` resta grande (6.749 righe, 96 funzioni di modulo) perché tiene gli
+`main.py` resta grande (6.758 righe, 96 funzioni di modulo) perché tiene gli
 shim che iniettano `CACHE_DIR` nelle primitive di `pipeline_*`: misurato nel
 batch 110, ogni shim è chiamato dal flusso vero, quindi non è codice morto da
 togliere. Il batch 111 ha misurato anche il costo di un'estrazione: 41 delle 96
@@ -66,7 +66,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2342 test)
+# Test (suite completa, unittest - 2349 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Type-check (mypy: codice di produzione e test, tranne la deny-list in mypy.ini;

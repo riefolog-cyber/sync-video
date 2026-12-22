@@ -1191,7 +1191,7 @@ def _file(yanked=False, requires_python=_PY_QUALSIASI, filename="x.whl"):
 
 
 def _pypi(**releases):
-    return {"releases": {v: files for v, files in releases.items()}}
+    return {"releases": dict(releases.items())}
 
 
 class TestLatestCompatible(unittest.TestCase):
