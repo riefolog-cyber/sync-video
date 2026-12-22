@@ -44,7 +44,7 @@ sync-video-architecture (in docs/) ← Diagramma architettura (generato con arch
 
 ### 🛠️ Sviluppo
 
-`main.py` resta grande (6.758 righe, 96 funzioni di modulo) perché tiene gli
+`main.py` resta grande (6.782 righe, 96 funzioni di modulo) perché tiene gli
 shim che iniettano `CACHE_DIR` nelle primitive di `pipeline_*`: misurato nel
 batch 110, ogni shim è chiamato dal flusso vero, quindi non è codice morto da
 togliere. Il batch 111 ha misurato anche il costo di un'estrazione: 41 delle 96
@@ -66,7 +66,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2349 test)
+# Test (suite completa, unittest - 2355 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Type-check (mypy: codice di produzione e test, tranne la deny-list in mypy.ini;

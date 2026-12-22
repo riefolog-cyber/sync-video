@@ -648,6 +648,33 @@ def _pulisci_temporanei_vecchi(output_path: Path, ore: float = 24.0) -> None:
                     candidato.unlink()
 
 
+def pulisci_backup_video(cartella: Path, *, ore: float = 0.0) -> list[Path]:
+    """Rimuove i video ``(precedente)`` vecchi.
+
+    Con ``ore=0`` (default) rimuove tutti; con ``ore>0`` solo quelli piu'
+    vecchi della soglia. Best-effort: un file che non si puo' cancellare
+    viene saltato.
+    """
+    rimossi: list[Path] = []
+    scadenza = time.time() - ore * 3600 if ore > 0 else None
+    radice = Path(cartella)
+    try:
+        candidati = list(radice.rglob("* (precedente).mp4"))
+    except OSError:
+        return rimossi
+    for candidato in candidati:
+        try:
+            if not candidato.is_file():
+                continue
+            if scadenza is not None and candidato.stat().st_mtime >= scadenza:
+                continue
+            candidato.unlink()
+            rimossi.append(candidato)
+        except OSError:
+            continue
+    return rimossi
+
+
 def _salva_video_precedente(output_path: Path) -> None:
     """Conserva il video gia' presente prima di sovrascriverlo.
 

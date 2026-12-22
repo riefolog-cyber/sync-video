@@ -3459,6 +3459,12 @@ Esempi:
         "senza avviare la pipeline.",
     )
     parser.add_argument(
+        "--pulisci-backup",
+        dest="pulisci_backup",
+        action="store_true",
+        help="Rimuove i video (precedente) lasciati dalle run precedenti, poi esce.",
+    )
+    parser.add_argument(
         "--tutte-le-lezioni",
         dest="tutte_le_lezioni",
         action="store_true",
@@ -4006,7 +4012,7 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
             sys.exit(2)
         _una_tantum = (
             "review", "solo_riepilogo", "riepilogo_condivisibile", "annulla_fix",
-            "elenca_lezioni", "cache_du", "version", "frozen_report",
+            "elenca_lezioni", "pulisci_backup", "cache_du", "version", "frozen_report",
             "prefetch_models", "openvino_download", "clean_cache",
         )
         conflitti = [

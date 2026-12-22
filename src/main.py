@@ -175,7 +175,7 @@ installa_dipendenze_se_mancano()
 import pipeline_progress
 from boundary_snap import aggancia_confini, confini_dentro_parole, starts_parole
 from chunks import Word
-from hardware import choose_video_encoder, encoder_valido, ffmpeg_encoders
+from hardware import choose_video_encoder, disk_free_bytes, encoder_valido, ffmpeg_encoders
 from machine_setup import _video_vendor, detect_gpus, machine_setup
 from ocr import (
     PRESENTATION_SUFFIXES,
@@ -534,10 +534,24 @@ def _build_video_con_gestione(
 ) -> None:
     """Build video marcando il report se l'encoding fallisce.
 
+    Prima di avviare ffmpeg si controlla lo spazio libero sul disco che
+    contiene l'output: un encoding senza spazio lascierebbe un MP4 troncato
+    e farebbe perdere tempo. Sotto la soglia si abortisce senza video.
+
     Chiamata sia al primo rendering sia a quello dopo la riparazione frame:
     senza il secondo, un fallimento li' lasciava il video vecchio presentato
     come riparato e il report senza `senza_video`.
     """
+    libero = disk_free_bytes(output_path.parent)
+    if libero is not None and libero < 1 * 1024 ** 3:
+        _abort_senza_video(
+            sync_report,
+            f"Spazio disco insufficiente per il video: {libero // (1024 ** 2)} MB "
+            "liberi, ne servono almeno 1024 MB. Libera spazio e rilancia.",
+            motivo="spazio_disco_insufficiente",
+            output_path=output_path,
+            video_generato=False,
+        )
     try:
         build_video(
             slide_files,
@@ -3980,6 +3994,16 @@ def _main_impl(argv: list | None = None) -> None:
         log.info("Peso della cache (%s): %s", CACHE_DIR, format_bytes(totale))
         for nome, peso in righe:
             log.info("   %-42s %10s", nome, format_bytes(peso))
+        return
+
+    # --- Pulizia dei backup video e uscita ---
+    if getattr(args, "pulisci_backup", False):
+        from video import pulisci_backup_video
+
+        rimossi = pulisci_backup_video(BASE_DIR)
+        log.info("Rimossi %d backup video (precedente).", len(rimossi))
+        for percorso in rimossi:
+            log.info("   %s", percorso)
         return
 
     # --- Diagnostica dei pacchetti fermi e uscita ---
