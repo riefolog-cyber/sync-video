@@ -84,20 +84,35 @@ def _nome_breve(nome: str, larghezza: int = 24) -> str:
 
 
 def formatta_elenco(base_dir: Path) -> str:
-    """Testo pronto da stampare per ``--elenca-lezioni``."""
+    """Testo pronto da stampare per ``--elenca-lezioni``.
+
+    Stesso riquadro del tema Faro usato da ``print_timing``: bordo verde
+    mare, intestazione in evidenza, righe larghe esattamente ``ui.LARGHEZZA``
+    anche coi colori accesi (i codici ANSI non contano).
+    """
     radice = Path(base_dir) / "lezioni"
     voci = elenca(base_dir)
     righe = [ui.sezione("LEZIONI"), f"   Cartella: {radice}"]
     if not voci:
         righe.append("   Nessuna lezione: creane una con --lezione NOME.")
         return "\n".join(righe)
-    righe.append(f"   {'LEZIONE':<24} {'VIDEO':<7} {'RIEPILOGO':<10} REPORT")
+    interno = ui.LARGHEZZA - 4  # "║ " + contenuto + " ║"
+    bordo = ui.colora("║ ", ui.CIANO)
+    coda = ui.colora(" ║", ui.CIANO)
+
+    def riga(testo: str, *codici: str) -> str:
+        return bordo + ui.colora(f"{testo:<{interno}}"[:interno], *codici) + coda
+
+    righe.append(ui.colora("╔" + "═" * (ui.LARGHEZZA - 2) + "╗", ui.CIANO))
+    righe.append(riga(f"{'LEZIONE':<24} {'VIDEO':<7} {'RIEPILOGO':<10} REPORT", ui.GRASSETTO, ui.CHIARO))
+    righe.append(ui.colora("╠" + "═" * (ui.LARGHEZZA - 2) + "╣", ui.GRIGIO))
     for voce in voci:
         video = "si" if voce.video else "--"
         riepilogo = "si" if voce.riepilogo else "--"
         report = "si" if voce.report else "--"
         righe.append(
-            f"   {_nome_breve(voce.nome):<24} {video:<7} {riepilogo:<10} {report}"
+            riga(f"{_nome_breve(voce.nome):<24} {video:<7} {riepilogo:<10} {report}")
         )
+    righe.append(ui.colora("╚" + "═" * (ui.LARGHEZZA - 2) + "╝", ui.CIANO))
     righe.append(f"   {len(voci)} lezione/i in {radice.name}/.")
     return "\n".join(righe)

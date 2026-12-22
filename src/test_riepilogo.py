@@ -423,7 +423,9 @@ class TestPaginaHtml(unittest.TestCase):
     def test_il_video_e_un_link_solo_se_e_un_file_semplice(self) -> None:
         """Si apre il video accanto alla pagina, ma un nome con `:` non diventa un href."""
         pagina = riepilogo_html(_report(), "lezione 1.mp4")
-        self.assertIn('<a href="lezione%201.mp4">lezione 1.mp4</a>', pagina)
+        self.assertIn(
+            '<a class="video-link" href="lezione%201.mp4">lezione 1.mp4</a>', pagina
+        )
         cattivo = riepilogo_html(_report(), "javascript:alert(1).mp4")
         self.assertNotIn('href="javascript:', cattivo)
         self.assertIn("<code>javascript:alert(1).mp4</code>", cattivo)

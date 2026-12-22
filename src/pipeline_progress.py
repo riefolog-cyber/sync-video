@@ -19,12 +19,11 @@ from __future__ import annotations
 import json
 import math
 import time
-from collections import deque
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from config import atomic_write_text, log
+from config import atomic_write_text, log, ultime_righe
 from pipeline_report import format_time
 
 NOME_FILE = "run_progress.json"
@@ -66,11 +65,10 @@ def _storico(cache_dir: Path) -> dict[str, float]:
     """Media delle ultime 5 run per ogni tempo di fase (solo valori validi)."""
     path = cache_dir / "timing_history.jsonl"
     try:
-        with path.open(encoding="utf-8") as handle:
-            # Solo le ultime 5 righe: non serve caricare in memoria uno storico
-            # che cresce a ogni run.
-            righe = list(deque(handle, maxlen=5))
-    except (OSError, UnicodeDecodeError):
+        # Solo le ultime 5 righe: non serve caricare in memoria uno storico
+        # che cresce a ogni run.
+        righe = ultime_righe(path, 5)
+    except OSError:
         return {}
     somme: dict[str, float] = {}
     conteggi: dict[str, int] = {}

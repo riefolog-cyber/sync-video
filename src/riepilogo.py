@@ -19,12 +19,11 @@ import html
 import json
 import math
 import time
-from collections import deque
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 from urllib.parse import quote
 
-from config import atomic_write_text, log
+from config import atomic_write_text, log, ultime_righe
 from pipeline_report import SCHEMA_REPORT, TempiPerFase, format_time
 
 
@@ -430,6 +429,16 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--accento); outl
 .meta a { color: var(--accento); font-weight: 640; text-decoration: none;
   border-bottom: 1px solid color-mix(in srgb, var(--accento) 45%, transparent); }
 .meta a:hover { border-bottom-color: var(--accento); }
+/* Il video e' l'artefatto principale: un pulsante, non un link fra il testo. */
+.meta a.video-link { display: inline-flex; align-items: center; gap: .45rem; margin-left: .15rem;
+  padding: .3rem .78rem; border: 0; border-radius: 999px; text-decoration: none;
+  font-weight: 720; color: var(--su-ancora);
+  background: linear-gradient(135deg, var(--accento), var(--accento2));
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--accento) 25%, transparent); }
+.meta a.video-link::before { content: ""; width: 0; height: 0; margin-left: 1px;
+  border-left: 7px solid currentColor; border-top: 4.5px solid transparent;
+  border-bottom: 4.5px solid transparent; }
+.meta a.video-link:hover { filter: brightness(1.07); border-bottom-color: transparent; }
 .stato { display: inline-flex; align-items: center; gap: .45rem; margin: 0; padding: .38rem .85rem;
   border-radius: 999px; font-weight: 700; font-size: .84rem; border: 1px solid; line-height: 1.35; }
 .stato::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
@@ -482,6 +491,7 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--accento); outl
 .scheda .valore { display: block; margin-top: 6px; font-size: 1.3rem; font-weight: 820;
   letter-spacing: -.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 section { margin-top: 26px; }
+section[id] { scroll-margin-top: 96px; }
 .blocco { background: linear-gradient(180deg, var(--pannello-alto), var(--pannello) 90px);
   border: 1px solid var(--bordo); border-radius: var(--raggio);
   padding: 24px 26px; box-shadow: var(--ombra), inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent); }
@@ -498,6 +508,11 @@ section { margin-top: 26px; }
   .salute { grid-template-columns: 1fr; justify-items: start; }
   main { padding: 28px 16px 64px; }
   .hero { padding: 22px 20px; }
+  /* Su schermo stretto la barra alta (stato + sezioni + tema) resterebbe
+     sticky per un quinto della pagina: meglio farla scorrere via. */
+  .striscia { position: static; margin-top: 18px; }
+  .nav { flex: 1 1 100%; }
+  .tema { margin-left: 0; }
 }
 .anello { width: 130px; height: 130px; border-radius: 50%; position: relative; display: grid;
   place-items: center; flex: none;
@@ -515,7 +530,9 @@ section { margin-top: 26px; }
 .barra-frame i { display: block; height: 100%; border-radius: 999px;
   background: linear-gradient(90deg, var(--accento), var(--accento2)); }
 /* Riga di tempo in SVG: le posizioni sono numeri, non percentuali di flex. */
-.tempo-svg { display: block; width: 100%; height: auto; margin-top: 4px; overflow: visible; }
+.tempo-svg { display: block; width: 100%; height: auto; margin-top: 4px; overflow: visible;
+  padding: 8px 6px 2px; border: 1px solid color-mix(in srgb, var(--bordo) 65%, transparent);
+  border-radius: 12px; background: color-mix(in srgb, var(--bg) 45%, transparent); }
 .tempo-svg .segmento { stroke: var(--bg); stroke-width: 2; transition: opacity .15s; }
 .tempo-svg .segmento.ancora { fill: var(--ancora); }
 .tempo-svg .segmento.stimata { fill: var(--stimata); }
@@ -585,7 +602,9 @@ section { margin-top: 26px; }
 /* Alto contrasto di sistema (Windows): i colori imposti dal tema grafico
    vincono su tutto; qui si usano solo i colori di sistema, senza decorazioni. */
 @media (forced-colors: active) {
-  .salta, .scheda, .blocco, .stato, .nav a, .tema, .leggi, .dubbi.nessuno { border: 1px solid CanvasText; }
+  .salta, .scheda, .blocco, .stato, .nav a, .tema, .leggi, .dubbi.nessuno,
+  .meta a.video-link { border: 1px solid CanvasText; }
+  .meta a.video-link { background: transparent; color: CanvasText; box-shadow: none; }
   .anello { background: none; border: 3px solid Highlight; box-shadow: none; }
   .anello::before { display: none; }
   .tempo-svg .segmento.ancora { fill: Highlight; }
@@ -617,6 +636,8 @@ section { margin-top: 26px; }
   main { padding-top: 10mm; max-width: none; }
   .hero { border: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
   .hero::before, .hero::after { display: none; }
+  .meta a.video-link { padding: 0; background: none; color: #000; box-shadow: none; }
+  .meta a.video-link::before { display: none; }
   .striscia { display: none; }
   .tema { display: none; }
   .elenco { display: none; }
@@ -709,10 +730,13 @@ def _nome_video_link(nome_video: str) -> str:
 
 
 def _video_html(nome_video: str, titolo: str) -> str:
-    """Il nome del video: link se e' un file semplice, altrimenti testo."""
+    """Il nome del video: pulsante-link se e' un file semplice, altrimenti testo."""
     nome = _nome_video_link(nome_video)
     if nome:
-        return f'<a href="{_esc_attr(quote(nome))}">{_esc(nome)}</a>'
+        return (
+            f'<a class="video-link" href="{_esc_attr(quote(nome))}">'
+            f"{_esc(nome)}</a>"
+        )
     return f"<code>{titolo}</code>"
 
 
@@ -768,9 +792,13 @@ def _salute(transitions: int, anchored: int, frame_check: object) -> str:
         )
     corpo = f'<div class="salute">{"".join(pezzi)}</div>' if pezzi else ""
 
-    if isinstance(frame_check, dict) and _intero_sicuro(frame_check.get("checked")):
-        controllati = _intero_sicuro(frame_check.get("checked"))
-        coerenti = _intero_sicuro(frame_check.get("coherent"))
+    controllati = (
+        _intero_sicuro(frame_check.get("checked")) if isinstance(frame_check, dict) else 0
+    )
+    if controllati > 0 and isinstance(frame_check, dict):
+        # Un report sporco non deve dire "9 frame coerenti su 4": il numero
+        # dei coerenti si ferma a quelli controllati davvero.
+        coerenti = max(0, min(controllati, _intero_sicuro(frame_check.get("coherent"))))
         percentuale = max(0, min(100, round(coerenti / controllati * 100)))
         brutti = frame_check.get("mismatches")
         quanti = len(brutti) if isinstance(brutti, (list, tuple)) else 0
@@ -824,7 +852,11 @@ def _timeline(
         fine = _float_sicuro(segmento.get("end"))
         durata = max(0.0, fine - inizio)
         stimata = numero in senza_set
-        verdetto = segmento.get("verdict")
+        verdetto_grezzo = segmento.get("verdict")
+        # Un report scritto a mano puo' avere qui un dict o una lista:
+        # `in {"disallineata", "incerto"}` su un valore non hashable
+        # solleverebbe TypeError e cancellerebbe l'intera pagina.
+        verdetto = verdetto_grezzo if isinstance(verdetto_grezzo, str) else ""
         # Elenco in tabella: la stessa sequenza della riga di tempo, ma in
         # numeri leggibili (anche da chi usa un lettore di schermo o stampa).
         confine = "stimata dal contenuto" if stimata else "annunciata a voce"
@@ -1163,11 +1195,10 @@ def _storico_tempi(cache_dir: Path | None) -> dict[str, object] | None:
     if cache_dir is None:
         return None
     try:
-        with (cache_dir / "timing_history.jsonl").open(encoding="utf-8") as handle:
-            # Solo la coda dello storico: il file cresce a ogni run e la pagina
-            # non ha bisogno di caricarlo tutto per trovare l'ultima riga valida.
-            righe = list(deque(handle, maxlen=200))
-    except (OSError, UnicodeDecodeError):
+        # Solo la coda dello storico: il file cresce a ogni run e la pagina
+        # non ha bisogno di caricarlo tutto per trovare l'ultima riga valida.
+        righe = ultime_righe(cache_dir / "timing_history.jsonl", 200)
+    except OSError:
         return None
     for riga in reversed(righe):
         try:
@@ -1190,15 +1221,20 @@ def _confronto_tempi(tempi: dict[str, object], cache_dir: Path | None) -> str:
     for nome, chiave in mappa.items():
         if nome not in tempi:
             continue
+        attuale_grezzo = tempi[nome]
         prima_grezza = precedente.get(chiave)
-        # Una fase assente o sporca nello storico non equivale a 0 secondi:
-        # inventare un delta da zero faceva dire "+207 s" a ogni run nuova.
+        # Una fase assente o sporca (in questa run o nello storico) non
+        # equivale a 0 secondi: inventare un delta da zero faceva dire
+        # "+207 s" a ogni run nuova o un numero senza senso con NaN.
+        if isinstance(attuale_grezzo, bool) or not isinstance(attuale_grezzo, (int, float)):
+            continue
         if isinstance(prima_grezza, bool) or not isinstance(prima_grezza, (int, float)):
             continue
+        attuale = float(attuale_grezzo)
         prima = float(prima_grezza)
-        if not math.isfinite(prima):
+        if not math.isfinite(attuale) or not math.isfinite(prima):
             continue
-        coppie.append((nome, _float_sicuro(tempi[nome]), prima))
+        coppie.append((nome, attuale, prima))
     if not coppie:
         return ""
     if all(attuale == prima for _, attuale, prima in coppie):

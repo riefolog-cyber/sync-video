@@ -554,6 +554,48 @@ def atomic_write_text(path: Path, text: str, encoding: str = "utf-8") -> None:
         raise
 
 
+def ultime_righe(path: Path, quante: int, *, max_byte: int = 256 * 1024) -> list[str]:
+    """Le ultime ``quante`` righe di un file di testo, leggendo solo la coda.
+
+    Serve ai file che crescono a ogni run (``timing_history.jsonl``): chi
+    vuole le ultime righe non deve decodificare l'intero storico a ogni
+    avvio. Legge a blocchi dalla fine, al massimo ``max_byte`` byte: oltre
+    quel limite (o se una singola riga e' piu' lunga del tetto) il primo
+    pezzo tagliato a meta' viene scartato, non interpretato.
+
+    Il testo e' decodificato con ``errors="replace"``: una riga vecchia con
+    byte non UTF-8 non deve rendere illeggibili le righe valide in coda (i
+    chiamanti scartano comunque le righe che non sono JSON).
+    """
+    if quante <= 0:
+        return []
+    blocchi: list[bytes] = []
+    with path.open("rb") as handle:
+        handle.seek(0, os.SEEK_END)
+        fine = handle.tell()
+        pos = fine
+        a_capo = 0
+        while pos > 0 and a_capo <= quante and fine - pos < max_byte:
+            passo = min(65536, pos, max_byte - (fine - pos))
+            if passo <= 0:
+                break
+            pos -= passo
+            handle.seek(pos)
+            blocco = handle.read(passo)
+            blocchi.append(blocco)
+            a_capo += blocco.count(b"\n")
+    dati = b"".join(reversed(blocchi))
+    if pos > 0:
+        # Il primo pezzo e' una riga tagliata a meta' (o una riga piu' lunga
+        # del tetto): si scarta fino al primo newline utile.
+        taglio = dati.find(b"\n")
+        if taglio == -1:
+            return []
+        dati = dati[taglio + 1 :]
+    righe = dati.decode("utf-8", errors="replace").splitlines()
+    return righe[-quante:]
+
+
 # =====================================================================
 # PATH DI BASE
 # =====================================================================

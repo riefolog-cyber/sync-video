@@ -24,7 +24,7 @@ from pathlib import Path
 
 import ui
 import verifica_pc
-from config import CACHE_DIR, versione_programma
+from config import CACHE_DIR, ultime_righe, versione_programma
 from hardware import project_root
 from verifica_pc import Relazione
 
@@ -248,8 +248,7 @@ def _stato_run(radice: Path) -> dict[str, object]:
         else:
             stato["report"] = None
     try:
-        righe = (cache / "timing_history.jsonl").read_text(encoding="utf-8").splitlines()
-        stato["timing_ultime"] = righe[-5:]
+        stato["timing_ultime"] = ultime_righe(cache / "timing_history.jsonl", 5)
     except OSError:
         stato["timing_ultime"] = []
     stato["trascrizione"] = _conta_parole(cache)
