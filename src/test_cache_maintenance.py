@@ -236,12 +236,23 @@ class TestCacheNonLeggibile(unittest.TestCase):
         ):
             self.assertEqual(cache_disk_usage(Path(tmp)), [])
 
-    def test_dir_size_con_rglob_negato_restituisce_zero(self) -> None:
+    def test_dir_size_con_scandir_negato_restituisce_zero(self) -> None:
+        import cache_maintenance
+
         with (
             tempfile.TemporaryDirectory() as tmp,
-            mock.patch.object(Path, "rglob", side_effect=OSError("ACL")),
+            mock.patch.object(cache_maintenance.os, "scandir", side_effect=OSError("ACL")),
         ):
             self.assertEqual(_dir_size(Path(tmp)), 0)
+
+    def test_dir_size_somma_sottocartelle(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "a.bin").write_bytes(b"x" * 100)
+            dentro = base / "dentro" / "piu_dentro"
+            dentro.mkdir(parents=True)
+            (dentro / "b.bin").write_bytes(b"y" * 250)
+            self.assertEqual(_dir_size(base), 350)
 
     def test_clean_cache_con_glob_negato_non_solleva(self) -> None:
         # Anche l'ITERAZIONE di glob puo' fallire (non solo lo stat dei file):

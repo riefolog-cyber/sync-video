@@ -2532,8 +2532,15 @@ class TestTimingTable(unittest.TestCase):
         ):
             main._print_timing(1.0, 2.0, 30.0, 28.0, 3.0, 5.0, 40.0)
         printed = "\n".join(r.getMessage() for r in cm.records)
-        self.assertIn("Embedding │ 28s", printed)
-        self.assertIn("Modello   │ 3s", printed)
+        righe = printed.splitlines()
+        self.assertTrue(
+            any(r.startswith("║     └ Embedding") and r.endswith("28s ║") for r in righe),
+            f"riga Embedding non trovata in:\n{printed}",
+        )
+        self.assertTrue(
+            any(r.startswith("║     └ Modello") and r.endswith("3s ║") for r in righe),
+            f"riga Modello non trovata in:\n{printed}",
+        )
 
 
 class TestSemanticSync(unittest.TestCase):

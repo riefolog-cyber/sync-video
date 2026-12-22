@@ -16,6 +16,7 @@ I modelli si riscaricano SOLO con ``--clean-cache --include-models``
 from __future__ import annotations
 
 import contextlib
+import os
 import shutil
 import time
 from collections.abc import Mapping, Sequence
@@ -64,25 +65,32 @@ def _model_dirs(cache_dir: Path) -> list[str]:
 def _dir_size(cartella: Path) -> int:
     """Somma i byte dei file sotto una cartella (ignora errori di lettura).
 
-    L'``OSError`` puo' arrivare anche dall'ITERAZIONE di ``rglob`` (una
-    sottocartella con ACL negate), non solo dallo ``stat`` del singolo file:
-    in quel caso si tiene la somma parziale gia' calcolata invece di far
-    fallire ``--cache-du``.
+    ``os.scandir`` in pila invece di ``cartella.rglob("*")``: sui GB di
+    ``embedding_model`` (migliaia di file) evita di costruire un ``Path`` per
+    ogni voce e riusa lo ``stat`` che l'entry ha gia' fatto. Gli ``OSError``
+    (ACL negate, sottocartelle sparite durante la visita) lasciano la somma
+    parziale gia' calcolata invece di far fallire ``--cache-du``.
     """
     totale = 0
-    try:
-        for f in cartella.rglob("*"):
-            try:
-                # Un symlink punta fuori dalla cache: contarlo (o seguirlo)
-                # farebbe dire a --cache-du un peso che non e' suo.
-                if f.is_symlink():
-                    continue
-                if f.is_file():
-                    totale += f.stat().st_size
-            except OSError:
-                continue
-    except OSError:
-        return totale
+    pila = [cartella]
+    while pila:
+        corrente = pila.pop()
+        try:
+            with os.scandir(corrente) as voci:
+                for voce in voci:
+                    try:
+                        # Un symlink punta fuori dalla cache: contarlo (o seguirlo)
+                        # farebbe dire a --cache-du un peso che non e' suo.
+                        if voce.is_symlink():
+                            continue
+                        if voce.is_dir(follow_symlinks=False):
+                            pila.append(Path(voce.path))
+                        elif voce.is_file(follow_symlinks=False):
+                            totale += voce.stat(follow_symlinks=False).st_size
+                    except OSError:
+                        continue
+        except OSError:
+            continue
     return totale
 
 

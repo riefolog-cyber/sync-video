@@ -289,78 +289,79 @@ def _voci_da_guardare(
     return [("Alcuni confini sono stimati dal contenuto.", "")]
 
 _CSS_RIEPILOGO = """
-/* "Faro": un solo set di token per chiaro e scuro. Geometria a lanterna:
-   spigoli morbidi, fasce d'accento, luce calda e verde mare; stessi nomi di
-   classe del resto del codice. Niente blur fisso: lo scorrimento resta fluido
-   anche su computer modesti. */
+/* "Meridiana": un solo set di token per chiaro e scuro. Geometria a
+   quadrante — spigoli netti, rail d'accento, inchiostro blu e ottone; stessi
+   nomi di classe del resto del codice. Niente decorazioni costose: nessun
+   blur fisso e nessuna ombra enorme, lo scorrimento resta fluido anche su
+   computer modesti. */
 :root {
   color-scheme: dark light;
-  --bg: #07131a;
-  --bg2: #0b1d27;
-  --pannello: #102631;
-  --pannello-alto: #173542;
-  --bordo: #254b5a;
-  --bordo2: #3f7486;
-  --testo: #f6f4ec;
-  --tenue: #aec3c9;
-  --accento: #ffb454;
-  --accento2: #5eead4;
-  --ok: #7ce8b0;
-  --attesa: #ffd166;
-  --ko: #ff8b8b;
-  --prova: #c9b8ff;
-  --ancora: #ffcf70;
-  --su-ancora: #07131a;
-  --stimata: #33505b;
-  --raggio: 18px;
-  --ombra: 0 18px 40px rgba(0, 0, 0, .42);
-  --vetro: rgba(11, 29, 39, .95);
+  --bg: #0a1420;
+  --bg2: #101d2e;
+  --pannello: #14243a;
+  --pannello-alto: #1c3048;
+  --bordo: #2b4260;
+  --bordo2: #47678f;
+  --testo: #f3f6fa;
+  --tenue: #aebcd0;
+  --accento: #f2b441;
+  --accento2: #46d3c4;
+  --ok: #63e6a3;
+  --attesa: #f4cd6b;
+  --ko: #ff8d9e;
+  --prova: #c0b2ff;
+  --ancora: #f2b441;
+  --su-ancora: #0a1420;
+  --stimata: #33486a;
+  --raggio: 14px;
+  --ombra: 0 12px 28px rgba(3, 8, 16, .38);
+  --vetro: rgba(12, 23, 38, .96);
 }
 /* Nel tema chiaro i colori semantici sono piu' scuri: le tinte vive su carta
    bianca non si leggono e il testo delle pillole spariva. */
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #fbf7ef; --bg2: #f2eadc; --pannello: #ffffff; --pannello-alto: #f9f4e9;
-    --bordo: #e2d6c2; --bordo2: #c8b699;
-    --testo: #1c1914; --tenue: #5b5347;
-    --accento: #9a4b00; --accento2: #0f6f75;
-    --ok: #0b6b4f; --attesa: #8a5a00; --ko: #b3243c; --prova: #5b3fc4;
-    --ancora: #8f4a06; --su-ancora: #ffffff; --stimata: #cbbdab;
-    --ombra: 0 14px 30px rgba(56, 43, 22, .12);
-    --vetro: rgba(255, 255, 255, .96);
+    --bg: #f6f8fc; --bg2: #eaeff8; --pannello: #ffffff; --pannello-alto: #f2f6fc;
+    --bordo: #d3dcea; --bordo2: #a3b3cc;
+    --testo: #0f1a2a; --tenue: #4c5b73;
+    --accento: #8a4a00; --accento2: #0d6c72;
+    --ok: #0a6a4b; --attesa: #7a5200; --ko: #af1c36; --prova: #553ab5;
+    --ancora: #8a4a00; --su-ancora: #ffffff; --stimata: #c6d0e0;
+    --ombra: 0 10px 24px rgba(15, 26, 42, .10);
+    --vetro: rgba(255, 255, 255, .97);
   }
 }
 /* Tema scelto a mano, senza una riga di script: radio nascosti e :has().
    Dove :has() non c'e' i pulsanti non fanno niente e resta il tema di
    sistema, che e' il default. */
 html:has(#tema-chiaro:checked) {
-  --bg: #fbf7ef; --bg2: #f2eadc; --pannello: #ffffff; --pannello-alto: #f9f4e9;
-  --bordo: #e2d6c2; --bordo2: #c8b699;
-  --testo: #1c1914; --tenue: #5b5347;
-  --accento: #9a4b00; --accento2: #0f6f75;
-  --ok: #0b6b4f; --attesa: #8a5a00; --ko: #b3243c; --prova: #5b3fc4;
-  --ancora: #8f4a06; --su-ancora: #ffffff; --stimata: #cbbdab;
-  --ombra: 0 14px 30px rgba(56, 43, 22, .12);
-  --vetro: rgba(255, 255, 255, .96);
+  --bg: #f6f8fc; --bg2: #eaeff8; --pannello: #ffffff; --pannello-alto: #f2f6fc;
+  --bordo: #d3dcea; --bordo2: #a3b3cc;
+  --testo: #0f1a2a; --tenue: #4c5b73;
+  --accento: #8a4a00; --accento2: #0d6c72;
+  --ok: #0a6a4b; --attesa: #7a5200; --ko: #af1c36; --prova: #553ab5;
+  --ancora: #8a4a00; --su-ancora: #ffffff; --stimata: #c6d0e0;
+  --ombra: 0 10px 24px rgba(15, 26, 42, .10);
+  --vetro: rgba(255, 255, 255, .97);
 }
 html:has(#tema-scuro:checked) {
-  --bg: #07131a; --bg2: #0b1d27; --pannello: #102631; --pannello-alto: #173542;
-  --bordo: #254b5a; --bordo2: #3f7486;
-  --testo: #f6f4ec; --tenue: #aec3c9;
-  --accento: #ffb454; --accento2: #5eead4;
-  --ok: #7ce8b0; --attesa: #ffd166; --ko: #ff8b8b; --prova: #c9b8ff;
-  --ancora: #ffcf70; --su-ancora: #07131a; --stimata: #33505b;
-  --ombra: 0 18px 40px rgba(0, 0, 0, .42);
-  --vetro: rgba(11, 29, 39, .95);
+  --bg: #0a1420; --bg2: #101d2e; --pannello: #14243a; --pannello-alto: #1c3048;
+  --bordo: #2b4260; --bordo2: #47678f;
+  --testo: #f3f6fa; --tenue: #aebcd0;
+  --accento: #f2b441; --accento2: #46d3c4;
+  --ok: #63e6a3; --attesa: #f4cd6b; --ko: #ff8d9e; --prova: #c0b2ff;
+  --ancora: #f2b441; --su-ancora: #0a1420; --stimata: #33486a;
+  --ombra: 0 12px 28px rgba(3, 8, 16, .38);
+  --vetro: rgba(12, 23, 38, .96);
 }
 /* Terzo tema: contrasto elevato scelto a mano, oltre a forced-colors. */
 html:has(#tema-contrasto:checked) {
-  --bg: #000000; --bg2: #000000; --pannello: #0a0a0a; --pannello-alto: #1a1a1a;
+  --bg: #000000; --bg2: #000000; --pannello: #0a0a0a; --pannello-alto: #191919;
   --bordo: #ffffff; --bordo2: #ffffff;
-  --testo: #ffffff; --tenue: #e6e6e6;
-  --accento: #ffe066; --accento2: #66e0ff;
+  --testo: #ffffff; --tenue: #e8e8e8;
+  --accento: #ffe066; --accento2: #6ee7ff;
   --ok: #7dffb3; --attesa: #ffe066; --ko: #ff99aa; --prova: #d9c2ff;
-  --ancora: #ffe066; --su-ancora: #000000; --stimata: #555555;
+  --ancora: #ffe066; --su-ancora: #000000; --stimata: #5a5a5a;
   --raggio: 8px; --ombra: none; --vetro: rgba(0, 0, 0, .98);
 }
 * { box-sizing: border-box; }
@@ -370,28 +371,25 @@ body {
   -webkit-tap-highlight-color: transparent;
   background-color: var(--bg);
   background-image:
-    radial-gradient(760px 380px at 92% 2%, color-mix(in srgb, var(--accento) 17%, transparent), transparent 63%),
-    radial-gradient(640px 380px at 4% 12%, color-mix(in srgb, var(--accento2) 15%, transparent), transparent 60%),
-    linear-gradient(165deg, var(--bg), var(--bg2));
-  font: 16px/1.62 ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Display",
+    linear-gradient(180deg, color-mix(in srgb, var(--accento) 7%, transparent), transparent 380px),
+    linear-gradient(160deg, var(--bg), var(--bg2));
+  font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Display",
     "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 .salta { position: absolute; left: 14px; top: -64px; z-index: 20; padding: .58rem 1rem;
-  border-radius: 999px; background: var(--testo); color: var(--bg);
+  border-radius: 8px; background: var(--testo); color: var(--bg);
   font-weight: 720; font-size: .88rem; text-decoration: none; }
 .salta:focus-visible { top: 14px; }
-main { max-width: 1080px; margin: 0 auto; padding: 46px 24px 96px; }
-h1 { font-size: clamp(2rem, 4.6vw, 3rem); line-height: 1.04; margin: 0 0 12px;
-  letter-spacing: -.035em; font-weight: 850; }
-h2 { display: flex; align-items: center; gap: 11px; font-size: .72rem; font-weight: 780;
-  letter-spacing: .2em; text-transform: uppercase; color: var(--tenue); margin: 0 0 20px; }
-h2::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%;
-  background: radial-gradient(circle, var(--accento) 0 38%,
-    color-mix(in srgb, var(--accento) 25%, transparent) 42% 100%);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accento) 16%, transparent); }
+main { max-width: 1080px; margin: 0 auto; padding: 42px 24px 96px; }
+h1 { font-size: clamp(2rem, 4.6vw, 3rem); line-height: 1.05; margin: 0 0 10px;
+  letter-spacing: -.032em; font-weight: 840; }
+h2 { display: flex; align-items: center; gap: 10px; font-size: .7rem; font-weight: 780;
+  letter-spacing: .2em; text-transform: uppercase; color: var(--tenue); margin: 0 0 18px; }
+h2::before { content: ""; flex: none; width: 3px; height: 15px; border-radius: 2px;
+  background: linear-gradient(180deg, var(--accento), var(--accento2)); }
 h2::after { content: ""; flex: 1; height: 1px;
-  background: repeating-linear-gradient(90deg, var(--bordo2) 0 4px, transparent 4px 8px); }
+  background: linear-gradient(90deg, var(--bordo2), transparent); }
 code { font: .88em ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
   background: color-mix(in srgb, var(--tenue) 14%, transparent); padding: .14em .46em;
   border-radius: 6px; overflow-wrap: break-word; overflow-wrap: anywhere; }
@@ -400,36 +398,32 @@ a { color: var(--accento); text-decoration-color: color-mix(in srgb, var(--accen
 a:focus-visible, summary:focus-visible { outline: 2px solid var(--accento); outline-offset: 3px; }
 .occhiello { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; color: var(--accento);
   font-size: .72rem; letter-spacing: .2em; text-transform: uppercase; font-weight: 760; }
-/* Marchio: un tassello con la luce del faro, tutto in CSS (nessuna immagine). */
-.marchio { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px;
-  vertical-align: -4px; border-radius: 6px 2px 6px 2px;
-  background: linear-gradient(135deg, var(--accento), var(--accento2));
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--accento) 30%, transparent); }
-.marchio::before { content: ""; width: 0; height: 0; margin-left: 2px;
-  border-left: 6px solid var(--bg); border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
-.hero { position: relative; display: grid; gap: 8px; padding: 32px 34px; overflow: hidden;
-  border: 1px solid var(--bordo); border-top: 4px solid var(--accento);
-  border-radius: 22px 6px 22px 6px;
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--pannello-alto) 94%, transparent), var(--pannello) 64%),
-    var(--pannello);
+/* Marchio: una meridiana in CSS (cerchio e gnomone), nessuna immagine. */
+.marchio { flex: none; position: relative; display: inline-block; width: 18px; height: 18px;
+  vertical-align: -4px; border: 2px solid var(--accento); border-radius: 50%;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accento) 14%, transparent); }
+.marchio::before { content: ""; position: absolute; left: 50%; top: 50%; width: 2px; height: 7px;
+  margin: -7px 0 0 -1px; border-radius: 1px; background: var(--accento2);
+  transform-origin: 50% 100%; transform: rotate(35deg); }
+.hero { position: relative; display: grid; gap: 8px; padding: 30px 32px 28px 34px; overflow: hidden;
+  border: 1px solid var(--bordo); border-left: 5px solid var(--accento);
+  border-radius: 4px 22px 4px 22px;
+  background: linear-gradient(155deg, var(--pannello-alto), var(--pannello) 62%);
   box-shadow: var(--ombra); }
 .hero::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none;
-  background: conic-gradient(from 210deg at 88% -8%,
-    transparent 0 22deg, color-mix(in srgb, var(--accento2) 12%, transparent) 22deg 36deg,
-    transparent 36deg 54deg, color-mix(in srgb, var(--accento) 12%, transparent) 54deg 68deg,
-    transparent 68deg 360deg); }
-.hero::after { content: ""; position: absolute; right: -84px; top: -120px; width: 300px; height: 300px;
+  background: repeating-linear-gradient(115deg, transparent 0 30px,
+    color-mix(in srgb, var(--testo) 3%, transparent) 30px 31px); }
+.hero::after { content: ""; position: absolute; right: -90px; top: -110px; width: 270px; height: 270px;
   border-radius: 50%; pointer-events: none;
-  background: radial-gradient(circle at 45% 45%,
-    color-mix(in srgb, var(--accento) 24%, transparent), transparent 65%); }
+  background: radial-gradient(circle at 42% 42%,
+    color-mix(in srgb, var(--accento2) 22%, transparent), transparent 64%); }
 .hero > div { position: relative; }
-.hero[data-stato="ok"] { border-top-color: var(--ok); }
-.hero[data-stato="prova"] { border-top-color: var(--prova); }
-.hero[data-stato="manca"] { border-top-color: var(--attesa); }
-.hero[data-stato="ko"] { border-top-color: var(--ko); }
+.hero[data-stato="ok"] { border-left-color: var(--ok); }
+.hero[data-stato="prova"] { border-left-color: var(--prova); }
+.hero[data-stato="manca"] { border-left-color: var(--attesa); }
+.hero[data-stato="ko"] { border-left-color: var(--ko); }
 .sorgenti { margin: 0 0 12px; color: var(--tenue); font-size: .95rem; }
-.verdetto { margin: 0 0 8px; font-size: 1.18rem; font-weight: 680; letter-spacing: -.012em;
+.verdetto { margin: 0 0 8px; font-size: 1.2rem; font-weight: 660; letter-spacing: -.012em;
   line-height: 1.35; max-width: 62ch; }
 .sintesi { margin: 0; color: var(--tenue); }
 .sintesi b { color: var(--testo); font-weight: 720; }
@@ -460,16 +454,16 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--accento); outl
 .stato.ko { color: var(--ko); background: color-mix(in srgb, var(--ko) 12%, transparent);
   border-color: color-mix(in srgb, var(--ko) 40%, transparent); }
 .motivo { margin: 16px 0 0; padding: .7rem 1rem; border-left: 4px solid var(--ko);
-  background: color-mix(in srgb, var(--ko) 10%, transparent); border-radius: 6px 14px 14px 6px; font-size: .92rem; }
+  background: color-mix(in srgb, var(--ko) 10%, transparent); border-radius: 4px 12px 12px 4px; font-size: .92rem; }
 .avviso { margin: 16px 0 0; padding: .7rem 1rem; border-left: 4px solid var(--attesa);
-  background: color-mix(in srgb, var(--attesa) 10%, transparent); border-radius: 6px 14px 14px 6px; font-size: .92rem; }
+  background: color-mix(in srgb, var(--attesa) 10%, transparent); border-radius: 4px 12px 12px 4px; font-size: .92rem; }
 /* Barra sticky: stato a sinistra, sezioni al centro, tema a destra. Una barra sola. */
 .striscia { position: -webkit-sticky; position: sticky; top: 12px; z-index: 5;
   display: flex; gap: 12px; align-items: center;
   flex-wrap: wrap; margin: 24px 0 10px; padding: 10px 14px;
   background: var(--vetro);
-  border: 1px solid var(--bordo); border-top: 3px solid var(--accento2); border-radius: 16px 6px 16px 6px;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, .2); }
+  border: 1px solid var(--bordo); border-top: 3px solid var(--accento2); border-radius: 4px 16px 4px 16px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .16); }
 .striscia .stato { flex: none; }
 .nav { display: flex; gap: 6px; flex-wrap: wrap; margin: 0; padding: 0; }
 .nav a { color: var(--tenue); text-decoration: none; font-size: .82rem; font-weight: 660;
@@ -485,27 +479,25 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--accento); outl
   border-radius: 999px; transition: color .15s, background .15s; }
 .tema label:hover { color: var(--testo); }
 .tema input:focus-visible + label { outline: 2px solid var(--accento); outline-offset: 2px; }
-.tema input:checked + label { color: var(--bg); font-weight: 680;
+.tema input:checked + label { color: var(--su-ancora); font-weight: 700;
   background: linear-gradient(135deg, var(--accento), var(--accento2)); }
-.kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 12px; margin-top: 26px; }
+.kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-top: 26px; }
 .scheda { position: relative; overflow: hidden; border: 1px solid var(--bordo);
-  border-top: 3px solid var(--accento); border-radius: 14px 4px 14px 4px;
-  background: linear-gradient(170deg, var(--pannello-alto), var(--pannello) 76%);
-  padding: 15px 16px 16px; box-shadow: var(--ombra);
-  transition: border-color .16s, box-shadow .16s; }
-.scheda:hover { border-color: var(--bordo2); border-top-color: var(--accento2); }
-.scheda::before { content: ""; position: absolute; right: 10px; top: 10px; width: 8px; height: 8px;
-  border-radius: 50%; background: var(--accento2); opacity: .7; }
-.scheda .etichetta { display: block; color: var(--tenue); font-size: .64rem; font-weight: 700;
+  border-radius: 10px; background: var(--pannello);
+  padding: 16px 16px 15px; box-shadow: var(--ombra);
+  transition: border-color .16s; }
+.scheda:hover { border-color: var(--bordo2); }
+.scheda::before { content: ""; position: absolute; left: 16px; top: 0; width: 28px; height: 3px;
+  border-radius: 0 0 3px 3px; background: linear-gradient(90deg, var(--accento), var(--accento2)); }
+.scheda .etichetta { display: block; color: var(--tenue); font-size: .64rem; font-weight: 720;
   letter-spacing: .12em; text-transform: uppercase; }
-.scheda .valore { display: block; margin-top: 6px; font-size: 1.3rem; font-weight: 820;
+.scheda .valore { display: block; margin-top: 6px; font-size: 1.32rem; font-weight: 800;
   letter-spacing: -.03em; font-variant-numeric: tabular-nums;
   overflow-wrap: break-word; overflow-wrap: anywhere; }
 section { margin-top: 26px; }
 section[id] { scroll-margin-top: 96px; }
-.blocco { background: linear-gradient(180deg, var(--pannello-alto), var(--pannello) 90px);
-  border: 1px solid var(--bordo); border-radius: var(--raggio);
-  padding: 24px 26px; box-shadow: var(--ombra), inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent); }
+.blocco { background: var(--pannello); border: 1px solid var(--bordo); border-radius: var(--raggio);
+  padding: 22px 24px; box-shadow: var(--ombra), inset 0 1px 0 color-mix(in srgb, #fff 5%, transparent); }
 /* Dashboard: a sinistra il tempo e la misura, a destra cosa guardare e i costi. */
 .griglia { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
   gap: 22px; align-items: start; margin-top: 24px; }
@@ -532,7 +524,7 @@ section[id] { scroll-margin-top: 96px; }
 .anello { width: 130px; height: 130px; border-radius: 50%; position: relative; display: grid;
   place-items: center; flex: none;
   background: conic-gradient(from -90deg, var(--accento) calc(var(--pct) * 1%), var(--bordo) 0);
-  box-shadow: 0 0 0 1px var(--bordo), 0 10px 24px color-mix(in srgb, var(--accento) 22%, transparent); }
+  box-shadow: 0 0 0 1px var(--bordo), 0 8px 20px color-mix(in srgb, var(--accento) 20%, transparent); }
 .anello::before { content: ""; position: absolute; top: 13px; right: 13px; bottom: 13px; left: 13px;
   border-radius: 50%; background: var(--pannello);
   box-shadow: inset 0 0 0 1px var(--bordo); }
@@ -547,8 +539,8 @@ section[id] { scroll-margin-top: 96px; }
   background: linear-gradient(90deg, var(--accento), var(--accento2)); }
 /* Riga di tempo in SVG: le posizioni sono numeri, non percentuali di flex. */
 .tempo-svg { display: block; width: 100%; height: auto; margin-top: 4px; overflow: visible;
-  padding: 8px 6px 2px; border: 1px solid color-mix(in srgb, var(--bordo) 65%, transparent);
-  border-radius: 12px; background: color-mix(in srgb, var(--bg) 45%, transparent); }
+  padding: 8px 6px 2px; border: 1px solid color-mix(in srgb, var(--bordo) 75%, transparent);
+  border-radius: 10px; background: color-mix(in srgb, var(--bg2) 60%, transparent); }
 .tempo-svg .segmento { stroke: var(--bg); stroke-width: 2; transition: opacity .15s; }
 .tempo-svg .segmento.ancora { fill: var(--ancora); }
 .tempo-svg .segmento.stimata { fill: var(--stimata); }
@@ -568,7 +560,7 @@ section[id] { scroll-margin-top: 96px; }
 .tempo-svg a:focus-visible rect { stroke: var(--accento); stroke-width: 3; }
 .legenda-timeline { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 14px 0 0;
   color: var(--tenue); font-size: .82rem; }
-.chiave { display: inline-block; width: 11px; height: 11px; border-radius: 4px;
+.chiave { display: inline-block; width: 11px; height: 11px; border-radius: 3px;
   margin-right: 6px; vertical-align: -1px; }
 .chiave.ancora { background: var(--ancora); }
 .chiave.stimata { background: var(--stimata); }
@@ -592,7 +584,7 @@ section[id] { scroll-margin-top: 96px; }
 .dubbi li:last-child { margin-bottom: 0; }
 .dubbi.nessuno { list-style: none; padding: 14px 16px; color: var(--ok); font-weight: 660;
   background: color-mix(in srgb, var(--ok) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ok) 34%, transparent); border-radius: 8px 16px 8px 16px; }
+  border: 1px solid color-mix(in srgb, var(--ok) 34%, transparent); border-radius: 4px 14px 4px 14px; }
 .dubbi.nessuno li { margin: 0; }
 .dubbi .suggerimento { display: block; margin-top: 6px; padding: 6px 10px; border-left: 3px solid var(--accento2);
   color: var(--tenue); font-size: .87rem; line-height: 1.5;
@@ -604,9 +596,9 @@ section[id] { scroll-margin-top: 96px; }
   background: linear-gradient(90deg, var(--accento), var(--accento2)); }
 .tempi .cifra { text-align: right; color: var(--tenue); font-variant-numeric: tabular-nums; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.chips li { background: var(--pannello-alto); border: 1px solid var(--bordo); border-radius: 999px;
+.chips li { background: var(--pannello-alto); border: 1px solid var(--bordo); border-radius: 8px;
   padding: .28rem .7rem; font-size: .84rem; }
-.leggi { margin-top: 46px; padding: 18px 22px; border: 1px dashed var(--bordo2); border-radius: 16px 6px 16px 6px;
+.leggi { margin-top: 46px; padding: 18px 22px; border: 1px dashed var(--bordo2); border-radius: 12px 4px 12px 4px;
   color: var(--tenue); font-size: .86rem; background: color-mix(in srgb, var(--pannello) 55%, transparent); }
 .leggi summary { cursor: pointer; color: var(--testo); font-weight: 660; margin-bottom: 8px; }
 .leggi p { margin: 6px 0; max-width: 78ch; }
@@ -627,6 +619,7 @@ section[id] { scroll-margin-top: 96px; }
   .tempo-svg .segmento.stimata { fill: GrayText; }
   .tempo-svg .numero, .tempo-svg .numero.stimata { fill: CanvasText; }
   .tempi .barra, .barra-frame i, .marchio { background: Highlight; }
+  .marchio::before { background: CanvasText; }
   .scheda::before, .hero::before, .hero::after { display: none; }
   .tema input:checked + label { background: Highlight; color: HighlightText; }
 }
@@ -676,8 +669,8 @@ section[id] { scroll-margin-top: 96px; }
    semitrasparenti diventano colori pieni del tema, cosi' stato, avvisi,
    pulsante video e riga di tempo restano leggibili. */
 @supports not (color: color-mix(in srgb, red, blue)) {
-  body { background-image: linear-gradient(165deg, var(--bg), var(--bg2)); }
-  h2::before { background: var(--accento); box-shadow: 0 0 0 3px var(--bordo2); }
+  body { background-image: linear-gradient(160deg, var(--bg), var(--bg2)); }
+  h2::before { background: var(--accento); }
   code { background: var(--pannello-alto); }
   a { text-decoration-color: var(--bordo2); }
   .marchio { box-shadow: none; }
@@ -775,6 +768,12 @@ def _esc_attr(valore: object) -> str:
     return html.escape(str(valore), quote=True)
 
 
+# Caratteri che non possono stare in un href costruito dal nome del video:
+# `:` (uno schema, es. `javascript:`), i separatori di percorso, gli apici, `#`,
+# `?` e `%`. Un frozenset si confronta con la stringa senza costruire set.
+_CARATTERI_VIETATI_VIDEO = frozenset(':/\\<>"\'#?%')
+
+
 def _nome_video_link(nome_video: str) -> str:
     """Nome del video se e' un file semplice adatto a un link, altrimenti vuoto.
 
@@ -784,8 +783,12 @@ def _nome_video_link(nome_video: str) -> str:
     codificato con `quote`.
     """
     nome = nome_video.strip()
-    vietati = set(':/\\<>"\'#?%')
-    if nome and nome not in {".", ".."} and nome == Path(nome).name and not (vietati & set(nome)):
+    if (
+        nome
+        and nome not in {".", ".."}
+        and nome == Path(nome).name
+        and _CARATTERI_VIETATI_VIDEO.isdisjoint(nome)
+    ):
         return nome
     return ""
 
@@ -849,7 +852,7 @@ def _salute(transitions: int, anchored: int, frame_check: object) -> str:
         pezzi.append(
             "<div><p><strong>Confini misurati a voce</strong></p>"
             f'<p class="nota">{transitions - anchored} su {transitions} sono stimati dal '
-            "contenuto: nella riga di tempo sono grigio-blu.</p></div>"
+            "contenuto: nella riga di tempo sono in blu ardesia.</p></div>"
         )
     corpo = f'<div class="salute">{"".join(pezzi)}</div>' if pezzi else ""
 
@@ -1619,8 +1622,8 @@ def riepilogo_html(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="sync-video">
 <meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#07131a" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#fbf7ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1420" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f8fc" media="(prefers-color-scheme: light)">
 <meta http-equiv="Content-Security-Policy"
       content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>Riepilogo · {titolo}</title>
@@ -1665,8 +1668,8 @@ def riepilogo_html(
 <details class="leggi" open>
 <summary>Come si legge questo foglio</summary>
 <p><strong>Le schede</strong> in alto sono i numeri della lezione; <strong>la riga
-di tempo</strong> mostra la sequenza delle slide (oro = annunciata a voce,
-verde mare scuro = stimata dal contenuto, bordo rosso o giallo = verdetto sospetto).</p>
+di tempo</strong> mostra la sequenza delle slide (ottone = annunciata a voce,
+blu ardesia = stimata dal contenuto, bordo rosso o giallo = verdetto sospetto).</p>
 <p>Le tacche gialle sono i punti in cui l'annuncio è stato pronunciato; la
 barretta rossa è lo scarto rispetto a dove la slide appare.</p>
 <p><strong>«Cosa guardare a mano»</strong> elenca le uniche cose che chiedono un

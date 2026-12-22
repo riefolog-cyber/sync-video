@@ -480,6 +480,30 @@ def _invalida_artefatti_run(
             log.debug("   Riepilogo non aggiornato dopo l'abort (%s).", e)
 
 
+def _righe_a_capo(testo: str, larghezza: int) -> list[str]:
+    """Spezza ``testo`` in righe di al massimo ``larghezza`` caratteri.
+
+    Va a capo sulle parole; una parola sola piu' lunga della riga (un percorso
+    di Windows, un URL) viene spezzata a meta' invece di uscire dal riquadro.
+    """
+    righe: list[str] = []
+    for paragrafo in str(testo).splitlines() or [""]:
+        resto = paragrafo.strip()
+        if not resto:
+            righe.append("")
+            continue
+        while len(resto) > larghezza:
+            taglio = resto.rfind(" ", 0, larghezza + 1)
+            if taglio <= 0:
+                righe.append(resto[:larghezza])
+                resto = resto[larghezza:].lstrip()
+                continue
+            righe.append(resto[:taglio].rstrip())
+            resto = resto[taglio + 1 :].lstrip()
+        righe.append(resto)
+    return righe or [""]
+
+
 def _abort(
     message: str,
     *,
@@ -510,10 +534,25 @@ def _abort(
             report_corrente=report_corrente,
         )
     pipeline_progress.run_interrotta(CACHE_DIR, message)
-    log.error("\n╔" + "═" * 70 + "╗")
-    log.error("║ [ESECUZIONE INTERROTTA] ")
-    log.error("║ %s", message)
-    log.error("╚" + "═" * 70 + "╝\n")
+    # Stesso riquadro del tema di console (66 colonne, bordo chiuso a destra):
+    # prima il blocco era largo 72 e le righe restavano aperte, con i messaggi
+    # lunghi che uscivano dal bordo. Il testo va a capo, non viene troncato.
+    interno = ui.LARGHEZZA - 4
+    bordo_sx = ui.colora("║ ", ui.ROSSO)
+    bordo_dx = ui.colora(" ║", ui.ROSSO)
+    log.error("")
+    log.error("%s", ui.colora("╔" + "═" * (ui.LARGHEZZA - 2) + "╗", ui.ROSSO))
+    log.error(
+        "%s%s%s",
+        bordo_sx,
+        ui.colora(f"{'ESECUZIONE INTERROTTA':<{interno}}", ui.GRASSETTO, ui.CHIARO),
+        bordo_dx,
+    )
+    log.error("%s", ui.colora("╠" + "═" * (ui.LARGHEZZA - 2) + "╣", ui.ROSSO))
+    for riga in _righe_a_capo(message, interno):
+        log.error("%s%s%s%s", bordo_sx, ui.colora(riga, ui.ROSSO), " " * (interno - len(riga)), bordo_dx)
+    log.error("%s", ui.colora("╚" + "═" * (ui.LARGHEZZA - 2) + "╝", ui.ROSSO))
+    log.error("")
     sys.exit(1)
 
 

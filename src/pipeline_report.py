@@ -7,6 +7,7 @@ continua a funzionare per tutti i test esistenti.
 
 from __future__ import annotations
 
+import json
 import math
 import time
 from collections.abc import Callable, Sequence
@@ -83,8 +84,6 @@ def append_timing_history(
     t_verify: float = 0.0,
 ) -> None:
     """Persiste lo storico tempi in .cache/timing_history.jsonl (mai bloccante)."""
-    import json
-
     cd = cache_dir if cache_dir is not None else CACHE_DIR
     try:
         cd.mkdir(parents=True, exist_ok=True)
@@ -156,30 +155,47 @@ def print_timing(
     cd = cache_dir if cache_dir is not None else CACHE_DIR
     # Una geometria sola: la riga di sezione e il riquadro arrivano dal tema
     # (ui), non da `"─" * 50` scritto a mano. La tabella sta in 66 colonne
-    # come il banner.
+    # come il banner, con il bordo destro chiuso e i tempi allineati a destra
+    # come in un registro: prima le righe restavano aperte a destra.
     log.info("\n" + ui.sezione("RIEPILOGO TEMPI"))
     log.info("%s", ui.colora("╔" + "═" * (ui.LARGHEZZA - 2) + "╗", ui.CIANO))
     bordo = ui.colora("║ ", ui.CIANO)
+    coda = ui.colora(" ║", ui.CIANO)
+    interno = ui.LARGHEZZA - 4  # "║ " + contenuto + " ║"
+    colonna_tempo = 10  # cifre allineate a destra, chiuse dal bordo
+    colonna_etichetta = interno - 2 - colonna_tempo  # etichetta + "│ " + cifra
+
+    def cifra(secondi: float) -> str:
+        # Anche un tempo assurdo (migliaia di ore) resta nella colonna: il
+        # riquadro non deve allargarsi oltre le 66 colonne del banner.
+        return f"{format_time(secondi)[:colonna_tempo]:>{colonna_tempo}}"
 
     def riga_tempi(etichetta: str, secondi: float, *, forte: bool = False) -> str:
         if forte:
             return (
                 bordo
-                + ui.colora(f"{etichetta:<16}", ui.GRASSETTO, ui.CHIARO)
+                + ui.colora(f"{etichetta:<{colonna_etichetta}}", ui.GRASSETTO, ui.CHIARO)
                 + ui.colora("│ ", ui.CIANO)
-                + ui.colora(format_time(secondi), ui.GRASSETTO, ui.CHIARO)
+                + ui.colora(cifra(secondi), ui.GRASSETTO, ui.CHIARO)
+                + coda
             )
-        return bordo + ui.colora(f"{etichetta:<16}", ui.GRIGIO) + ui.colora("│ ", ui.CIANO) + format_time(secondi)
+        return (
+            bordo
+            + ui.colora(f"{etichetta:<{colonna_etichetta}}", ui.GRIGIO)
+            + ui.colora("│ ", ui.CIANO)
+            + cifra(secondi)
+            + coda
+        )
 
     def riga_sub(etichetta: str, secondi: float) -> str:
         # Sotto-voci (Embedding, Modello): spaziatura storica conservata,
         # cosi' chi legge i log (e i test) ritrova le stesse etichette.
         return (
             bordo
-            + ui.colora("    └ ", ui.GRIGIO)
-            + ui.colora(f"{etichetta:<10}", ui.GRIGIO)
+            + ui.colora(f"{'    └ ' + etichetta:<{colonna_etichetta}}", ui.GRIGIO)
             + ui.colora("│ ", ui.CIANO)
-            + format_time(secondi)
+            + cifra(secondi)
+            + coda
         )
 
     log.info("%s", riga_tempi("OCR / Slide", t_ocr))
