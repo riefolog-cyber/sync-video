@@ -1139,7 +1139,7 @@ def _collect_slide_mention_kinds(
     for num, items in _collect_page_mentions(words, total_slides, include_slide_one).items():
         refs.setdefault(num, []).extend(items)
     return {
-        num: [item for item in sorted(times, key=lambda x: x[0])]
+        num: sorted(times, key=lambda x: x[0])
         for num, times in refs.items()
     }
 
@@ -1701,8 +1701,7 @@ def filter_anchor_remaps(
     targets = [accepted.get(s, s) for s in anchors]
     if len(set(targets)) != len(targets):
         # collisione: rimuovi i rimappi non-identità per preservare conteggio
-        for s in list(accepted):
-            rejected.append((s, accepted.pop(s)))
+        rejected.extend((s, accepted.pop(s)) for s in list(accepted))
     return accepted, rejected
 
 
@@ -2419,7 +2418,7 @@ def tail_recovery_zone(
     if not known or total_duration <= 0:
         return None
     last_slide = max(known)
-    missing = [s for s in range(last_slide + 1, total_slides + 1)]
+    missing = list(range(last_slide + 1, total_slides + 1))
     if not missing:
         return None  # la coda è ancorata: non c'è nessun annuncio da cercare
     times = sorted(known.values())

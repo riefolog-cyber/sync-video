@@ -782,7 +782,7 @@ def main(argv: list[str] | None = None) -> int:
     durs = [s["end"] - s["start"] for s in segs]
     print(
         f"Slide totali: {total_slides} | segmenti: {len(segs)} | "
-        f"tutti mostrati: {len(set(s['slide'] for s in segs)) == total_slides}"
+        f"tutti mostrati: {len({s['slide'] for s in segs}) == total_slides}"
     )
     print(
         f"Durata media {np.mean(durs):.1f}s | min {min(durs):.1f}s "

@@ -1308,13 +1308,13 @@ def _log_plain_summary(
             )
 
     # --- Correzioni automatiche (riparazione dei confini) ---
-    for r in repairs:
-        scelte.append(
-            f"Ha spostato l'inizio della slide {r.get('slide')} da "
-            f"{_format_time(float(cast('float', r.get('old_start')) or 0.0))} a "
-            f"{_format_time(float(cast('float', r.get('new_start')) or 0.0))}: "
-            "il video la mostrava nel momento sbagliato."
-        )
+    scelte.extend(
+        f"Ha spostato l'inizio della slide {r.get('slide')} da "
+        f"{_format_time(float(cast('float', r.get('old_start')) or 0.0))} a "
+        f"{_format_time(float(cast('float', r.get('new_start')) or 0.0))}: "
+        "il video la mostrava nel momento sbagliato."
+        for r in repairs
+    )
 
     # --- Durate garantite dal pavimento anti-flicker ---
     # Non sono misure: sono tempo dato per leggibilità, preso alle slide vicine.
@@ -1494,18 +1494,17 @@ def _log_plain_summary(
     # raffinamento dice quali confini battono il rumore locale e quali no
     # (``refine_diagnostics``), e la durata dice quanto la slide sta fuori dal
     # gruppo delle altre quando il confine è stimato.
-    for fatto in fatti_stimati:
-        incerti.append(_weak_estimate_text(fatto))
+    incerti.extend(_weak_estimate_text(fatto) for fatto in fatti_stimati)
     # --- Contraddizione fra le parole e la timeline dichiarata ---
     # Il parlato annuncia una slide in un momento e il video la mostra in un
     # altro. L'annuncio è il dato più affidabile della catena (le ancore sono
     # l'unico punto 1:1 col parlato), quindi il confine che lo contraddice va
     # guardato — e nessun controllo automatico poteva vederlo, perché il frame
     # check verifica che il video rispetti la timeline DICHIARATA.
-    for item in cast(
-        "Sequence[dict[str, object]]", anchor_info.get("mentions_off") or []
-    ):
-        incerti.append(_boundary_doubt_text(item))
+    incerti.extend(
+        _boundary_doubt_text(item)
+        for item in cast("Sequence[dict[str, object]]", anchor_info.get("mentions_off") or [])
+    )
     if weak_signal_seen():
         # La fiducia del motore misura la TIMELINE, il frame check misura
         # l'ARTEFATTO: sono due domande diverse e nessuna risponde all'altra.

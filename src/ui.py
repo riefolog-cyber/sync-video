@@ -145,8 +145,7 @@ def banner(titolo: str, sottotitolo: str = "", dettagli: Sequence[str] = ()) -> 
         righe.append(contenuto(sottotitolo, GRIGIO))
     if dettagli:
         righe.append(colora("╠" + "═" * (LARGHEZZA - 2) + "╣", GRIGIO))
-        for dettaglio in dettagli:
-            righe.append(contenuto(dettaglio, GRIGIO, pallino=True))
+        righe.extend(contenuto(dettaglio, GRIGIO, pallino=True) for dettaglio in dettagli)
     righe.append(colora("╚" + "═" * (LARGHEZZA - 2) + "╝", CIANO))
     return "\n".join(righe)
 

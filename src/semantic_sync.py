@@ -1643,11 +1643,7 @@ def monotonic_alignment(
         return None
     # two-pointer O(N·B) richiede `prev_cands`/`cur` ORDINATI crescenti:
     # `p` monotona salterebbe elementi su input non ordinato. Normalizza.
-    norm: list[list[int]] = [sorted(set(candidates[0]))]
-    for s in range(1, N):
-        norm.append(sorted(set(candidates[s])))
-    norm[0] = [0]
-    candidates = norm
+    candidates = [[0], *(sorted(set(candidates[s])) for s in range(1, N))]
 
     # prefix sums per slide: pref[s][x] = sum_{b<x} sim[b][s]
     pref = np.zeros((N, B + 1), dtype=np.float64)
