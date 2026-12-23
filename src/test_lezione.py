@@ -48,6 +48,16 @@ class TestParseLezione(unittest.TestCase):
     def test_aiuto_nomina_lezione(self) -> None:
         self.assertIn("--lezione", config.build_parser().format_help())
 
+    def test_solo_accessori_legge_la_cartella_della_lezione(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            with mock.patch.object(config, "BASE_DIR", base):
+                args = config.parse_args(["--lezione", "l1", "--solo-accessori"])
+            self.assertTrue(args.solo_accessori)
+            self.assertEqual(
+                args.output_video, base / "lezioni" / "l1" / "video_finale.mp4"
+            )
+
     def test_solo_riepilogo_legge_la_cartella_della_lezione(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

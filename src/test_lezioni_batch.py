@@ -38,6 +38,7 @@ class TestParseTutteLeLezioni(unittest.TestCase):
             ["--tutte-le-lezioni", "--clean-cache"],
             ["--tutte-le-lezioni", "--review"],
             ["--tutte-le-lezioni", "--solo-riepilogo"],
+            ["--tutte-le-lezioni", "--solo-accessori"],
             ["--tutte-le-lezioni", "--output", "x.mp4"],
             ["--tutte-le-lezioni", "--log-file", "log.txt"],
         ):

@@ -3726,6 +3726,14 @@ Esempi:
         help="Rigenera solo riepilogo.html dal report dell'ultima run, senza rifare la pipeline",
     )
     uscite_esclusive.add_argument(
+        "--solo-accessori",
+        dest="solo_accessori",
+        action="store_true",
+        help="Riscrive solo gli accessori accanto al video (<video>.srt, "
+        ".capitoli.txt e .anteprime.png) dal report dell'ultima run e dalle "
+        "cache di trascrizione e slide, senza rifare la pipeline",
+    )
+    uscite_esclusive.add_argument(
         "--riepilogo-condivisibile",
         dest="riepilogo_condivisibile",
         action="store_true",
@@ -3987,7 +3995,7 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
     # `--review --clean-cache --include-models --yes` faceva credere che i
     # modelli fossero stati rimossi mentre restavano intatti.
     uscita_anticipata = (
-        "review", "solo_riepilogo", "riepilogo_condivisibile", "annulla_fix",
+        "review", "solo_riepilogo", "solo_accessori", "riepilogo_condivisibile", "annulla_fix",
         "elenca_lezioni", "tutte_le_lezioni", "cache_du", "version", "frozen_report",
         "prefetch_models", "openvino_download",
     )
@@ -4023,7 +4031,7 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
             )
             sys.exit(2)
         _una_tantum = (
-            "review", "solo_riepilogo", "riepilogo_condivisibile", "annulla_fix",
+            "review", "solo_riepilogo", "solo_accessori", "riepilogo_condivisibile", "annulla_fix",
             "elenca_lezioni", "pulisci_backup", "cache_du", "version", "frozen_report",
             "prefetch_models", "openvino_download", "clean_cache",
         )

@@ -90,6 +90,7 @@ _FLAG_SENZA_EFFETTI = frozenset({
     "--elenca-lezioni",
     "--frozen-report",
     "--solo-riepilogo",
+    "--solo-accessori",
     "--riepilogo-condivisibile",
     "--annulla-fix",
     # --review NON e' qui: scrive il report e le anteprime e ha bisogno di
@@ -951,6 +952,71 @@ def _scrivi_foglio_anteprime(
         return
     if scritto is not None:
         log.info("   Foglio anteprime: %s", ui.link(str(scritto), scritto))
+
+
+def _rigenera_accessori(output_path: str | Path, *, cache_dir: Path | None = None) -> int:
+    """Riscrive SRT, capitoli e foglio anteprime dal report e dalle cache.
+
+    Comando ``--solo-accessori``: nessuna pipeline. Legge il report dell'ultima
+    run, riprende parole e slide dalle rispettive cache e riscrive i tre
+    accessori accanto al video con le STESSE funzioni della run (una fonte
+    sola). Esce 0 se almeno un file e' stato scritto, 1 se il report manca o
+    se in cache non resta niente per ricostruire gli accessori.
+    """
+    from pipeline_cache import latest_slides_cache, latest_transcript_words, load_sync_report
+    from sottotitoli import nomi_file_accessori
+
+    cd = cache_dir if cache_dir is not None else CACHE_DIR
+    report = load_sync_report(cache_dir=cd)
+    if report is None:
+        log.error("Nessun report da leggere in %s.", cd / "sync_report.json")
+        log.error("Lancia prima la pipeline (anche con --dry-run).")
+        return 1
+    slide_ids: list[int] = []
+    durations: list[float] = []
+    grezzi = report.get("segments")
+    for segmento in grezzi if isinstance(grezzi, list) else []:
+        if not isinstance(segmento, dict):
+            continue
+        numero, inizio, fine = (
+            segmento.get("slide"),
+            segmento.get("start"),
+            segmento.get("end"),
+        )
+        if isinstance(numero, bool) or not isinstance(numero, int):
+            continue
+        if isinstance(inizio, bool) or isinstance(fine, bool):
+            continue
+        try:
+            durata = float(fine) - float(inizio)  # type: ignore[arg-type]
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not math.isfinite(durata):
+            continue
+        slide_ids.append(numero)
+        durations.append(max(0.0, durata))
+    preferita = report.get("transcript_cache_key")
+    words = latest_transcript_words(
+        cache_dir=cd,
+        preferred_key=preferita if isinstance(preferita, str) else None,
+    )
+    slide_files, slide_texts = latest_slides_cache(cd)
+    out = Path(output_path)
+    _scrivi_file_accessori(out, words or [], slide_ids, durations, slide_texts)
+    _scrivi_foglio_anteprime(out, slide_ids, durations, slide_files)
+    percorso_srt, percorso_capitoli = nomi_file_accessori(out)
+    foglio = out.with_name(out.stem + ".anteprime.png")
+    scritti = [p for p in (percorso_srt, percorso_capitoli, foglio) if p.is_file()]
+    if not scritti:
+        log.warning(
+            "   Nessun accessorio rigenerato: in cache mancano parole o slide di questa run."
+        )
+        return 1
+    log.info(
+        "   Accessori rigenerati: %s.",
+        ", ".join(ui.link(str(p), p) for p in scritti),
+    )
+    return 0
 
 
 def _capitoli_dal_video(
@@ -4161,6 +4227,12 @@ def _main_impl(argv: list | None = None) -> None:
         from riepilogo import rigenera
 
         sys.exit(rigenera(CACHE_DIR, Path(args.output_video)))
+
+    # --- Solo gli accessori: SRT, capitoli e foglio anteprime dal report ---
+    # Come --solo-riepilogo, ma per i file accanto al video: niente pipeline,
+    # si riprendono parole e slide dalle cache e si riscrivono i tre accessori.
+    if getattr(args, "solo_accessori", False):
+        sys.exit(_rigenera_accessori(Path(args.output_video)))
 
     # --- Solo il riepilogo condivisibile: copia senza dati personali ---
     if getattr(args, "riepilogo_condivisibile", False):

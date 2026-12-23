@@ -288,6 +288,18 @@ def audio_duration_drift(
     return scarto if scarto > tolerance else None
 
 
+def _mtime_o_zero(path: Path) -> float:
+    """mtime del file, o 0.0 se e' sparito/irraggiungibile.
+
+    Un file puo' sparire fra glob e stat (antivirus, pulizia concorrente): la
+    cache non deve mai uccidere --review o --solo-accessori per una corsa cosi'.
+    """
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
 def latest_transcript_words(cache_dir: Path | None = None, preferred_key: str | None = None) -> list[dict]:
     """Parole della trascrizione più recente in cache (vuota se non c'è).
 
@@ -317,16 +329,9 @@ def latest_transcript_words(cache_dir: Path | None = None, preferred_key: str | 
             words = data.get("words_raw") if isinstance(data, dict) else None
             if isinstance(words, list) and words:
                 return [w for w in words if isinstance(w, dict)]
-    def _mtime(p: Path) -> float:
-        # Un file puo' sparire fra glob e stat (antivirus, pulizia concorrente):
-        # la cache non deve mai uccidere --review per una corsa cosi'.
-        try:
-            return p.stat().st_mtime
-        except OSError:
-            return 0.0
 
     try:
-        candidati = sorted(cd.glob("transcript_*.json"), key=_mtime, reverse=True)
+        candidati = sorted(cd.glob("transcript_*.json"), key=_mtime_o_zero, reverse=True)
     except OSError as e:
         # ACL negate o share sparita: `clean_orphan_cache` gia' protegge
         # l'iterazione, `--review` no e moriva con un traceback.
@@ -342,6 +347,38 @@ def latest_transcript_words(cache_dir: Path | None = None, preferred_key: str | 
         if isinstance(words, list) and words:
             return [w for w in words if isinstance(w, dict)]
     return []
+
+
+def latest_slides_cache(cache_dir: Path | None = None) -> tuple[list[str], list[str]]:
+    """(slide_files, slide_texts) dalla cache slide più recente, o vuoti.
+
+    Serve a ``--solo-accessori``: senza rifare OCR si riprendono le slide già
+    renderizzate per rigenerare capitoli e foglio anteprime. Tra più cache
+    (PDF diversi) si prende la più recente i cui file immagine esistono ancora;
+    una cache illeggibile o parziale si salta.
+    """
+    cd = cache_dir if cache_dir is not None else CACHE_DIR
+    try:
+        candidati = sorted(cd.glob("slides_*.json"), key=_mtime_o_zero, reverse=True)
+    except OSError as e:
+        log.debug("   Cache slide non elencabili (%s): %s", cd, e)
+        return [], []
+    for path in candidati:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            log.debug("   Cache slide illeggibile (%s): %s", path, e)
+            continue
+        if not isinstance(data, dict):
+            continue
+        files = data.get("slide_files")
+        texts = data.get("slide_texts")
+        if not (isinstance(files, list) and isinstance(texts, list) and files):
+            continue
+        if not all(isinstance(f, str) and Path(f).is_file() for f in files):
+            continue
+        return [str(f) for f in files], [str(t) for t in texts]
+    return [], []
 
 
 # Memo in-process degli hash di file: (percorso, byte, mtime_ns) -> md5.

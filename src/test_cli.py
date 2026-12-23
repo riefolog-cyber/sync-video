@@ -244,6 +244,7 @@ class TestFlagUscitaAnticipata(unittest.TestCase):
         "--verify-video": "verify_video",
         "--cache-du": "cache_du",
         "--solo-riepilogo": "solo_riepilogo",
+        "--solo-accessori": "solo_accessori",
         "--clean-cache": "clean_cache",
     }
 
