@@ -21,7 +21,15 @@ from typing import cast
 
 from chunks import Word
 from config import DEFAULT_SEMANTIC_MIN_DURATION, log
-from pipeline_cache import latest_transcript_words, load_sync_report, save_sync_report
+
+# `_json_sanitizzato` era una copia identica di quella di pipeline_cache: qui
+# si importa quella (come main.py), cosi' le due difese non divergono.
+from pipeline_cache import (
+    _json_sanitizzato,
+    latest_transcript_words,
+    load_sync_report,
+    save_sync_report,
+)
 from pipeline_report import format_time as _format_time
 from pipeline_report import slide_list_text as _slide_list_text
 
@@ -36,38 +44,6 @@ from timeline_override import (
     fissaggi_da_voci,
     leggi_override,
 )
-
-
-def _json_sanitizzato(obj: object, _in_corso: set[int] | None = None) -> object:
-    """Copia `obj` sostituendo float non finiti (NaN/Infinity) con 0.0.
-
-    `json.dumps(allow_nan=False)` li rifiuta: un report sporco letto da cache
-    (`json.loads` accetta `Infinity`) non deve rendere `_salva...` fallita.
-    Ricorre in dict/list/tuple; pulisce stringhe e CHIAVI; rifiuta cicli/collisioni.
-    """
-    if isinstance(obj, float):
-        return obj if math.isfinite(obj) else 0.0
-    if isinstance(obj, str):
-        return obj.encode("utf-8", "replace").decode("utf-8")
-    if isinstance(obj, (dict, list, tuple)):
-        in_corso = _in_corso if _in_corso is not None else set()
-        oid = id(obj)
-        if oid in in_corso:
-            raise ValueError("riferimento ciclico nel report")
-        in_corso.add(oid)
-        try:
-            if isinstance(obj, dict):
-                result: dict[str, object] = {}
-                for k, v in obj.items():
-                    key = (k if isinstance(k, str) else str(k)).encode("utf-8", "replace").decode("utf-8")
-                    if key in result:
-                        raise ValueError(f"collisione chiave JSON: {key!r}")
-                    result[key] = _json_sanitizzato(v, in_corso)
-                return result
-            return [_json_sanitizzato(v, in_corso) for v in obj]
-        finally:
-            in_corso.discard(oid)
-    return obj
 
 
 def _salva_report_e_riepilogo(

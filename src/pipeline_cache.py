@@ -362,6 +362,10 @@ def file_hash(path: Path) -> str:
     if chiave is not None:
         noto = _HASH_CACHE.get(chiave)
         if noto is not None:
+            # Un accesso riporta la voce in fondo (pop + set: in un dict
+            # ordinato riassegnare una chiave esistente non la sposta).
+            del _HASH_CACHE[chiave]
+            _HASH_CACHE[chiave] = noto
             return noto
     md5 = hashlib.md5(usedforsecurity=False)
     with open(path, "rb") as f:
@@ -370,7 +374,11 @@ def file_hash(path: Path) -> str:
     digest = md5.hexdigest()
     if chiave is not None:
         if len(_HASH_CACHE) >= _HASH_CACHE_MAX:
-            _HASH_CACHE.clear()
+            # Si butta via la voce PIU' VECCHIA (un dict tiene l'ordine di
+            # inserimento), non tutte: svuotare la cache a ogni tetto faceva
+            # ricalcolare anche gli hash appena messi. Un accesso riporta la
+            # voce in fondo, cosi' e' una LRU vera.
+            _HASH_CACHE.pop(next(iter(_HASH_CACHE)))
         _HASH_CACHE[chiave] = digest
     return digest
 

@@ -303,6 +303,7 @@ def _venv_fresca() -> tuple[Path, Path] | None:
             cwd=RADICE,
             capture_output=True,
             text=True,
+            stdin=subprocess.DEVNULL,
             timeout=600,
         )
         if esito.returncode != 0:

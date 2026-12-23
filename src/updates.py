@@ -1029,6 +1029,7 @@ def _pip_upgrade(packages: list[str]) -> bool:
             capture_output=True,
             text=True,
             errors="replace",
+            stdin=subprocess.DEVNULL,
             timeout=900,
             check=False,
         )

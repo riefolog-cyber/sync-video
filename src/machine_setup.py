@@ -283,6 +283,7 @@ def _pip_install(package: str) -> bool:
         log.info("   ⏳ pip install %s ...", package)
         subprocess.check_call(
             [sys.executable, "-m", "pip", "install", package],
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             timeout=900,

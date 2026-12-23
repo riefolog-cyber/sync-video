@@ -18,6 +18,11 @@ from pathlib import Path
 from chunks import Word
 from config import AUDIO_SEARCH_SUFFIXES, PRESENTATION_ACCEPTED_SUFFIXES, log
 
+# Formato del transcript RAW: 'parola [X.Xs]' per riga. Whisper puo' emettere
+# token con spazi ("New York [1.0s]"): `\S+` buttava via l'intera parola, la
+# cattura non-greedy si ferma al tempo. Compilata una volta, non a ogni file.
+_RAW_RIGA_RE = re.compile(r"^(.+?)\s+\[([\d.]+)s\]\s*$")
+
 
 def _mtime_legibile(file: Path) -> float:
     """mtime, o -inf se il file e' sparito/irraggiungibile.
@@ -103,11 +108,8 @@ def _parse_transcript_raw(raw_path: Path) -> list[Word] | None:
         log.warning("   [Avviso] transcript RAW illeggibile (%s): %s", raw_path.name, e)
         return None
     words: list[Word] = []
-    # Whisper puo' emettere token con spazi ("New York [1.0s]"): `\S+`
-    # buttava via l'intera parola. La cattura non-greedy si ferma al tempo.
-    pattern = re.compile(r"^(.+?)\s+\[([\d.]+)s\]\s*$")
     for line in testo.splitlines():
-        m = pattern.match(line.strip())
+        m = _RAW_RIGA_RE.match(line.strip())
         if not m:
             continue
         # La regex accetta anche "1.2.3" (solo cifre e punti): float() allora

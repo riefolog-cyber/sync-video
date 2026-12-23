@@ -195,8 +195,10 @@ def _pptx_fallback_to_pdf(ppt_path: Path, pdf_path: Path) -> bool:
     except Exception as e:
         log.debug("   Fallback PPTX->PDF: apertura fallita: %s", e)
         return False
+    doc: Any = None
     try:
         doc = fitz.open()
+        totale_slide = len(prs.slides)
         for idx, slide in enumerate(prs.slides):
             # Pagina 16:9 come il video finale (1280x720)
             page = doc.new_page(width=1280, height=720)
@@ -279,15 +281,18 @@ def _pptx_fallback_to_pdf(ppt_path: Path, pdf_path: Path) -> bool:
                     fontname="helv",
                 )
             # Numero slide in basso a destra
-            page.insert_text(fitz.Point(1220, 710), f"{idx+1}/{len(prs.slides)}", fontsize=8, color=(0.5, 0.5, 0.5))
+            page.insert_text(fitz.Point(1220, 710), f"{idx+1}/{totale_slide}", fontsize=8, color=(0.5, 0.5, 0.5))
         doc.save(str(pdf_path))
-        doc.close()
         return pdf_path.exists() and pdf_path.stat().st_size > 0
     except Exception as e:
         log.debug("   Fallback PPTX->PDF eccezione: %s", e)
-        with contextlib.suppress(Exception):
-            doc.close()
         return False
+    finally:
+        # `doc` esiste solo se `fitz.open()` e' riuscito: prima l'except lo
+        # chiudeva senza controllare, e il NameError finiva nel suppress.
+        if doc is not None:
+            with contextlib.suppress(Exception):
+                doc.close()
 
 
 def _pdf_valido(pdf_path: Path) -> bool:

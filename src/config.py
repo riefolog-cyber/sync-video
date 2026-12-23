@@ -2027,6 +2027,9 @@ def _try_pip_install(package: str, upgrade: bool = False) -> bool:
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
+            # stdin chiuso: un pip che chiede qualcosa (indice privato, keyring)
+            # deve fallire subito invece di restare appeso fino al timeout.
+            stdin=subprocess.DEVNULL,
             # Senza text/encoding, su una console cp1252 i messaggi di errore
             # di pip con caratteri accentati arrivano come bytes e vengono
             # poi decodificati come UTF-8: la diagnosi si legge male proprio

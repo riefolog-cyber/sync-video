@@ -1701,7 +1701,9 @@ def monotonic_alignment(
     starts = [0] * N
     starts[N - 1] = prev_cands[best_idx]
     for s in range(N - 1, 0, -1):
-        j = candidates[s].index(starts[s])
+        # `candidates[s]` e' ordinata e `starts[s]` viene da li': la ricerca
+        # binaria evita di scorrerla tutta per N slide (era O(N·B)).
+        j = bisect.bisect_left(candidates[s], starts[s])
         par = parents[s][j]
         if par is None:
             return None
@@ -2901,6 +2903,8 @@ def _refine_wins_under_perturbation(
     slide_emb: np.ndarray,
     embed_fn: EmbedFn,
     context_seconds: float,
+    *,
+    index: TimeIndex | None = None,
 ) -> bool:
     """True se il candidato migliore vince ANCHE con la finestra allargata.
 
@@ -2916,8 +2920,8 @@ def _refine_wins_under_perturbation(
     ctx = context_seconds * REFINE_PERTURBATION_SCALE
     texts: list[str] = []
     for t in (best_t, cur_t):
-        before = _window_words(words, word_times, t - ctx, t)
-        after = _window_words(words, word_times, t, t + ctx)
+        before = _window_words(words, word_times, t - ctx, t, index=index)
+        after = _window_words(words, word_times, t, t + ctx, index=index)
         if not before or not after:
             return False
         texts.extend((before, after))
@@ -3034,6 +3038,9 @@ def refine_segment_boundaries(
             parole_valide.append(w)
             word_times.append(t)
     words = parole_valide
+    # Un indice solo per TUTTE le finestre del raffinamento: `_window_words`
+    # controllava l'ordine a ogni chiamata (O(parole) per 2 * candidati).
+    indice_parole = TimeIndex(words)
     out = [dict(s) for s in segments]
     moved = 0
     for i in range(1, len(out)):
@@ -3085,7 +3092,15 @@ def refine_segment_boundaries(
                 decision="non valutabile: nessun punto dove spostare il confine",
             )
             continue
-        candidates = sorted({t_current, *[t for t in word_times if lo <= t <= hi]})
+        if indice_parole.ordered:
+            # Tempi ordinati: la finestra si ritaglia con due ricerche binarie
+            # invece di scorrere tutte le parole per ogni confine.
+            da = bisect.bisect_left(indice_parole.times, lo)
+            a = bisect.bisect_right(indice_parole.times, hi)
+            in_finestra = indice_parole.times[da:a]
+        else:
+            in_finestra = [t for t in word_times if lo <= t <= hi]
+        candidates = sorted({t_current, *in_finestra})
         # Campionamento con stride: oltre max_candidates timestamp, valuta un
         # sottoinsieme uniforme (il confine corrente è sempre mantenuto). Su
         # finestre ampie questo evita centinaia di embedding per confine.
@@ -3110,8 +3125,8 @@ def refine_segment_boundaries(
         # verrebbe saltato del tutto.
         cand_pairs: list[tuple[float, str, str]] = []
         for t in candidates:
-            before = _window_words(words, word_times, t - context_seconds, t)
-            after = _window_words(words, word_times, t, t + context_seconds)
+            before = _window_words(words, word_times, t - context_seconds, t, index=indice_parole)
+            after = _window_words(words, word_times, t, t + context_seconds, index=indice_parole)
             if not before or not after:
                 continue
             cand_pairs.append((t, before, after))
@@ -3252,6 +3267,7 @@ def refine_segment_boundaries(
             slide_emb,
             embed_fn,
             context_seconds,
+            index=indice_parole,
         ):
             _record_refine(
                 key, int(out[i]["slide"]), by_index=by_index, **record, decision="tenuto: vince solo a finestra stretta"
@@ -3291,14 +3307,28 @@ def refine_segment_boundaries(
     return out
 
 
-def _window_words(words: Sequence[Word], word_times: Sequence[float], start: float, end: float) -> str:
+def _window_words(
+    words: Sequence[Word],
+    word_times: Sequence[float],
+    start: float,
+    end: float,
+    *,
+    index: TimeIndex | None = None,
+) -> str:
     """Testo parlato nell'intervallo [start, end), via bisect.
 
     `TimeIndex` in chunks.py verifica l'ordine e ripiega su scansione lineare:
     qui prima si dava per ordinato, e un solo timestamp fuori posto (puo'
     succedere dopo correzioni ASR) faceva finire parole sbagliate in ogni
     finestra di raffinamento, falsando la scelta del confine.
+
+    ``index`` (facoltativo) e' il ``TimeIndex`` delle STESSE parole, costruito
+    una volta sola da chi chiede molte finestre: il controllo sull'ordine costa
+    O(parole) e rifarlo a ogni chiamata (2 per candidato, fino a ~50 candidati
+    per confine) erano decine di milioni di confronti per una singola run.
     """
+    if index is not None:
+        return " ".join(index.window(start, end))
     if any(word_times[k] > word_times[k + 1] for k in range(len(word_times) - 1)):
         return " ".join(
             w["word"] for w, t in zip(words, word_times, strict=False) if start <= float(t) < end
