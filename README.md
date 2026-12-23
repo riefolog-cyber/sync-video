@@ -112,7 +112,9 @@ crea `lezioni/nome/` con gli input copiati, video, riepilogo, sottotitoli, capit
 `python src/main.py --elenca-lezioni` mostra le lezioni presenti con video, riepilogo e report.
 `python src/main.py --riepilogo-condivisibile` scrive `riepilogo_condiviso.html` senza percorsi, nomi dei file, titoli delle slide e trascrizione.
 Una run completa scrive anche `video_finale.srt` (sottotitoli) e `video_finale.capitoli.txt` (capitoli)
-accanto al video.
+accanto al video. Gli stessi capitoli sono incorporati nell'MP4 (menu dei capitoli di VLC/IINA/QuickTime,
+riconosciuti da YouTube): in console i percorsi di video e riepilogo sono cliccabili nei terminali che
+supportano i link OSC 8 (Windows Terminal, VS Code, iTerm2).
 
 La venv **riusa i modelli già scaricati** (cartella `.cache` e cache di HuggingFace): non riscarica nulla, e la prima run resta veloce. Dentro `.venv` `pip check` non segnala conflitti; nel Python globale ne convivono diversi (pacchetti di altri progetti).
 

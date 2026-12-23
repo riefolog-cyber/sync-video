@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, NamedTuple, cast
 from urllib.parse import quote
 
+import ui
 from config import atomic_write_text, log, ultime_righe
 from pipeline_report import SCHEMA_REPORT, TempiPerFase, format_time
 
@@ -1712,7 +1713,11 @@ def scrivi_riepilogo(
                 condiviso=condiviso,
             ),
         )
-        log.info("   Pagina %s: %s", "condivisibile" if condiviso else "della lezione", path)
+        log.info(
+            "   Pagina %s: %s",
+            "condivisibile" if condiviso else "della lezione",
+            ui.link(str(path), path),
+        )
         return path
     except Exception as e:  # noqa: BLE001 - cortesia: mai fatale
         log.warning("   Riepilogo non scritto (%s): %s", output_path.parent, e)

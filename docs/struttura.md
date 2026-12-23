@@ -66,7 +66,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2400 test)
+# Test (suite completa, unittest - 2419 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Type-check (mypy: codice di produzione e test, tranne la deny-list in mypy.ini;
@@ -108,7 +108,7 @@ sorvegliato.
 |---|---|
 | `video_finale.mp4` | Output video |
 | `video_finale.srt` | Sottotitoli dalla trascrizione, accanto al video (scritti a fine run completa) |
-| `video_finale.capitoli.txt` | Capitoli del video dai confini delle slide, nel formato `MM:SS Titolo` |
+| `video_finale.capitoli.txt` | Capitoli del video dai confini delle slide, nel formato `MM:SS Titolo`; la stessa sequenza è incorporata nell'MP4 come capitoli del contenitore (menu dei lettori, YouTube) |
 | `lezioni/NOME/` | Cartella di una lezione con `--lezione`: input copiati, video, riepilogo, sottotitoli, slide e cache locale |
 | `riepilogo.html` | La lezione come pagina web autoconsistente (tema Bauhaus): stato e motivo, anello dei confini misurati, riga di tempo in SVG (asse, tacche, scarti, salto al minuto del video), elenco delle slide in tabella, verifica del video, suggerimenti pratici per ogni dubbio (`--review`, link al punto del video, `--skip-slides N`) e pagine poco parlate o mai discusse (`--solo-riepilogo` la rigenera) |
 | `riepilogo_condiviso.html` | Copia condivisibile del riepilogo: stessi numeri e grafici, ma senza sorgenti, percorsi, nomi dei file, titoli delle slide e correzioni (`--riepilogo-condivisibile`) |

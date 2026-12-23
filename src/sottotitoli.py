@@ -6,10 +6,12 @@ Sono due file di testo accanto al video, senza dipendenze e senza rete:
 - ``<video>.srt``: i sottotitoli, raggruppando le parole gia' trascritte in
   didascalie corte (pausa, punteggiatura, lunghezza massima);
 - ``<video>.capitoli.txt``: i capitoli nel formato che accettano YouTube e i
-  lettori comuni (``MM:SS Titolo``), uno per cambio di slide.
+  lettori comuni (``MM:SS Titolo``), uno per cambio di slide; la stessa
+  sequenza diventa ``FFmetadata`` per i capitoli incorporati nell'MP4.
 
-Non modificano il video: se il file non si puo' scrivere, chi chiama avvisa e
-la run resta valida.
+Qui si calcolano solo i testi: scriverli e' compito di main (i due file) e di
+video (i capitoli dentro il contenitore). Se un file non si puo' scrivere,
+chi chiama avvisa e la run resta valida.
 """
 
 from __future__ import annotations
@@ -211,16 +213,104 @@ def capitoli_da_segmenti(
     return capitoli
 
 
+def formatta_capitoli(capitoli: Sequence[tuple[float, str]]) -> str:
+    """Testo dei capitoli (formato ``MM:SS Titolo``), pronto per la descrizione."""
+    righe = [f"{_tempo_capitolo(inizio)} {titolo}" for inizio, titolo in capitoli]
+    return "\n".join(righe) + ("\n" if righe else "")
+
+
 def capitoli_txt(
     segmenti: Sequence[Mapping[str, Any]],
     titoli: Mapping[int, str] | None = None,
 ) -> str:
     """Testo dei capitoli (formato ``MM:SS Titolo``), pronto per la descrizione."""
-    righe = [
-        f"{_tempo_capitolo(inizio)} {titolo}"
-        for inizio, titolo in capitoli_da_segmenti(segmenti, titoli)
-    ]
-    return "\n".join(righe) + ("\n" if righe else "")
+    return formatta_capitoli(capitoli_da_segmenti(segmenti, titoli))
+
+
+def capitoli_da_sequenza(
+    slide_ids: Sequence[int],
+    durations: Sequence[float],
+    titoli: Mapping[int, str] | None = None,
+) -> list[tuple[float, str]]:
+    """Capitoli del video dalla SEQUENZA mostrata (slide, durata) e dai titoli.
+
+    La sequenza e' quella realmente montata (con ``--skip-slides`` la stessa
+    slide puo' ripetersi): i tempi di inizio si accumulano dalle durate, come
+    nel report. E' una sorgente sola per il ``.capitoli.txt`` e per i capitoli
+    incorporati nell'MP4: due calcoli diversi darebbero due verita'.
+    """
+    segmenti: list[dict[str, object]] = []
+    inizio = 0.0
+    for slide, durata in zip(slide_ids, durations, strict=True):
+        segmenti.append({"slide": int(slide), "start": round(inizio, 3)})
+        inizio += float(durata)
+    return capitoli_da_segmenti(segmenti, titoli)
+
+
+def _escape_ffmetadata(testo: str) -> str:
+    """Valore sicuro per il formato FFmetadata (``ffmpeg`` ``-map_chapters``).
+
+    Nel formato i caratteri ``\\``, ``=``, ``;`` e ``#`` vanno preceduti da
+    backslash, e un a capo chiuderebbe il campo: qui diventa uno spazio (i
+    titoli sono gia' su una riga sola).
+    """
+    fuori: list[str] = []
+    for ch in str(testo):
+        if ch in "\\=;#":
+            fuori.append("\\" + ch)
+        elif ch in "\r\n":
+            fuori.append(" ")
+        else:
+            fuori.append(ch)
+    return "".join(fuori)
+
+
+def capitoli_ffmetadata(
+    capitoli: Sequence[tuple[float, str]],
+    durata_totale: float,
+) -> str:
+    """Contenuto FFmetadata dei capitoli, da passare a ``ffmpeg -map_chapters``.
+
+    Formato: ``;FFMETADATA1`` e un blocco ``[CHAPTER]`` per capitolo con tempi
+    in millisecondi. Lo leggono ffmpeg e i lettori che mostrano i capitoli
+    (VLC, IINA, QuickTime, YouTube dopo l'upload). ``durata_totale`` chiude
+    l'ultimo capitolo; inizio non valido/negativo, fuori durata, titolo vuoto
+    si scartano e due capitoli con lo stesso inizio si fondono (resta il
+    primo). Stringa vuota se non resta niente di valido.
+    """
+    limite = _numero(durata_totale)
+    if limite is None or limite <= 0.0 or not capitoli:
+        return ""
+    grezzi: list[tuple[float, str]] = []
+    for inizio_grezzo, titolo_grezzo in capitoli:
+        inizio = _numero(inizio_grezzo)
+        titolo = " ".join(str(titolo_grezzo or "").split())
+        if inizio is None or not titolo or inizio >= limite:
+            continue
+        grezzi.append((inizio, titolo))
+    grezzi.sort(key=lambda voce: voce[0])
+    validi: list[tuple[float, str]] = []
+    for inizio, titolo in grezzi:
+        if validi and inizio <= validi[-1][0] + 1e-6:
+            continue
+        validi.append((inizio, titolo))
+    if not validi:
+        return ""
+    righe = [";FFMETADATA1"]
+    for i, (inizio, titolo) in enumerate(validi):
+        fine = validi[i + 1][0] if i + 1 < len(validi) else limite
+        inizio_ms = max(0, round(inizio * 1000))
+        fine_ms = max(inizio_ms + 1, round(fine * 1000))
+        righe.extend(
+            [
+                "[CHAPTER]",
+                "TIMEBASE=1/1000",
+                f"START={inizio_ms}",
+                f"END={fine_ms}",
+                f"title={_escape_ffmetadata(titolo)}",
+            ]
+        )
+    return "\n".join(righe) + "\n"
 
 
 def nomi_file_accessori(output_path: Path) -> tuple[Path, Path]:

@@ -570,6 +570,7 @@ def _build_video_con_gestione(
     encoder_out: list[str],
     reused_out: list[bool],
     video_generato: bool = False,
+    capitoli: Sequence[tuple[float, str]] | None = None,
 ) -> None:
     """Build video marcando il report se l'encoding fallisce.
 
@@ -605,6 +606,7 @@ def _build_video_con_gestione(
             reuse=reuse,
             encoder_out=encoder_out,
             reused_out=reused_out,
+            capitoli=capitoli,
         )
     except Exception as e:  # noqa: BLE001 - ogni encoder puo' fallire a modo suo
         sync_report.pop("audio_invariato_durante_la_run", None)
@@ -847,6 +849,27 @@ def _prepara_cartella_lezione(args: Any) -> None:
     log.info("   [Lezione] Cartella della lezione: %s", cartella)
 
 
+def _capitoli_dal_video(
+    slide_ids: Sequence[int],
+    durations: Sequence[float],
+    slide_texts: Sequence[str],
+) -> list[tuple[float, str]]:
+    """Capitoli (inizio, titolo) della sequenza mostrata, con i titoli OCR.
+
+    Una sola derivazione per due destinazioni: ``<video>.capitoli.txt`` e i
+    capitoli incorporati nell'MP4 (ffmetadata). Inizi e titoli devono essere
+    gli stessi nei due posti, altrimenti il file e il video si contraddicono.
+    """
+    from sottotitoli import capitoli_da_sequenza
+
+    titoli: dict[int, str] = {}
+    for slide in slide_ids:
+        numero = int(slide)
+        if 1 <= numero <= len(slide_texts):
+            titoli.setdefault(numero, _short_title(slide_texts[numero - 1]))
+    return capitoli_da_sequenza(list(slide_ids), list(durations), titoli)
+
+
 def _scrivi_file_accessori(
     output_path: str | Path,
     words: Sequence[Mapping[str, Any]],
@@ -855,20 +878,12 @@ def _scrivi_file_accessori(
     slide_texts: Sequence[str],
 ) -> None:
     """Scrive ``<video>.srt`` e ``<video>.capitoli.txt`` accanto al video."""
-    from sottotitoli import (
-        capitoli_txt,
-        nomi_file_accessori,
-        srt_da_parole,
-    )
+    from sottotitoli import formatta_capitoli, nomi_file_accessori, srt_da_parole
 
     out = Path(output_path)
-    segmenti: list[dict[str, object]] = []
-    titoli: dict[int, str] = {}
+    capitoli = _capitoli_dal_video(slide_ids, durations, slide_texts)
     inizio = 0.0
-    for slide, durata in zip(slide_ids, durations, strict=True):
-        segmenti.append({"slide": int(slide), "start": round(inizio, 3)})
-        if 1 <= int(slide) <= len(slide_texts):
-            titoli.setdefault(int(slide), _short_title(slide_texts[int(slide) - 1]))
+    for durata in durations:
         inizio += float(durata)
     percorso_srt, percorso_capitoli = nomi_file_accessori(out)
     try:
@@ -876,9 +891,9 @@ def _scrivi_file_accessori(
         if srt:
             atomic_write_text(percorso_srt, srt)
             log.info("   Sottotitoli: %s", percorso_srt.name)
-        capitoli = capitoli_txt(segmenti, titoli)
-        if capitoli:
-            atomic_write_text(percorso_capitoli, capitoli)
+        testo_capitoli = formatta_capitoli(capitoli)
+        if testo_capitoli:
+            atomic_write_text(percorso_capitoli, testo_capitoli)
             log.info("   Capitoli: %s", percorso_capitoli.name)
     except Exception as e:  # noqa: BLE001 - accessori: non rovinano la run
         log.warning("   File accessori (sottotitoli/capitoli) non scritti: %s", e)
@@ -6236,6 +6251,7 @@ def _main_impl(argv: list | None = None) -> None:
             reuse=not args.no_cache,
             encoder_out=encoder_video_effettivo,
             reused_out=video_riutilizzato,
+            capitoli=_capitoli_dal_video(slide_ids, durations, slide_texts or []),
         )
         # Il controllo prima del build non copre i minuti di encoding: il
         # podcast puo' essere sostituito mentre ffmpeg lavora, e il video
@@ -6371,6 +6387,7 @@ def _main_impl(argv: list | None = None) -> None:
                         # (l'impronta cambia coi tempi).
                         reuse=not args.no_cache,
                         video_generato=True,
+                        capitoli=_capitoli_dal_video(slide_ids, durations, slide_texts or []),
                     )
                     # Anche il SECONDO encoding puo' durare minuti: il controllo
                     # prima del build non copre la sostituzione del podcast

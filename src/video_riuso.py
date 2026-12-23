@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Sequence
 from contextlib import suppress
 from pathlib import Path
 from typing import Any, cast
@@ -33,8 +34,9 @@ _CARTELLA = "video_riuso"
 # VERSIONE: se la chiave cambia senso (nuovi parametri nel video), la versione
 # cambia e le chiavi vecchie non valgono piu'. v2: aggiunti i thread; v3:
 # risoluzione e buffer entrano nell'impronta, il percorso delle slide ne esce;
-# v4: entra anche il FORMATO dell'audio (decide copia vs ricodifica).
-_VERSIONE = "v4"
+# v4: entra anche il FORMATO dell'audio (decide copia vs ricodifica);
+# v5: entrano i CAPITOLI incorporati nell'MP4 (testi e inizi).
+_VERSIONE = "v5"
 
 
 def _hash_file(path: Path, h: Any) -> None:
@@ -65,6 +67,7 @@ def chiave_video(
     threads: int = 0,
     video_res: tuple[int, int] | None = None,
     video_buffer_sec: float | None = None,
+    capitoli: Sequence[tuple[float, str]] | None = None,
 ) -> str:
     """Impronta di tutto quello che determina il video.
 
@@ -107,6 +110,15 @@ def chiave_video(
         h.update(audio.suffix.lower().encode("utf-8"))
         h.update(b"\x00")
         _hash_file(audio, h)
+    if capitoli:
+        # I capitoli finiscono DENTRO l'MP4: stessi input ma titoli diversi
+        # sono un video diverso (e il riuso non deve nasconderlo).
+        for inizio, titolo in capitoli:
+            h.update(b"|cap|")
+            h.update(f"{float(inizio):.4f}".encode())
+            h.update(b"\x00")
+            h.update(str(titolo).encode("utf-8"))
+            h.update(b"\x00")
     return h.hexdigest()
 
 

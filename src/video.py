@@ -28,6 +28,7 @@ from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
 if TYPE_CHECKING:  # pragma: no cover - serve solo al type-check
     from moviepy import AudioFileClip
 
+import ui
 from config import (
     DEFAULT_VIDEO_BUFFER_SEC,
     DEFAULT_VIDEO_ENGINE,
@@ -37,6 +38,7 @@ from config import (
     log,
 )
 from hardware import encoder_args
+from sottotitoli import capitoli_ffmetadata
 from video_riuso import chiave_video, segna_video, video_riutilizzabile
 
 # MoviePy NON si importa qui: costa 0,76 s misurati su OGNI avvio, e serve solo
@@ -758,6 +760,7 @@ def _build_video_ffmpeg(
     threads: int,
     encoder: str = "libx264",
     encoder_out: list[str] | None = None,
+    capitoli: Sequence[tuple[float, str]] | None = None,
 ) -> None:
     """Assembla il video con il concat demuxer di ffmpeg.
 
@@ -779,6 +782,10 @@ def _build_video_ffmpeg(
     lascia piu' un MP4 corrotto col nome finale. Il nome e' unico perche' due
     run sulla stessa cartella non devono rinominare il temporaneo dell'altra,
     e un file lasciato da un hard kill non puo' essere scambiato per fresco.
+
+    `capitoli`: lista ``(inizio, titolo)`` da scrivere come capitoli del
+    contenitore MP4 (``-map_chapters``): i lettori li mostrano nel menu e
+    YouTube li riconosce dopo l'upload. Stessa fonte del ``.capitoli.txt``.
     """
     audio = Path(audio_path)
     if not audio.exists():
@@ -814,6 +821,16 @@ def _build_video_ffmpeg(
         entries = list(zip(pngs, durate_sane, strict=True))
         concat_path = workdir / "concat.txt"
         _write_concat_file(entries, concat_path, fps=fps)
+        # Capitoli nel contenitore: il file ffmetadata si scrive nel workdir e
+        # ffmpeg lo legge come TERZO input con `-map_chapters 2`. Se non c'e'
+        # niente di valido (o non sono stati chiesti) il comando resta identico
+        # a prima: nessun effetto sui video gia' prodotti.
+        meta_capitoli: Path | None = None
+        if capitoli:
+            ffmeta = capitoli_ffmetadata(capitoli, total_duration)
+            if ffmeta:
+                meta_capitoli = workdir / "capitoli.ffmeta"
+                meta_capitoli.write_text(ffmeta, encoding="utf-8")
         # Il temporaneo va creato DOPO la preparazione delle slide: se una PNG
         # e' corrotta e `_prepare_slides_for_concat` solleva, non resta un file
         # vuoto nella cartella dell'utente. Nome unico: due run non si pestano.
@@ -829,7 +846,9 @@ def _build_video_ffmpeg(
                 "-progress", "pipe:1",
                 "-f", "concat", "-safe", "0", "-i", str(concat_path),
                 "-i", str(audio),
+                *(["-i", str(meta_capitoli)] if meta_capitoli is not None else []),
                 "-map", "0:v:0", "-map", "1:a:0",
+                *(["-map_chapters", "2"] if meta_capitoli is not None else []),
                 *encoder_args(enc),
                 # NOTA: si usa il filtro fps (non -r): con il concat demuxer
                 # l'opzione di output -r produce overshoot di secondi sull'ultima
@@ -914,6 +933,7 @@ def build_video(
     reuse: bool = True,
     encoder_out: list[str] | None = None,
     reused_out: list[bool] | None = None,
+    capitoli: Sequence[tuple[float, str]] | None = None,
 ) -> None:
     """
     Assembla il video finale:
@@ -943,6 +963,8 @@ def build_video(
             modifiche). False per non riusarlo (--no-cache).
         encoder_out: parametro out: riceve l'encoder EFFETTIVO usato (ultimo
             tentativo riuscito), per il riepilogo "GPU/CPU" veritiero.
+        capitoli: lista ``(inizio, titolo)`` da incorporare nell'MP4 come
+            capitoli (solo motore ffmpeg). Entra anche nell'impronta di riuso.
     """
     log.info("\n4. Generazione rapida del flusso video definitivo...")
 
@@ -1012,6 +1034,7 @@ def build_video(
         _engine_norm,
         encoder,
         threads,
+        capitoli=capitoli,
     )
     # Senza un percorso audio la chiave non copre il CONTENUTO dell'audio:
     # due clip Distinti con le stesse slide davano "video riusato" e il
@@ -1024,7 +1047,10 @@ def build_video(
             "   Video riusato: slide, tempi, audio e parametri sono gli stessi "
             "della run precedente (nessuna ricodifica)."
         )
-        log.info("\n[COMPLETATO] File sincronizzato salvato in: %s", output_path)
+        log.info(
+            "\n[COMPLETATO] File sincronizzato salvato in: %s",
+            ui.link(str(output_path), output_path),
+        )
         return
 
     if reused_out is not None:
@@ -1045,15 +1071,23 @@ def build_video(
         # richiesto: il riepilogo deve dire quello che e' successo davvero.
         if encoder_out is not None:
             encoder_out[:] = ["libx264"]
+        if capitoli:
+            log.info(
+                "   Capitoli: il motore MoviePy non li incorpora nel video; "
+                "restano nel file .capitoli.txt."
+            )
         _build_video_moviepy(slide_files, durations, audio_source, output_path, fps, threads, transition_duration)
     else:
         assert audio_path is not None  # garantito dal ramo use_moviepy
         _build_video_ffmpeg(
             slide_files, durations, audio_path, output_path, fps, threads,
-            encoder=encoder, encoder_out=encoder_out,
+            encoder=encoder, encoder_out=encoder_out, capitoli=capitoli,
         )
 
-    log.info("\n[COMPLETATO] File sincronizzato salvato in: %s", output_path)
+    log.info(
+        "\n[COMPLETATO] File sincronizzato salvato in: %s",
+        ui.link(str(output_path), output_path),
+    )
     # L'encoder EFFETTIVO e' nell'out-param (puo' essere diverso da quello
     # richiesto se la GPU ha fallito): va salvato per il riuso, altrimenti la
     # run successiva direbbe "GPU" leggendo solo la richiesta.

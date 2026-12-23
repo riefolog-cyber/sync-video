@@ -23,6 +23,7 @@ import os
 import re
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 LARGHEZZA = 66
@@ -100,6 +101,24 @@ def colora(testo: str, *codici: str) -> str:
 def larghezza_visibile(testo: str) -> int:
     """Lunghezza senza codici ANSI (per allineare i bordi del riquadro)."""
     return len(_ANSI.sub("", testo))
+
+
+def link(testo: str, percorso: str | os.PathLike[str]) -> str:
+    """Testo cliccabile verso un file nei terminali che supportano OSC 8.
+
+    Windows Terminal, VS Code, iTerm2, kitty e simili trasformano la sequenza
+    OSC 8 in un link: dal log si apre il video o la pagina con un clic. Dove
+    i colori sono spenti (``NO_COLOR``, output rediretto, pipe) resta il solo
+    testo: un log su file non deve contenere escape.
+    """
+    if not colori_attivi():
+        return testo
+    try:
+        uri = Path(percorso).resolve().as_uri()
+    except (OSError, ValueError):
+        return testo
+    # ESC ] 8 ; parametri ; URI ST  testo  ESC ] 8 ; ; ST   (ST = ESC backslash)
+    return f"\033]8;;{uri}\033\\{testo}\033]8;;\033\\"
 
 
 def _tronca(testo: str, larghezza: int) -> str:
