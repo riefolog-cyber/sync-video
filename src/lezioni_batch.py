@@ -88,7 +88,7 @@ def _motivo(righe: Sequence[str], codice: int) -> str:
 
 
 def formatta_riepilogo(esiti: Sequence[EsitoLezione]) -> str:
-    """Tabella Bauhaus finale: una riga per lezione, larghezza 66 visibile."""
+    """Tabella Blueprint finale: una riga per lezione, larghezza 66 visibile."""
     righe = [ui.sezione("TUTTE LE LEZIONI")]
     if not esiti:
         righe.append("   Nessuna lezione in lezioni/: creane una con --lezione NOME.")

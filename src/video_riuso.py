@@ -35,8 +35,9 @@ _CARTELLA = "video_riuso"
 # cambia e le chiavi vecchie non valgono piu'. v2: aggiunti i thread; v3:
 # risoluzione e buffer entrano nell'impronta, il percorso delle slide ne esce;
 # v4: entra anche il FORMATO dell'audio (decide copia vs ricodifica);
-# v5: entrano i CAPITOLI incorporati nell'MP4 (testi e inizi).
-_VERSIONE = "v5"
+# v5: entrano i CAPITOLI incorporati nell'MP4 (testi e inizi);
+# v6: entra il TESTO dei sottotitoli incorporati (traccia mov_text).
+_VERSIONE = "v6"
 
 
 def _hash_file(path: Path, h: Any) -> None:
@@ -68,6 +69,7 @@ def chiave_video(
     video_res: tuple[int, int] | None = None,
     video_buffer_sec: float | None = None,
     capitoli: Sequence[tuple[float, str]] | None = None,
+    sottotitoli: str | None = None,
 ) -> str:
     """Impronta di tutto quello che determina il video.
 
@@ -119,6 +121,12 @@ def chiave_video(
             h.update(b"\x00")
             h.update(str(titolo).encode("utf-8"))
             h.update(b"\x00")
+    if sottotitoli:
+        # Come i capitoli: il testo dei sottotitoli e' una traccia del file,
+        # quindi cambiarlo cambia il video.
+        h.update(b"|sub|")
+        h.update(str(sottotitoli).encode("utf-8"))
+        h.update(b"\x00")
     return h.hexdigest()
 
 

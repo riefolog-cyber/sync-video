@@ -573,6 +573,8 @@ def _build_video_con_gestione(
     reused_out: list[bool],
     video_generato: bool = False,
     capitoli: Sequence[tuple[float, str]] | None = None,
+    sottotitoli: str | None = None,
+    lingua_sottotitoli: str = "ita",
 ) -> None:
     """Build video marcando il report se l'encoding fallisce.
 
@@ -609,6 +611,8 @@ def _build_video_con_gestione(
             encoder_out=encoder_out,
             reused_out=reused_out,
             capitoli=capitoli,
+            sottotitoli=sottotitoli,
+            lingua_sottotitoli=lingua_sottotitoli,
         )
     except Exception as e:  # noqa: BLE001 - ogni encoder puo' fallire a modo suo
         sync_report.pop("audio_invariato_durante_la_run", None)
@@ -898,6 +902,25 @@ def _prepara_cartella_lezione(args: Any) -> None:
     log.info("   [Lezione] Cartella della lezione: %s", cartella)
 
 
+def _lingua_sottotitoli(lang: object) -> str:
+    """Tag ISO 639-2 della traccia sottotitoli (``ita`` se non riconosciuto)."""
+    from sottotitoli import codice_lingua_sottotitoli
+
+    return codice_lingua_sottotitoli(str(lang or "ita"))
+
+
+def _sottotitoli_dal_video(
+    words: Sequence[Mapping[str, Any]], durations: Sequence[float]
+) -> str:
+    """Il testo ``.srt`` della sequenza mostrata: una fonte per file e MP4."""
+    from sottotitoli import srt_da_parole
+
+    inizio = 0.0
+    for durata in durations:
+        inizio += float(durata)
+    return srt_da_parole(list(words), durata=inizio)
+
+
 def _capitoli_dal_video(
     slide_ids: Sequence[int],
     durations: Sequence[float],
@@ -927,16 +950,13 @@ def _scrivi_file_accessori(
     slide_texts: Sequence[str],
 ) -> None:
     """Scrive ``<video>.srt`` e ``<video>.capitoli.txt`` accanto al video."""
-    from sottotitoli import formatta_capitoli, nomi_file_accessori, srt_da_parole
+    from sottotitoli import formatta_capitoli, nomi_file_accessori
 
     out = Path(output_path)
     capitoli = _capitoli_dal_video(slide_ids, durations, slide_texts)
-    inizio = 0.0
-    for durata in durations:
-        inizio += float(durata)
     percorso_srt, percorso_capitoli = nomi_file_accessori(out)
     try:
-        srt = srt_da_parole(list(words), durata=inizio)
+        srt = _sottotitoli_dal_video(words, durations)
         if srt:
             atomic_write_text(percorso_srt, srt)
             log.info("   Sottotitoli: %s", percorso_srt.name)
@@ -6315,6 +6335,8 @@ def _main_impl(argv: list | None = None) -> None:
             encoder_out=encoder_video_effettivo,
             reused_out=video_riutilizzato,
             capitoli=_capitoli_dal_video(slide_ids, durations, slide_texts or []),
+            sottotitoli=_sottotitoli_dal_video(words_raw or [], durations),
+            lingua_sottotitoli=_lingua_sottotitoli(getattr(args, "lang", "ita")),
         )
         # Il controllo prima del build non copre i minuti di encoding: il
         # podcast puo' essere sostituito mentre ffmpeg lavora, e il video
@@ -6451,6 +6473,8 @@ def _main_impl(argv: list | None = None) -> None:
                         reuse=not args.no_cache,
                         video_generato=True,
                         capitoli=_capitoli_dal_video(slide_ids, durations, slide_texts or []),
+                        sottotitoli=_sottotitoli_dal_video(words_raw or [], durations),
+                        lingua_sottotitoli=_lingua_sottotitoli(getattr(args, "lang", "ita")),
                     )
                     # Anche il SECONDO encoding puo' durare minuti: il controllo
                     # prima del build non copre la sostituzione del podcast

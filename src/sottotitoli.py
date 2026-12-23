@@ -319,3 +319,32 @@ def nomi_file_accessori(output_path: Path) -> tuple[Path, Path]:
         output_path.with_name(output_path.stem + ".srt"),
         output_path.with_name(output_path.stem + ".capitoli.txt"),
     )
+
+
+# Codici ISO 639-2 per la traccia sottotitoli dentro l'MP4: i lettori
+# mostrano "Italiano"/"Inglese" leggendo questo tag, non il nome del file.
+_LINGUE_MUX = {
+    "it": "ita",
+    "en": "eng",
+    "fr": "fra",
+    "de": "deu",
+    "es": "spa",
+    "pt": "por",
+}
+
+
+def codice_lingua_sottotitoli(lang: str) -> str:
+    """Codice a tre lettere per la traccia sottotitoli (``ita`` se non noto).
+
+    ``--lang`` puo' essere ``auto``, un codice a due lettere o una coppia
+    ``ita+eng``: per il tag della traccia si prende la prima lingua. Un
+    valore gia' a tre lettere resta com'e'; qualunque altra cosa ricade su
+    ``ita``, il default del progetto.
+    """
+    prima = str(lang or "").split("+", 1)[0].strip().lower()
+    if prima in _LINGUE_MUX:
+        return _LINGUE_MUX[prima]
+    lettere = "".join(ch for ch in prima if "a" <= ch <= "z")
+    if len(lettere) == 3:
+        return lettere
+    return "ita"

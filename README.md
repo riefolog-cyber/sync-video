@@ -113,7 +113,8 @@ crea `lezioni/nome/` con gli input copiati, video, riepilogo, sottotitoli, capit
 `python src/main.py --riepilogo-condivisibile` scrive `riepilogo_condiviso.html` senza percorsi, nomi dei file, titoli delle slide e trascrizione.
 Una run completa scrive anche `video_finale.srt` (sottotitoli) e `video_finale.capitoli.txt` (capitoli)
 accanto al video. Gli stessi capitoli sono incorporati nell'MP4 (menu dei capitoli di VLC/IINA/QuickTime,
-riconosciuti da YouTube): in console i percorsi di video e riepilogo sono cliccabili nei terminali che
+riconosciuti da YouTube) e i sottotitoli come **traccia disattivabile** (`mov_text`, tag lingua da `--lang`,
+attivabile dal lettore): in console i percorsi di video e riepilogo sono cliccabili nei terminali che
 supportano i link OSC 8 (Windows Terminal, VS Code, iTerm2).
 Se l'ASR storpia nomi del corso, un `glossario.txt` accanto al video (o nella radice del progetto) li
 corregge: un nome per riga (`Marcuse`), oppure `sbagliato -> giusto`; `--glossario FILE` ne indica un altro.

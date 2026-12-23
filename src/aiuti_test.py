@@ -97,7 +97,7 @@ def progetto_finto_accanto(cartella: str | Path) -> Path:
     Serve ai test che dipendono da "questo percorso NON e' nel progetto".
     Dove finisce il temp dipende dalla macchina: in una sandbox dove %TEMP%
     non e' scrivibile `tempfile.gettempdir()` ripiega sulla cwd, cioe' sul
-    progetto (vedi .gitignore, `/tmp*/`), quindi una cartella creata con
+    progetto (vedi .gitignore, `tmp*/`), quindi una cartella creata con
     `TemporaryDirectory()` nasce DENTRO il progetto vero e la guardia
     risponde per l'altro ramo — giusto anche quello, ma non quello che il
     test dichiara (batch 108: due test rossi per questo, non per il codice).

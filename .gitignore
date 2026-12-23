@@ -16,8 +16,9 @@ temp_slides/
 # Una cartella per lezione (--lezione): input copiati, video e cache locali.
 lezioni/
 # Se la cartella temporanea di sistema non e' scrivibile (sandbox, permessi),
-# tempfile.gettempdir() ripiega sulla cwd: i test lasciano cartelle tmp* qui.
-/tmp*/
+# tempfile.gettempdir() ripiega sulla cwd: i test lasciano cartelle tmp* qui
+# (o dentro src/, se il test gira con quella cartella di lavoro).
+tmp*/
 run.lock
 
 # Segreti

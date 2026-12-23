@@ -761,6 +761,8 @@ def _build_video_ffmpeg(
     encoder: str = "libx264",
     encoder_out: list[str] | None = None,
     capitoli: Sequence[tuple[float, str]] | None = None,
+    sottotitoli: str | None = None,
+    lingua_sottotitoli: str = "ita",
 ) -> None:
     """Assembla il video con il concat demuxer di ffmpeg.
 
@@ -786,6 +788,11 @@ def _build_video_ffmpeg(
     `capitoli`: lista ``(inizio, titolo)`` da scrivere come capitoli del
     contenitore MP4 (``-map_chapters``): i lettori li mostrano nel menu e
     YouTube li riconosce dopo l'upload. Stessa fonte del ``.capitoli.txt``.
+
+    `sottotitoli`: testo SRT da incorporare come traccia sottotitoli del
+    contenitore (``mov_text``, disattivabile dal lettore); e' lo stesso
+    contenuto del ``<video>.srt``. `lingua_sottotitoli` e' il tag ISO 639-2
+    della traccia (es. ``ita``).
     """
     audio = Path(audio_path)
     if not audio.exists():
@@ -831,6 +838,12 @@ def _build_video_ffmpeg(
             if ffmeta:
                 meta_capitoli = workdir / "capitoli.ffmeta"
                 meta_capitoli.write_text(ffmeta, encoding="utf-8")
+        # Traccia sottotitoli dentro l'MP4: stesso testo del file .srt, letto
+        # da ffmpeg come input aggiuntivo e codificato in `mov_text`.
+        file_sottotitoli: Path | None = None
+        if sottotitoli and str(sottotitoli).strip():
+            file_sottotitoli = workdir / "sottotitoli.srt"
+            file_sottotitoli.write_text(str(sottotitoli), encoding="utf-8")
         # Il temporaneo va creato DOPO la preparazione delle slide: se una PNG
         # e' corrotta e `_prepare_slides_for_concat` solleva, non resta un file
         # vuoto nella cartella dell'utente. Nome unico: due run non si pestano.
@@ -841,14 +854,27 @@ def _build_video_ffmpeg(
         tmp_out = Path(nome_tmp)
 
         def _comando(enc: str, copia_audio: bool) -> list[str]:
+            ingressi_extra: list[str] = []
+            mappature_extra: list[str] = []
+            if meta_capitoli is not None:
+                ingressi_extra += ["-i", str(meta_capitoli)]
+                mappature_extra += ["-map_chapters", "2"]
+            if file_sottotitoli is not None:
+                indice_sub = 2 + (1 if meta_capitoli is not None else 0)
+                ingressi_extra += ["-i", str(file_sottotitoli)]
+                mappature_extra += [
+                    "-map", f"{indice_sub}:s:0",
+                    "-c:s", "mov_text",
+                    "-metadata:s:s:0", f"language={lingua_sottotitoli}",
+                ]
             return [
                 "ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-nostdin",
                 "-progress", "pipe:1",
                 "-f", "concat", "-safe", "0", "-i", str(concat_path),
                 "-i", str(audio),
-                *(["-i", str(meta_capitoli)] if meta_capitoli is not None else []),
+                *ingressi_extra,
                 "-map", "0:v:0", "-map", "1:a:0",
-                *(["-map_chapters", "2"] if meta_capitoli is not None else []),
+                *mappature_extra,
                 *encoder_args(enc),
                 # NOTA: si usa il filtro fps (non -r): con il concat demuxer
                 # l'opzione di output -r produce overshoot di secondi sull'ultima
@@ -934,6 +960,8 @@ def build_video(
     encoder_out: list[str] | None = None,
     reused_out: list[bool] | None = None,
     capitoli: Sequence[tuple[float, str]] | None = None,
+    sottotitoli: str | None = None,
+    lingua_sottotitoli: str = "ita",
 ) -> None:
     """
     Assembla il video finale:
@@ -965,6 +993,8 @@ def build_video(
             tentativo riuscito), per il riepilogo "GPU/CPU" veritiero.
         capitoli: lista ``(inizio, titolo)`` da incorporare nell'MP4 come
             capitoli (solo motore ffmpeg). Entra anche nell'impronta di riuso.
+        sottotitoli: testo SRT da incorporare nell'MP4 come traccia
+            sottotitoli (solo motore ffmpeg), con tag ``lingua_sottotitoli``.
     """
     log.info("\n4. Generazione rapida del flusso video definitivo...")
 
@@ -1035,6 +1065,7 @@ def build_video(
         encoder,
         threads,
         capitoli=capitoli,
+        sottotitoli=sottotitoli,
     )
     # Senza un percorso audio la chiave non copre il CONTENUTO dell'audio:
     # due clip Distinti con le stesse slide davano "video riusato" e il
@@ -1071,10 +1102,10 @@ def build_video(
         # richiesto: il riepilogo deve dire quello che e' successo davvero.
         if encoder_out is not None:
             encoder_out[:] = ["libx264"]
-        if capitoli:
+        if capitoli or sottotitoli:
             log.info(
-                "   Capitoli: il motore MoviePy non li incorpora nel video; "
-                "restano nel file .capitoli.txt."
+                "   Capitoli/sottotitoli: il motore MoviePy non li incorpora nel video; "
+                "restano nei file .capitoli.txt e .srt."
             )
         _build_video_moviepy(slide_files, durations, audio_source, output_path, fps, threads, transition_duration)
     else:
@@ -1082,6 +1113,7 @@ def build_video(
         _build_video_ffmpeg(
             slide_files, durations, audio_path, output_path, fps, threads,
             encoder=encoder, encoder_out=encoder_out, capitoli=capitoli,
+            sottotitoli=sottotitoli, lingua_sottotitoli=lingua_sottotitoli,
         )
 
     log.info(
