@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Restyling "Meridiana": indice delle lezioni e riquadro dei tempi.
+"""Restyling (tema Inchiostro): indice delle lezioni e riquadro dei tempi.
 
 Verifica il contratto visivo nuovo senza un browser:
 - l'indice delle lezioni usa gli stessi token del riepilogo (contrasto WCAG
@@ -46,7 +46,7 @@ def _contrasto(a: str, b: str) -> float:
     return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
 
 
-class TestIndiceMeridiana(unittest.TestCase):
+class TestIndiceInchiostro(unittest.TestCase):
     def _temi(self) -> tuple[dict[str, str], dict[str, str]]:
         css = lezioni._CSS_INDICE
         scuro = _regola(css, ":root {")

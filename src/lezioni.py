@@ -98,34 +98,35 @@ def _nome_breve(nome: str, larghezza: int = 24) -> str:
 
 
 _CSS_INDICE = """
-/* Tema "Meridiana", gli stessi token del riepilogo: inchiostro blu e ottone,
-   luce dal tema di sistema, niente risorse esterne. Le schede si dispongono
-   da sole su una griglia che scende di colonna quando lo schermo si stringe. */
+/* Tema "Inchiostro", gli stessi token del riepilogo: carta chiara e inchiostro
+   caldo, filetti sottili e titoli in serif, luce dal tema di sistema, niente
+   risorse esterne. Le schede si dispongono da sole su una griglia che scende
+   di colonna quando lo schermo si stringe. */
 :root {
   color-scheme: dark light;
-  --bg: #0a1420;
-  --bg2: #101d2e;
-  --pannello: #14243a;
-  --pannello-alto: #1c3048;
-  --bordo: #2b4260;
-  --bordo2: #47678f;
-  --testo: #f3f6fa;
-  --tenue: #aebcd0;
-  --accento: #f2b441;
-  --accento2: #46d3c4;
-  --ok: #63e6a3;
-  --attesa: #f4cd6b;
-  --ok-sfondo: rgba(99, 230, 163, .14);
-  --attesa-sfondo: rgba(244, 205, 107, .14);
+  --bg: #100e0b;
+  --bg2: #17140f;
+  --pannello: #1d1913;
+  --pannello-alto: #262019;
+  --bordo: #40382c;
+  --bordo2: #6a5c48;
+  --testo: #f5f0e4;
+  --tenue: #c2b6a0;
+  --accento: #e9b44c;
+  --accento2: #7cc4c9;
+  --ok: #79d99a;
+  --attesa: #f0c860;
+  --ok-sfondo: rgba(121, 217, 154, .14);
+  --attesa-sfondo: rgba(240, 200, 96, .14);
 }
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #f6f8fc; --bg2: #eaeff8; --pannello: #ffffff; --pannello-alto: #f2f6fc;
-    --bordo: #d3dcea; --bordo2: #a3b3cc;
-    --testo: #0f1a2a; --tenue: #4c5b73;
-    --accento: #8a4a00; --accento2: #0d6c72;
-    --ok: #0a6a4b; --attesa: #7a5200;
-    --ok-sfondo: #e3f5ec; --attesa-sfondo: #fbf0d8;
+    --bg: #faf7f0; --bg2: #f2ecdf; --pannello: #ffffff; --pannello-alto: #f7f2e8;
+    --bordo: #ded4c1; --bordo2: #b0a288;
+    --testo: #1a1611; --tenue: #554e3f;
+    --accento: #a03a12; --accento2: #0e5f6b;
+    --ok: #14683f; --attesa: #7a5200;
+    --ok-sfondo: #e2f1e8; --attesa-sfondo: #f9efd9;
   }
 }
 * { box-sizing: border-box; }
@@ -133,46 +134,48 @@ body {
   margin: 0; padding: 34px 18px 56px; color: var(--testo);
   background-color: var(--bg);
   background-image: linear-gradient(180deg, var(--bg2), var(--bg) 420px);
-  font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+  font: 16px/1.58 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
   -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased;
 }
-main { max-width: 920px; margin: 0 auto; }
-.testa { margin: 0 0 22px; }
-.occhiello { margin: 0 0 10px; display: flex; align-items: center; gap: 8px; color: var(--accento);
-  font-size: .72rem; font-weight: 760; letter-spacing: .2em; text-transform: uppercase; }
-.marchio { flex: none; position: relative; display: inline-block; width: 16px; height: 16px;
-  border: 2px solid var(--accento); border-radius: 50%; }
-.marchio::before { content: ""; position: absolute; left: 50%; top: 50%; width: 2px; height: 6px;
-  margin: -6px 0 0 -1px; border-radius: 1px; background: var(--accento2);
-  transform-origin: 50% 100%; transform: rotate(35deg); }
-h1 { margin: 0 0 6px; font-size: clamp(1.7rem, 4vw, 2.2rem); letter-spacing: -.03em; font-weight: 840; }
+main { max-width: 900px; margin: 0 auto; }
+.testa { margin: 0 0 24px; padding-bottom: 14px; border-bottom: 3px double var(--bordo2); }
+.occhiello { margin: 0 0 8px; display: flex; align-items: center; gap: 8px; color: var(--accento);
+  font-size: .7rem; font-weight: 760; letter-spacing: .22em; text-transform: uppercase; }
+.marchio { flex: none; position: relative; display: inline-block; width: 15px; height: 15px;
+  background: linear-gradient(135deg, var(--accento), var(--accento2));
+  border-radius: 50% 50% 50% 3px; }
+.marchio::before { content: ""; position: absolute; left: 6px; top: 5px; width: 3px; height: 3px;
+  border-radius: 50%; background: var(--bg); }
+h1 { margin: 0 0 4px; font: 700 clamp(1.8rem, 4.2vw, 2.4rem)/1.06 ui-serif, "Iowan Old Style",
+    "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: -.02em; }
 .nota { margin: 0 0 4px; color: var(--tenue); }
 .legenda { margin: 0; color: var(--tenue); font-size: .84rem; }
 .lezioni { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
-.lezione { position: relative; display: flex; flex-direction: column; gap: 8px;
-  padding: 17px 18px 15px; border: 1px solid var(--bordo); border-radius: 12px;
-  background: linear-gradient(170deg, var(--pannello-alto), var(--pannello) 70%);
-  box-shadow: 0 8px 20px rgba(3, 8, 16, .18); }
-.lezione::before { content: ""; position: absolute; left: 18px; top: 0; width: 30px; height: 3px;
-  border-radius: 0 0 3px 3px; background: linear-gradient(90deg, var(--accento), var(--accento2)); }
-.lezione h2 { margin: 2px 0 0; font-size: 1.06rem; font-weight: 760; letter-spacing: -.01em;
+.lezione { position: relative; display: flex; flex-direction: column; gap: 7px;
+  padding: 16px 18px 14px; border: 1px solid var(--bordo); border-left: 3px solid var(--accento);
+  border-radius: 2px; background: var(--pannello); box-shadow: 0 1px 0 rgba(0, 0, 0, .25); }
+.lezione:hover { border-left-color: var(--accento2); background: var(--pannello-alto); }
+.lezione::before { content: ""; position: absolute; right: 12px; top: 12px; width: 6px; height: 6px;
+  background: var(--accento2); transform: rotate(45deg); opacity: .8; }
+.lezione h2 { margin: 0; padding-right: 16px; font: 700 1.08rem/1.25 ui-serif, "Iowan Old Style",
+    "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: -.01em;
   overflow-wrap: break-word; overflow-wrap: anywhere; }
 .quando { margin: 0; color: var(--tenue); font-size: .8rem; font-variant-numeric: tabular-nums; }
 .stato { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.badge { padding: 1px 9px; border-radius: 999px; font-size: .74rem; font-weight: 660;
+.badge { padding: 1px 8px; border-radius: 2px; font-size: .74rem; font-weight: 660;
   border: 1px solid currentColor; }
 .si { color: var(--ok); background: var(--ok-sfondo); }
 .no { color: var(--attesa); background: var(--attesa-sfondo); }
-.link { margin: 2px 0 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .9rem; }
+.link { margin: 3px 0 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .9rem; }
 a { color: var(--accento); font-weight: 640; text-underline-offset: 2px; }
-a:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; border-radius: 4px; }
-.vuoto { margin: 18px 0 0; padding: 16px 18px; border: 1px dashed var(--bordo2); border-radius: 12px;
+a:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; border-radius: 2px; }
+.vuoto { margin: 18px 0 0; padding: 15px 17px; border: 1px dashed var(--bordo2); border-radius: 2px;
   color: var(--tenue); }
 @media (max-width: 520px) {
   body { padding: 24px 14px 44px; }
-  .lezione { padding: 15px 15px 14px; }
+  .lezione { padding: 14px 15px 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
@@ -193,7 +196,7 @@ def indice_html(base_dir: Path) -> str:
 
     Autonoma: CSS in linea, nessun script e nessuna risorsa esterna. I nomi
     arrivano dal filesystem, quindi passano da ``html.escape`` e gli href da
-    ``quote``. Tema "Meridiana" come il riepilogo: gli stessi token, chiaro e
+    ``quote``. Tema "Inchiostro" come il riepilogo: gli stessi token, chiaro e
     scuro dal sistema, e la data dell'ultima modifica di ogni lezione.
     """
     voci = elenca(base_dir)
@@ -240,8 +243,8 @@ def indice_html(base_dir: Path) -> str:
         '<html lang="it">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         '<meta name="color-scheme" content="dark light">\n'
-        '<meta name="theme-color" content="#0a1420" media="(prefers-color-scheme: dark)">\n'
-        '<meta name="theme-color" content="#f6f8fc" media="(prefers-color-scheme: light)">\n'
+        '<meta name="theme-color" content="#100e0b" media="(prefers-color-scheme: dark)">\n'
+        '<meta name="theme-color" content="#faf7f0" media="(prefers-color-scheme: light)">\n'
         '<meta http-equiv="Content-Security-Policy" '
         "content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">\n"
         "<title>Lezioni · Sync Video</title>\n"
@@ -278,7 +281,7 @@ def scrivi_indice(base_dir: Path) -> Path | None:
 def formatta_elenco(base_dir: Path) -> str:
     """Testo pronto da stampare per ``--elenca-lezioni``.
 
-    Stesso riquadro del tema Meridiana usato da ``print_timing``: bordo verde
+    Stesso riquadro del tema Inchiostro usato da ``print_timing``: bordo verde
     mare, intestazione in evidenza, righe larghe esattamente ``ui.LARGHEZZA``
     anche coi colori accesi (i codici ANSI non contano).
     """

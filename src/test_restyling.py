@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Restyling "Faro": console e pagina con una sola identita' visiva.
+"""Restyling: console e pagina con una sola identita' visiva.
 
-Verifica il contratto visivo nuovo senza un browser:
+Verifica il contratto visivo senza un browser:
 - banner: doppio bordo, titolo in evidenza, riga di separazione interna,
   pallini sui dettagli, larghezza 66 rispettata anche coi colori accesi;
 - sezione: titolo in grassetto, testo identico a colori spenti;
-- pagina "Faro": marchio in CSS, theme-color allineato alla palette,
+- pagina: marchio in CSS, theme-color allineato alla palette,
   forced-colors per l'alto contrasto, skip link, nessuna risorsa esterna;
 - palette: contrasto WCAG >= 4.5 su testo, tenue, accento e stati in
   tutti i temi (scuro, chiaro, contrasto); nessuna variabile CSS morta.
@@ -139,7 +139,7 @@ class TestSezioneRestyling(unittest.TestCase):
         self.assertIn("…", riga)
 
 
-class TestPaletteFaro(unittest.TestCase):
+class TestPalettePagina(unittest.TestCase):
     def test_contrasto_minimo_sui_testi(self) -> None:
         scuro, chiaro = _temi()
         contrasto = _tema_contrasto()
