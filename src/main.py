@@ -923,6 +923,36 @@ def _sottotitoli_dal_video(
     return srt_da_parole(list(words), durata=inizio)
 
 
+def _scrivi_foglio_anteprime(
+    output_path: str | Path,
+    slide_ids: Sequence[int],
+    durations: Sequence[float],
+    slide_files: Sequence[str],
+) -> None:
+    """Scrive ``<video>.anteprime.png``: tutte le slide in una griglia.
+
+    Best-effort come gli altri accessori: un foglio mancante non deve mai
+    fermare la run. Il file porta il numero di slide e il minuto di inizio,
+    cosi' si controlla l'ordine del video senza aprirlo.
+    """
+    from anteprime import foglio_anteprime
+
+    out = Path(output_path)
+    destinazione = out.with_name(out.stem + ".anteprime.png")
+    try:
+        scritto = foglio_anteprime(
+            list(slide_files),
+            destinazione,
+            slide_ids=list(slide_ids),
+            durations=list(durations),
+        )
+    except Exception as e:  # noqa: BLE001 - accessorio: mai fatale
+        log.warning("   Foglio anteprime non scritto: %s", e)
+        return
+    if scritto is not None:
+        log.info("   Foglio anteprime: %s", ui.link(str(scritto), scritto))
+
+
 def _capitoli_dal_video(
     slide_ids: Sequence[int],
     durations: Sequence[float],
@@ -6643,6 +6673,7 @@ def _main_impl(argv: list | None = None) -> None:
                 )
 
         _scrivi_file_accessori(args.output_video, words_raw or [], slide_ids, durations, slide_texts or [])
+        _scrivi_foglio_anteprime(args.output_video, slide_ids, durations, slide_files)
         pipeline_progress.fase_completata(CACHE_DIR, "video", t_video + t_verify)
 
         # --- Riepilogo finale ---

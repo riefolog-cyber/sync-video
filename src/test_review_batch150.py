@@ -2,9 +2,8 @@
 """Batch 150: contratto del tema grafico (riepilogo e indice) e `quote` una volta.
 
 Verifica:
-- il tema "Blueprint" e' quello applicato: etichette monospaziate, filetti
-  tratteggiati, carta millimetrata; e nessun nome di tema vecchio rimasto nel
-  CSS o nella pagina;
+- il tema "Bosco" e' quello applicato: titoli in serif corsivo, forme morbide,
+  luce d'angolo; e nessun nome di tema vecchio rimasto nel CSS o nella pagina;
 - `_timeline` quota il nome del video UNA volta e non a ogni barra/orario
   (stesso href di `_href_tempo`, nome con spazi e parentesi compreso).
 """
@@ -20,34 +19,31 @@ import lezioni
 import riepilogo
 
 
-class TestTemaBlueprint(unittest.TestCase):
-    def test_riepilogo_blueprint(self) -> None:
+class TestTemaBosco(unittest.TestCase):
+    def test_riepilogo_bosco(self) -> None:
         css = riepilogo._CSS_RIEPILOGO
-        self.assertIn("/* \"Blueprint\"", css)
-        self.assertIn("--raggio: 2px;", css)
-        self.assertIn("font-family: ui-monospace, SFMono-Regular, Consolas", css)
-        self.assertNotIn("Bauhaus", css)
+        self.assertIn("/* \"Bosco\"", css)
+        self.assertIn("--raggio: 18px;", css)
+        self.assertIn("radial-gradient(", css)
+        self.assertNotIn("Blueprint", css)
 
-    def test_indice_blueprint(self) -> None:
+    def test_indice_bosco(self) -> None:
         css = lezioni._CSS_INDICE
-        self.assertIn("/* Tema \"Blueprint\"", css)
-        self.assertIn("border-bottom: 1px dashed var(--bordo2);", css)
-        self.assertIn("text-transform: uppercase;", css)
-        self.assertNotIn("Bauhaus", css)
+        self.assertIn("/* Tema \"Bosco\"", css)
+        self.assertIn("border-bottom: 1px solid var(--bordo2);", css)
+        self.assertIn("border-radius: 18px;", css)
+        self.assertNotIn("Blueprint", css)
 
     def test_pagina_senza_nomi_di_tema_vecchi(self) -> None:
         pagina = riepilogo.riepilogo_html({"segments": []}, "video_finale.mp4")
-        for vecchio in ("Bauhaus", "Inchiostro", "Meridiana", "Faro", "Aurora", "Prisma"):
+        for vecchio in ("Blueprint", "Bauhaus", "Inchiostro", "Meridiana", "Faro", "Aurora", "Prisma"):
             self.assertNotIn(vecchio, pagina)
 
-    def test_titolo_monospaziato_in_maiuscolo(self) -> None:
+    def test_titolo_serif_corsivo(self) -> None:
         pagina = riepilogo.riepilogo_html({}, "video_finale.mp4")
         self.assertRegex(
             pagina,
-            re.compile(
-                r"h1 \{[^}]*font-family: ui-monospace[^}]*text-transform: uppercase;",
-                re.S,
-            ),
+            re.compile(r"h1 \{ font: italic 600 [^}]*ui-serif", re.S),
         )
 
 
