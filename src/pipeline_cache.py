@@ -45,6 +45,9 @@ KEEP_CACHE_STEMS = frozenset(
         # Checkpoint di avanzamento della run (pipeline_progress): dice dove
         # si e' fermata la run precedente e non e' una cache orfana.
         "run_progress",
+        # Anteprime delle slide (data URI) per il riepilogo: le riusa
+        # --solo-riepilogo per riscrivere la pagina con le miniature.
+        "anteprime_slide",
     }
 )
 

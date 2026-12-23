@@ -18,7 +18,9 @@ from __future__ import annotations
 import html
 import json
 import math
+import re
 import time
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 from urllib.parse import quote
@@ -590,6 +592,8 @@ section[id] { scroll-margin-top: 96px; }
 .elenco tbody th { font-weight: 720; width: 3.2em; }
 .elenco tbody tr:last-child th, .elenco tbody tr:last-child td { border-bottom: 0; }
 .elenco td a { font-weight: 650; }
+.elenco td img.anteprima { display: block; width: 96px; height: auto;
+  border: 1px solid var(--bordo); border-radius: 2px; background: var(--pannello-alto); }
 .dubbi { margin: 0; padding-left: 22px; }
 .dubbi li { margin: 10px 0; }
 .dubbi li:last-child { margin-bottom: 0; }
@@ -782,6 +786,38 @@ def _esc_attr(valore: object) -> str:
     return html.escape(str(valore), quote=True)
 
 
+# Le anteprime delle slide viaggiano DENTRO la pagina come data URI: si
+# accetta solo un'immagine bitmap in base64 (niente SVG, che puo' portare
+# script, e niente schemi eseguibili), con un tetto di lunghezza per voce.
+_ANTEPRIMA_RE = re.compile(r"^data:image/(?:png|jpeg);base64,[A-Za-z0-9+/=]+$")
+_ANTEPRIMA_MAX_LEN = 200_000
+
+
+def _anteprime_valide(valore: object) -> dict[int, str]:
+    """Solo anteprime ``data:image/...;base64`` con chiave intera positiva."""
+    if not isinstance(valore, Mapping):
+        return {}
+    fuori: dict[int, str] = {}
+    for chiave, dato in valore.items():
+        if isinstance(chiave, bool):
+            continue
+        if isinstance(chiave, int):
+            numero = chiave
+        elif isinstance(chiave, str) and chiave.strip().isdigit():
+            numero = int(chiave.strip())
+        else:
+            continue
+        if numero <= 0:
+            continue
+        if (
+            isinstance(dato, str)
+            and len(dato) <= _ANTEPRIMA_MAX_LEN
+            and _ANTEPRIMA_RE.match(dato)
+        ):
+            fuori[numero] = dato
+    return fuori
+
+
 # Caratteri che non possono stare in un href costruito dal nome del video:
 # `:` (uno schema, es. `javascript:`), i separatori di percorso, gli apici, `#`,
 # `?` e `%`. Un frozenset si confronta con la stringa senza costruire set.
@@ -895,6 +931,7 @@ def _timeline(
     mentions_off: object,
     totale: float,
     nome_video: str = "",
+    anteprime: Mapping[int, str] | None = None,
 ) -> str:
     """La riga di tempo in SVG: barre, tacche degli annunci, asse dei minuti.
 
@@ -902,6 +939,10 @@ def _timeline(
     tempo, non "il 5% circa"), le tacche cadono al pixel giusto e la pagina
     stampa senza sorprese. Nessuno script: `<title>` nativo per l'hover.
     Se il nome del video e' sicuro, barre e orari aprono il video al minuto.
+
+    ``anteprime`` (facoltativo): data URI per numero di slide. Quando ci sono,
+    l'elenco in tabella guadagna la colonna con la miniatura di ogni pagina:
+    la sequenza si controlla a occhio senza aprire il video.
     """
     if not segmenti:
         return ""
@@ -909,6 +950,9 @@ def _timeline(
     larghezza = 1000.0
     scala = larghezza / durata_totale
     altezza = 54.0
+    mini = _anteprime_valide(anteprime)
+    con_anteprime = bool(mini)
+    colonna_anteprima = '<th scope="col">Anteprima</th>' if con_anteprime else ""
     nome_link = _nome_video_link(nome_video)
     # Il nome del video e' lo stesso per tutte le righe: `quote` si fa una
     # volta, non a ogni barra e a ogni orario (erano 2 chiamate per slide).
@@ -945,8 +989,18 @@ def _timeline(
             )
         else:
             orario = _esc(orario_testo)
+        cella_anteprima = ""
+        if con_anteprime:
+            dato = mini.get(numero)
+            if dato:
+                cella_anteprima = (
+                    f'<td><img class="anteprima" src="{_esc_attr(dato)}" alt="" '
+                    'width="96" height="54" loading="lazy"></td>'
+                )
+            else:
+                cella_anteprima = "<td></td>"
         righe_tabella.append(
-            f'<tr><th scope="row">{numero}</th><td>{orario}</td>'
+            f'<tr><th scope="row">{numero}</th>{cella_anteprima}<td>{orario}</td>'
             f"<td>{format_time(durata)}</td><td>{_esc(confine)}</td></tr>"
         )
         # Una barra non esce dal viewBox: con molte slide da pochi secondi la
@@ -1034,7 +1088,9 @@ def _timeline(
         '<span><span class="chiave attesa"></span>incerta</span>'
         "</p>"
         f'<details class="elenco"><summary>Elenco delle slide ({len(segmenti)})</summary>'
-        '<table><thead><tr><th scope="col">Slide</th><th scope="col">Inizio</th>'
+        '<table><thead><tr><th scope="col">Slide</th>'
+        f"{colonna_anteprima}"
+        '<th scope="col">Inizio</th>'
         '<th scope="col">Durata</th><th scope="col">Confine</th></tr></thead><tbody>'
         + "".join(righe_tabella)
         + "</tbody></table></details></section>"
@@ -1411,6 +1467,7 @@ def riepilogo_html(
     *,
     cache_dir: Path | None = None,
     condiviso: bool = False,
+    anteprime: Mapping[int, str] | None = None,
 ) -> str:
     """La pagina HTML del riepilogo: stessa sostanza del markdown, in una UI.
 
@@ -1419,12 +1476,16 @@ def riepilogo_html(
     font, script o immagine esterna: si apre offline, anche da una chiavetta),
     segue il tema chiaro/scuro di sistema e stampa bene. Ogni valore che
     arriva dal report passa da ``html.escape``. Con ``condiviso`` escono i
-    dati personali: percorsi, nomi dei file, titoli, trascrizione e allegati.
+    dati personali: percorsi, nomi dei file, titoli, trascrizione e allegati
+    (e anche le anteprime delle slide, che sono immagini del materiale).
     """
     if condiviso:
         report = _report_condiviso(report)
         nome_video = ""
         data = ""
+    # Le anteprime non entrano mai nella copia condivisibile: sono il
+    # contenuto delle slide, non un numero.
+    anteprime_valide = {} if condiviso else _anteprime_valide(anteprime)
     (
         segmenti,
         anchors,
@@ -1469,7 +1530,9 @@ def riepilogo_html(
     # I salti al minuto valgono solo se il video esiste e la pagina non e' condivisa.
     video_per_link = nome_video if (video_presente and not dry_run and not motivo and not condiviso) else ""
     if segmenti:
-        timeline = _timeline(segmenti, senza, mentions_off, totale, video_per_link)
+        timeline = _timeline(
+            segmenti, senza, mentions_off, totale, video_per_link, anteprime_valide
+        )
     else:
         # Nessun segmento (dry-run senza presentazione, report vecchio): la
         # colonna sinistra non resta con un buco, dice cosa manca.
@@ -1688,7 +1751,8 @@ barretta rossa è lo scarto rispetto a dove la slide appare.</p>
 <p><strong>«Cosa guardare a mano»</strong> elenca le uniche cose che chiedono un
 occhio umano: se è verde, non c'è niente da controllare.</p>
 <p>Sotto la riga di tempo, <strong>«Elenco delle slide»</strong> riporta per ogni
-pagina l'inizio, la durata e il tipo di confine, con l'eventuale verdetto.
+pagina l'inizio, la durata e il tipo di confine, con l'eventuale verdetto (e,
+quando la pagina nasce dalla run, anche la miniatura della slide).
 Un clic su una barra o su un orario apre il video a quel minuto.</p>
 <p>Il selettore del tema offre <strong>Contrasto</strong> per chi preferisce lettere
 e bordi piu' netti; in stampa la pagina usa sempre i colori chiari.</p>
@@ -1708,6 +1772,7 @@ def scrivi_riepilogo(
     video_presente: bool = True,
     cache_dir: Path | None = None,
     condiviso: bool = False,
+    anteprime: Mapping[int, str] | None = None,
 ) -> Path | None:
     """Scrive `riepilogo.html` (o `riepilogo_condiviso.html`) accanto al video.
 
@@ -1740,6 +1805,7 @@ def scrivi_riepilogo(
                 # con la run precedente non si puo' fare.
                 cache_dir=cache_dir,
                 condiviso=condiviso,
+                anteprime=anteprime,
             ),
         )
         log.info(
@@ -1751,6 +1817,22 @@ def scrivi_riepilogo(
     except Exception as e:  # noqa: BLE001 - cortesia: mai fatale
         log.warning("   Riepilogo non scritto (%s): %s", output_path.parent, e)
         return None
+
+
+def _anteprime_da_cache(cache_dir: Path) -> dict[int, str]:
+    """Le anteprime dell'ultima run salvate in cache, se ci sono.
+
+    Serve a ``--solo-riepilogo``: la pagina rigenerata dal solo report resta
+    con le miniature delle slide invece di perderle a ogni rigenerazione.
+    """
+    try:
+        from pipeline_cache import load_cache
+    except Exception:  # noqa: BLE001 - best-effort: la pagina si scrive lo stesso
+        return {}
+    dati = load_cache("anteprime_slide", cache_dir)
+    if not isinstance(dati, dict):
+        return {}
+    return _anteprime_valide(dati.get("anteprime"))
 
 
 def rigenera(cache_dir: Path, output_path: Path, *, condiviso: bool = False) -> int:
@@ -1776,6 +1858,7 @@ def rigenera(cache_dir: Path, output_path: Path, *, condiviso: bool = False) -> 
     # diverso ("assente dalla cartella"): sono due situazioni distinte.
     interrotto = bool(report.get("motivo_interruzione"))
     dry_run = bool(report.get("senza_video") or report.get("anteprima")) and not interrotto
+    anteprime = {} if condiviso else _anteprime_da_cache(cache_dir)
     return 0 if scrivi_riepilogo(
         report,
         output_path,
@@ -1783,4 +1866,5 @@ def rigenera(cache_dir: Path, output_path: Path, *, condiviso: bool = False) -> 
         video_presente=output_path.exists(),
         cache_dir=cache_dir,
         condiviso=condiviso,
+        anteprime=anteprime,
     ) is not None else 1

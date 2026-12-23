@@ -160,9 +160,12 @@ def _runner_predefinito(
     coda: deque[str] = deque(maxlen=_RIGHE_CODA)
     try:
         if proc.stdout is not None:
-            for riga in proc.stdout:
-                coda.append(riga.rstrip("\r\n"))
-                emetti(riga)
+            # `with`: il tubo si chiude appena finito di leggere, anche se il
+            # chiamante interrompe (prima restava aperto fino al GC).
+            with proc.stdout:
+                for riga in proc.stdout:
+                    coda.append(riga.rstrip("\r\n"))
+                    emetti(riga)
         return proc.wait(), list(coda)
     except BaseException:
         # Ctrl+C o errore durante la lettura: il figlio non resta orfano.

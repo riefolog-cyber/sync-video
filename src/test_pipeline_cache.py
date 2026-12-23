@@ -188,6 +188,7 @@ class TestKeepCacheStems(_CacheTemp):
                     "pin_overrides",
                     "embedding_model_check",
                     "run_progress",
+                    "anteprime_slide",
                 }
             ),
         )

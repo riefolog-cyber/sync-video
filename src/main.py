@@ -477,6 +477,7 @@ def _invalida_artefatti_run(
                 data=time.strftime("%d/%m/%Y"),
                 cache_dir=CACHE_DIR,
                 video_presente=(not senza_video) if video_presente is None else video_presente,
+                anteprime=getattr(_STATO_RUN, "anteprime", None),
             )
         except Exception as e:  # noqa: BLE001 - best-effort, l'abort va avanti
             log.debug("   Riepilogo non aggiornato dopo l'abort (%s).", e)
@@ -703,6 +704,7 @@ def _abort_senza_video(
             data=time.strftime("%d/%m/%Y"),
             cache_dir=CACHE_DIR,
             video_presente=video_generato,
+            anteprime=getattr(_STATO_RUN, "anteprime", None),
         )
     _abort(
         messaggio,
@@ -1890,6 +1892,59 @@ def _slide_files_per_verifica(
             mostrati[max(precedenti)] if precedenti else mostrati[min(mostrati)]
         )
     return risultato
+
+
+# Tetto alle anteprime nella pagina: il riepilogo si apre offline e viaggia per
+# email; con 100 slide a piena risoluzione sarebbe un file da decine di MB.
+ANTEPRIMA_LARGHEZZA = 160
+ANTEPRIME_MAX_BYTE = 400_000
+ANTEPRIME_MAX_SLIDE = 40
+
+
+def _anteprime_slide(
+    slide_files: Sequence[str],
+    slide_ids: Sequence[int],
+    *,
+    larghezza: int = ANTEPRIMA_LARGHEZZA,
+    max_byte: int = ANTEPRIME_MAX_BYTE,
+    max_slide: int = ANTEPRIME_MAX_SLIDE,
+) -> dict[int, str]:
+    """Anteprime JPEG in data URI per numero di slide (best-effort, con tetto).
+
+    Servono alla pagina del riepilogo per far VEDERE la slide di ogni riga
+    della timeline: con i soli numeri bisogna aprire il video per capire se la
+    sequenza e' quella giusta. Restano dentro l'HTML (nessun file esterno: la
+    CSP ammette ``img-src data:``), quindi si limitano in larghezza, in numero
+    e in peso totale: oltre i tetti le slide successive restano senza
+    anteprima. Una slide illeggibile si salta, un errore qui non ferma mai
+    la run.
+    """
+    try:
+        import base64
+        import io
+
+        from PIL import Image
+    except Exception:  # noqa: BLE001 - anteprime: mai fatali
+        return {}
+    fuori: dict[int, str] = {}
+    usati = 0
+    for percorso, numero in zip(slide_files, slide_ids, strict=False):
+        if len(fuori) >= max_slide:
+            break
+        try:
+            with Image.open(percorso) as img:
+                ridotta = img.convert("RGB")
+                ridotta.thumbnail((larghezza, larghezza))
+                buffer = io.BytesIO()
+                ridotta.save(buffer, format="JPEG", quality=60, optimize=True)
+        except Exception:  # noqa: BLE001 - una slide rotta si salta
+            continue
+        dato = "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+        if usati + len(dato) > max_byte:
+            break
+        fuori[int(numero)] = dato
+        usati += len(dato)
+    return fuori
 
 
 def _frame_check_video(
@@ -3994,6 +4049,9 @@ def _main_impl(argv: list | None = None) -> None:
     # sbagliato, il marker della run precedente resterebbe True e un abort
     # successivo ne conserverebbe i segmenti come se fossero della run nuova.
     _STATO_RUN.report_generato = False
+    # Anteprime delle slide per il riepilogo: si azzerano a ogni run, come il
+    # marcatore del report (una main() dopo l'altra nello stesso processo).
+    _STATO_RUN.anteprime = {}
     # Una main() di blocco (--tutte-le-lezioni) esce senza toccare il
     # checkpoint della cartella radice: il flag serve al finally di main().
     _STATO_RUN.batch = False
@@ -6110,6 +6168,15 @@ def _main_impl(argv: list | None = None) -> None:
                         durations, slide_ids, total_duration, verdicts
                     )["segments"]
 
+        # Anteprime delle slide per la pagina: calcolate UNA volta (miniature
+        # con tetto di peso), riusate da ogni scrittura del riepilogo di questa
+        # run e salvate in cache per --solo-riepilogo. Con --no-cache la
+        # cache non si tocca.
+        _anteprime = _anteprime_slide(slide_files, slide_ids)
+        _STATO_RUN.anteprime = _anteprime
+        if _anteprime and not args.no_cache:
+            _save_cache("anteprime_slide", {"anteprime": _anteprime})
+
         durations_prima_riparazione = list(durations)
 
         def _dubbi_annunci() -> list[dict[str, object]]:
@@ -6214,6 +6281,7 @@ def _main_impl(argv: list | None = None) -> None:
                 data=time.strftime("%d/%m/%Y"),
                 cache_dir=CACHE_DIR,
                 dry_run=True,
+                anteprime=_anteprime,
             )
             # Con zero dubbi si puliscono comunque le anteprime della run
             # precedente: il return non deve saltare la pulizia come fa la
@@ -6259,6 +6327,7 @@ def _main_impl(argv: list | None = None) -> None:
             data=time.strftime("%d/%m/%Y"),
             cache_dir=CACHE_DIR,
             dry_run=args.dry_run,
+            anteprime=_anteprime,
         )
 
         # --- Dry-run: fermati qui ---
@@ -6545,6 +6614,7 @@ def _main_impl(argv: list | None = None) -> None:
                     data=time.strftime("%d/%m/%Y"),
                     cache_dir=CACHE_DIR,
                     dry_run=args.dry_run,
+                    anteprime=_anteprime,
                 )
             if args.strict_sync and frame_check.get("incomplete"):
                 _abort(
@@ -6635,6 +6705,7 @@ def _main_impl(argv: list | None = None) -> None:
                 data=time.strftime("%d/%m/%Y"),
                 cache_dir=CACHE_DIR,
                 dry_run=args.dry_run,
+                anteprime=_anteprime,
             )
         else:
             # Nessun dubbio: le anteprime della run precedente non hanno piu'

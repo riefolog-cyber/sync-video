@@ -680,7 +680,13 @@ class TestCssSenzaZavorre(unittest.TestCase):
 
     def test_nessuna_classe_css_morta(self) -> None:
         pagine = [
-            riepilogo_html(self.RICCO, "video.mp4"),
+            # La prima pagina ha anche le anteprime delle slide: e' il caso che
+            # usa la classe `anteprima` (colonna miniature nella tabella).
+            riepilogo_html(
+                self.RICCO,
+                "video.mp4",
+                anteprime={1: "data:image/jpeg;base64,AAAA"},
+            ),
             riepilogo_html(self.VUOTO, "video.mp4", dry_run=True, video_presente=False),
             riepilogo_html(self.VUOTO, "video.mp4", video_presente=False),
             riepilogo_html(self.SOLO_FRAME, "video.mp4"),
