@@ -24,7 +24,7 @@ from collections.abc import Sequence
 from functools import lru_cache
 from glob import escape as glob_escape
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 from chunks import Word
 from config import (
@@ -306,18 +306,106 @@ def vocabolario_del_deck(slide_texts: Sequence[str], min_occorrenze: int = 2) ->
     return {k: v for k, v in conteggi.items() if v >= min_occorrenze}
 
 
+class Glossario(NamedTuple):
+    """Contenuto di ``glossario.txt``: nomi corretti e correzioni esplicite.
+
+    ``nomi``: grafie giuste dei nomi del corso (una per riga); entrano nel
+    vocabolario della correzione a una lettera, come i nomi del deck.
+    ``frasi``: coppie ``(parole sbagliate normalizzate, testo giusto)`` da
+    ``sbagliato -> giusto``: correzioni esplicite, con priorita' su tutto.
+    """
+
+    nomi: tuple[str, ...] = ()
+    frasi: tuple[tuple[tuple[str, ...], str], ...] = ()
+
+
+def leggi_glossario(percorso: Path) -> Glossario:
+    """Legge il glossario della lezione (``glossario.txt``).
+
+    Formato, una voce per riga (``#`` apre un commento)::
+
+        Marcel Proust
+        Heidegger
+        mark chiuse -> Marcuse
+
+    Una riga senza ``->`` e' un NOME CORRETTO; una riga con ``->`` e' una
+    correzione ESPLICITA di una frase (anche di piu' parole). Solleva
+    ValueError con riga e motivo: un glossario scritto male si ferma subito,
+    non cambia in silenzio una parola sbagliata.
+    """
+    try:
+        testo = Path(percorso).read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeError) as e:
+        raise ValueError(f"non riesco a leggere {Path(percorso).name}: {e}") from e
+    nomi: list[str] = []
+    frasi: list[tuple[tuple[str, ...], str]] = []
+    for numero, riga in enumerate(testo.splitlines(), start=1):
+        voce = riga.split("#", 1)[0].strip()
+        if not voce:
+            continue
+        if "->" in voce:
+            sbagliato, _, giusto = voce.partition("->")
+            parole = tuple(
+                pezzo for pezzo in (_norm_word(w) for w in sbagliato.split()) if pezzo
+            )
+            corretto = " ".join(giusto.split())
+            if not parole or not corretto:
+                raise ValueError(f"riga {numero}: atteso 'sbagliato -> giusto'")
+            frasi.append((parole, corretto))
+        else:
+            nome = " ".join(voce.split())
+            if not any(ch.isalpha() for ch in nome):
+                raise ValueError(f"riga {numero}: '{voce}' non e' un nome")
+            nomi.append(nome)
+    return Glossario(nomi=tuple(nomi), frasi=tuple(frasi))
+
+
+def _name_corrections_for(glossario: Glossario | None) -> dict[str, list[tuple[tuple[str, ...], str]]]:
+    """Frasi note indicizzate per PRIMA parola (glossario prima, poi dizionario).
+
+    L'indice evita di scandire tutte le frasi a ogni parola della trascrizione
+    (era O(parole x frasi)); con piu' frasi nel glossario il risparmio cresce.
+    """
+    frasi: tuple[tuple[tuple[str, ...], str], ...] = _NAME_CORRECTIONS
+    if glossario and glossario.frasi:
+        frasi = (*glossario.frasi, *_NAME_CORRECTIONS)
+    indice: dict[str, list[tuple[tuple[str, ...], str]]] = {}
+    for frase, corretta in frasi:
+        indice.setdefault(frase[0], []).append((frase, corretta))
+    return indice
+
+
+def _vocabolario_con_glossario(
+    vocabolario: dict[str, int] | None, glossario: Glossario | None
+) -> dict[str, int] | None:
+    """Vocabolario del deck + nomi del glossario (le stesse regole: parole >=4)."""
+    if not glossario or not glossario.nomi:
+        return vocabolario
+    unito: dict[str, int] = dict(vocabolario or {})
+    for nome in glossario.nomi:
+        for pezzo in nome.split():
+            chiave = _norm_word(pezzo)
+            if len(chiave) >= 4 and chiave not in unito:
+                unito[chiave] = 10**6  # grafia confermata dall'utente: priorita' alta
+    return unito
+
+
 def correct_transcript_names(
     words: list[Word],
     vocabolario: dict[str, int] | None = None,
     correzioni: list[str] | None = None,
+    glossario: Glossario | None = None,
 ) -> list[Word]:
     """Corregge i nomi propri sistematicamente storpiato dall'ASR.
 
-    Due fonti, in quest'ordine:
+    Tre fonti, in quest'ordine:
 
-    1. il dizionario noto (``_NAME_CORRECTIONS``): nomi che l'ASR sbaglia
+    1. il **glossario della lezione** (``glossario.txt``/``--glossario``, se
+       fornito): nomi scritti dall'utente e correzioni esplicite
+       ``sbagliato -> giusto``, con priorita' su tutto;
+    2. il dizionario noto (``_NAME_CORRECTIONS``): nomi che l'ASR sbaglia
        sempre, gia' corretti a mano;
-    2. il **vocabolario del deck** (se fornito): i nomi propri che il deck
+    3. il **vocabolario del deck** (se fornito): i nomi propri che il deck
        contiene davvero. Una parola della trascrizione che nel deck non c'e'
        e che sta a una lettera di distanza da un nome del deck viene
        corretta: e' il caso "sigmond" -> "sigmund" ma valido per QUALSIASI
@@ -343,6 +431,11 @@ def correct_transcript_names(
     """
     if not words:
         return words
+    # Nomi del glossario nel vocabolario (+ priorita'): la correzione a una
+    # lettera vale anche per loro; le frasi esplicite sono indicizzate per
+    # prima parola e controllate PRIMA del dizionario noto.
+    vocabolario = _vocabolario_con_glossario(vocabolario, glossario)
+    frasi_per_prima = _name_corrections_for(glossario)
     # Indice inverso per il vocabolario: parola trascritta -> nome del deck.
     correzioni_deck: dict[str, str] = {}
     if vocabolario:
@@ -388,8 +481,8 @@ def correct_transcript_names(
         # parola: 15.578 `all(...)` in una run). L'ordine di
         # `_NAME_CORRECTIONS` resta quello di priorita'.
         prima = _norm_word(words[i]["word"])
-        for phrase, correct in _NAME_CORRECTIONS:
-            if prima != phrase[0] or i + len(phrase) > n:
+        for phrase, correct in frasi_per_prima.get(prima, ()):
+            if i + len(phrase) > n:
                 continue
             if all(_norm_word(words[i + k]["word"]) == phrase[k] for k in range(1, len(phrase))):
                 first = dict(words[i])

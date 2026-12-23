@@ -115,6 +115,8 @@ Una run completa scrive anche `video_finale.srt` (sottotitoli) e `video_finale.c
 accanto al video. Gli stessi capitoli sono incorporati nell'MP4 (menu dei capitoli di VLC/IINA/QuickTime,
 riconosciuti da YouTube): in console i percorsi di video e riepilogo sono cliccabili nei terminali che
 supportano i link OSC 8 (Windows Terminal, VS Code, iTerm2).
+Se l'ASR storpia nomi del corso, un `glossario.txt` accanto al video (o nella radice del progetto) li
+corregge: un nome per riga (`Marcuse`), oppure `sbagliato -> giusto`; `--glossario FILE` ne indica un altro.
 
 La venv **riusa i modelli già scaricati** (cartella `.cache` e cache di HuggingFace): non riscarica nulla, e la prima run resta veloce. Dentro `.venv` `pip check` non segnala conflitti; nel Python globale ne convivono diversi (pacchetti di altri progetti).
 

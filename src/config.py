@@ -3756,6 +3756,15 @@ Esempi:
         "percorso indicato e mancante viene segnalato.",
     )
     parser.add_argument(
+        "--glossario",
+        dest="glossario",
+        default="",
+        help="File di glossario della lezione: nomi corretti uno per riga "
+        "(es. 'Marcuse') e correzioni esplicite 'sbagliato -> giusto'. "
+        "Senza questo flag si cerca glossario.txt nella radice del progetto; "
+        "un percorso indicato e mancante viene segnalato.",
+    )
+    parser.add_argument(
         "--fix-slide",
         dest="fix_slide",
         action="append",
@@ -4028,7 +4037,7 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
             flag
             for flag in (
                 "--pdf", "--audio", "--output", "--slides-dir",
-                "--timeline-override", "--fix-slide", "--log-file",
+                "--timeline-override", "--fix-slide", "--log-file", "--glossario",
             )
             if any(a == flag or a.startswith(flag + "=") for a in grezzi)
         )
@@ -4099,6 +4108,8 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
         args.audio = str(percorso_audio)
     if args.timeline_override:
         args.timeline_override = str(Path(args.timeline_override).expanduser())
+    if getattr(args, "glossario", ""):
+        args.glossario = str(Path(args.glossario).expanduser())
     args.output_video = BASE_DIR / Path(args.output).expanduser()
     args.slides_dir = BASE_DIR / Path(args.slides_dir).expanduser()
 

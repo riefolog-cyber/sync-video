@@ -266,9 +266,11 @@ from timeline_override import (
     override_su_ancore,
 )
 from transcription import (
+    Glossario,
     _write_raw_transcript,
     azzera_ripresa,
     correct_transcript_names,
+    leggi_glossario,
     raw_transcript_path,
     resolved_transcriber,
     retranscribe_zone,
@@ -792,6 +794,53 @@ def _percorso_override(indicato: str, output: Path) -> Path:
         return accanto
     nella_radice = BASE_DIR / "timeline_override.json"
     return nella_radice if nella_radice.exists() else accanto
+
+
+def _carica_glossario(indicato: str, *, accanto: Path | None = None) -> Glossario:
+    """Glossario della lezione: ``--glossario FILE`` oppure ``glossario.txt``.
+
+    Un percorso indicato e mancante, o un file scritto male, fermano l'avvio
+    con un messaggio chiaro (come un override invalido): correggere i nomi con
+    un glossario rotto, in silenzio, e' peggio che non averlo. Un
+    ``glossario.txt`` trovato per caso e illeggibile si segnala e si ignora:
+    e' un aiuto, non un requisito della run.
+
+    Senza flag si cerca accanto al video (la cartella della lezione, con
+    ``--lezione``) e poi nella radice del progetto, come per
+    ``timeline_override.json``.
+    """
+    percorso: Path | None = None
+    if indicato:
+        candidato = Path(indicato)
+        percorso = candidato if candidato.is_absolute() else BASE_DIR / candidato
+        if not percorso.is_file():
+            log.error("\n❌ Glossario non trovato: %s", percorso)
+            sys.exit(2)
+    else:
+        candidati = ([accanto / "glossario.txt"] if accanto is not None else []) + [
+            BASE_DIR / "glossario.txt"
+        ]
+        for candidato in candidati:
+            if candidato.is_file():
+                percorso = candidato
+                break
+        if percorso is None:
+            return Glossario()
+    try:
+        glossario = leggi_glossario(percorso)
+    except (OSError, ValueError) as e:
+        if indicato:
+            log.error("\n❌ Glossario non valido (%s): %s", percorso.name, e)
+            sys.exit(2)
+        log.warning("   Glossario ignorato (%s): %s", percorso.name, e)
+        return Glossario()
+    log.info(
+        "   [Glossario] %s: %d nome/i, %d correzione/i esplicita/e.",
+        percorso.name,
+        len(glossario.nomi),
+        len(glossario.frasi),
+    )
+    return glossario
 
 
 def _prepara_cartella_lezione(args: Any) -> None:
@@ -3201,6 +3250,7 @@ def _recover_anchor_zones(
     *,
     vocabolario_nomi: dict[str, int] | None = None,
     correzioni_nomi: list[str] | None = None,
+    glossario: Glossario | None = None,
 ) -> ZoneRecovery:
     """Ritrascrive le zone cieche e restituisce le ancore che ne tornano.
 
@@ -3368,7 +3418,9 @@ def _recover_anchor_zones(
         if not nuove:
             continue  # fallimento transiente: NON segnare la zona come tentata
         impronte.append(impronte_per_zona[(lo, hi)])
-        nuove = correct_transcript_names(nuove, vocabolario_nomi, correzioni_nomi)
+        nuove = correct_transcript_names(
+            nuove, vocabolario_nomi, correzioni_nomi, glossario=glossario
+        )
         words = sorted(
             [w for w in words if not (lo <= float(w["start"]) <= hi)] + nuove,
             key=lambda w: float(w["start"]),
@@ -3403,6 +3455,7 @@ def _deferred_zone_recovery(
     *,
     vocabolario_nomi: dict[str, int] | None = None,
     correzioni_nomi: list[str] | None = None,
+    glossario: Glossario | None = None,
 ) -> ZoneRecovery:
     """Il recupero delle zone cieche rifatto quando era stato differito.
 
@@ -3432,6 +3485,7 @@ def _deferred_zone_recovery(
         zones_tentate=zones_tentate,
         vocabolario_nomi=vocabolario_nomi,
         correzioni_nomi=correzioni_nomi,
+        glossario=glossario,
     )
 
 
@@ -4587,6 +4641,13 @@ def _main_impl(argv: list | None = None) -> None:
         # --- Fase 2: Trascrizione (con cache) ---
         t_phase_start = time.time()
         pipeline_progress.fase_iniziata(CACHE_DIR, "trascrizione", indice=2, totale=4)
+        # Glossario della lezione (--glossario o glossario.txt): nomi e
+        # correzioni esplicite dell'utente, usati da TUTTE le correzioni nomi
+        # della run (veloce, zone ritrascritte, beam accurato).
+        _glossario = _carica_glossario(
+            str(getattr(args, "glossario", "") or ""),
+            accanto=Path(args.output_video).parent,
+        )
 
         # Impronte delle zone cieche gia' ritrascritte: una zona con lo stesso
         # contenuto non viene ritrascritta di nuovo (costa ~25s e dà lo stesso
@@ -4717,7 +4778,7 @@ def _main_impl(argv: list | None = None) -> None:
         _vocabolario_nomi = vocabolario_del_deck(slide_texts)
         if words_raw:
             words_raw = correct_transcript_names(
-                words_raw, _vocabolario_nomi, _correzioni_nomi
+                words_raw, _vocabolario_nomi, _correzioni_nomi, glossario=_glossario
             )
 
         # Scelte fatte dalla run che finiscono in sync_report.json (es.
@@ -4822,6 +4883,7 @@ def _main_impl(argv: list | None = None) -> None:
                 zones_tentate=_zones_tentate,
                 vocabolario_nomi=_vocabolario_nomi,
                 correzioni_nomi=_correzioni_nomi,
+                glossario=_glossario,
             )
             words_raw, flow_anchors = _zones.words, _zones.anchors
             _gap_seconds = _zones.seconds
@@ -4911,7 +4973,7 @@ def _main_impl(argv: list | None = None) -> None:
                 # cosi' il confronto A/B misura il beam, non un trattamento
                 # diverso delle due trascrizioni.
                 words_raw = correct_transcript_names(
-                    accurate_words, _vocabolario_nomi, _correzioni_nomi
+                    accurate_words, _vocabolario_nomi, _correzioni_nomi, glossario=_glossario
                 )
                 chiave_parole_effettiva = cache_key_transcript_accurate
             # Le ancore vanno ricercate nel testo nuovo: una trascrizione più
@@ -5013,6 +5075,7 @@ def _main_impl(argv: list | None = None) -> None:
                             zones_tentate=_zones_tentate,
                             vocabolario_nomi=_vocabolario_nomi,
                             correzioni_nomi=_correzioni_nomi,
+                            glossario=_glossario,
                         )
                         words_raw, flow_anchors = _zones.words, _zones.anchors
                         _gap_seconds += _zones.seconds
