@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Tema di console "Inchiostro": un banner, una palette, una larghezza.
+"""Tema di console "Bauhaus": un banner, una palette, una larghezza.
 
 La "UI" di questo programma e' cio' che si legge in console: l'intestazione
 della run, i riquadri del riepilogo tempi e il banner dei launcher `.bat`.
 Qui c'e' una sola geometria — 66 colonne, entra in un cmd 80x25 — e una sola
-palette, la stessa della pagina `riepilogo.html` (ambra e acqua su inchiostro
-caldo).
+palette, la stessa della pagina `riepilogo.html` (giallo e blu su nero).
 
 Regole:
 
@@ -36,7 +35,7 @@ RESET = "\033[0m"
 GRASSETTO = "\033[1m"
 GRIGIO = "\033[90m"
 CIANO = "\033[96m"
-# Titolo del banner: ambra luminosa del tema Inchiostro, stacca dal bordo acqua
+# Titolo del banner: giallo luminoso del tema Bauhaus, stacca dal bordo blu
 # anche su console con palette scura.
 CHIARO = "\033[93m"
 # Usati dal formatter del log (config._LivelloColorato) e dagli esiti di

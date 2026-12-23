@@ -98,80 +98,78 @@ def _nome_breve(nome: str, larghezza: int = 24) -> str:
 
 
 _CSS_INDICE = """
-/* Tema "Inchiostro", gli stessi token del riepilogo: carta chiara e inchiostro
-   caldo, filetti sottili e titoli in serif, luce dal tema di sistema, niente
-   risorse esterne. Le schede si dispongono da sole su una griglia che scende
-   di colonna quando lo schermo si stringe. */
+/* Tema "Bauhaus", gli stessi token del riepilogo: blocchi netti, bordi spessi
+   e ombre piene, primari rosso/blu; luce dal tema di sistema, niente risorse
+   esterne. Le schede si dispongono da sole su una griglia che scende di
+   colonna quando lo schermo si stringe. */
 :root {
   color-scheme: dark light;
-  --bg: #100e0b;
-  --bg2: #17140f;
-  --pannello: #1d1913;
-  --pannello-alto: #262019;
-  --bordo: #40382c;
-  --bordo2: #6a5c48;
-  --testo: #f5f0e4;
-  --tenue: #c2b6a0;
-  --accento: #e9b44c;
-  --accento2: #7cc4c9;
-  --ok: #79d99a;
-  --attesa: #f0c860;
-  --ok-sfondo: rgba(121, 217, 154, .14);
-  --attesa-sfondo: rgba(240, 200, 96, .14);
+  --bg: #0d0d0d;
+  --bg2: #141414;
+  --pannello: #1b1b1b;
+  --pannello-alto: #242424;
+  --bordo: #3a3a3a;
+  --bordo2: #6b6b6b;
+  --testo: #f4f1e8;
+  --tenue: #b8b2a6;
+  --accento: #ffc233;
+  --accento2: #6fb8ff;
+  --ok: #6fdc98;
+  --attesa: #ffc233;
+  --ok-sfondo: rgba(111, 220, 152, .14);
+  --attesa-sfondo: rgba(255, 194, 51, .14);
 }
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #faf7f0; --bg2: #f2ecdf; --pannello: #ffffff; --pannello-alto: #f7f2e8;
-    --bordo: #ded4c1; --bordo2: #b0a288;
-    --testo: #1a1611; --tenue: #554e3f;
-    --accento: #a03a12; --accento2: #0e5f6b;
-    --ok: #14683f; --attesa: #7a5200;
-    --ok-sfondo: #e2f1e8; --attesa-sfondo: #f9efd9;
+    --bg: #f2efe8; --bg2: #e7e2d6; --pannello: #ffffff; --pannello-alto: #f7f4ec;
+    --bordo: #262626; --bordo2: #a9a294;
+    --testo: #141210; --tenue: #4d483f;
+    --accento: #c22e12; --accento2: #1c4f9c;
+    --ok: #0f6b3d; --attesa: #7a5200;
+    --ok-sfondo: #e0f0e6; --attesa-sfondo: #f8eed7;
   }
 }
 * { box-sizing: border-box; }
 body {
   margin: 0; padding: 34px 18px 56px; color: var(--testo);
   background-color: var(--bg);
-  background-image: linear-gradient(180deg, var(--bg2), var(--bg) 420px);
-  font: 16px/1.58 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+  background-image: linear-gradient(160deg, var(--bg2), var(--bg) 420px);
+  font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
   -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased;
 }
 main { max-width: 900px; margin: 0 auto; }
-.testa { margin: 0 0 24px; padding-bottom: 14px; border-bottom: 3px double var(--bordo2); }
+.testa { margin: 0 0 24px; padding-bottom: 14px; border-bottom: 6px solid var(--bordo); }
 .occhiello { margin: 0 0 8px; display: flex; align-items: center; gap: 8px; color: var(--accento);
-  font-size: .7rem; font-weight: 760; letter-spacing: .22em; text-transform: uppercase; }
+  font-size: .7rem; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; }
 .marchio { flex: none; position: relative; display: inline-block; width: 15px; height: 15px;
-  background: linear-gradient(135deg, var(--accento), var(--accento2));
-  border-radius: 50% 50% 50% 3px; }
-.marchio::before { content: ""; position: absolute; left: 6px; top: 5px; width: 3px; height: 3px;
-  border-radius: 50%; background: var(--bg); }
-h1 { margin: 0 0 4px; font: 700 clamp(1.8rem, 4.2vw, 2.4rem)/1.06 ui-serif, "Iowan Old Style",
-    "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: -.02em; }
+  background: var(--accento); }
+.marchio::before { content: ""; position: absolute; right: -3px; bottom: -3px; width: 8px; height: 8px;
+  border-radius: 50%; background: var(--accento2); }
+h1 { margin: 0 0 4px; font-size: clamp(1.7rem, 4.2vw, 2.3rem); line-height: 1.03;
+  letter-spacing: -.03em; font-weight: 900; text-transform: uppercase; }
 .nota { margin: 0 0 4px; color: var(--tenue); }
 .legenda { margin: 0; color: var(--tenue); font-size: .84rem; }
 .lezioni { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
 .lezione { position: relative; display: flex; flex-direction: column; gap: 7px;
-  padding: 16px 18px 14px; border: 1px solid var(--bordo); border-left: 3px solid var(--accento);
-  border-radius: 2px; background: var(--pannello); box-shadow: 0 1px 0 rgba(0, 0, 0, .25); }
-.lezione:hover { border-left-color: var(--accento2); background: var(--pannello-alto); }
-.lezione::before { content: ""; position: absolute; right: 12px; top: 12px; width: 6px; height: 6px;
-  background: var(--accento2); transform: rotate(45deg); opacity: .8; }
-.lezione h2 { margin: 0; padding-right: 16px; font: 700 1.08rem/1.25 ui-serif, "Iowan Old Style",
-    "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: -.01em;
-  overflow-wrap: break-word; overflow-wrap: anywhere; }
+  padding: 15px 17px 14px; border: 2px solid var(--bordo); background: var(--pannello);
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, .28); transition: box-shadow .16s; }
+.lezione:hover { box-shadow: 4px 4px 0 var(--accento); background: var(--pannello-alto); }
+.lezione::before { content: ""; position: absolute; right: 11px; top: 11px; width: 10px; height: 10px;
+  border-radius: 50%; background: var(--accento2); }
+.lezione h2 { margin: 0; padding-right: 18px; font-size: 1.04rem; line-height: 1.25; font-weight: 820;
+  letter-spacing: -.01em; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .quando { margin: 0; color: var(--tenue); font-size: .8rem; font-variant-numeric: tabular-nums; }
 .stato { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.badge { padding: 1px 8px; border-radius: 2px; font-size: .74rem; font-weight: 660;
-  border: 1px solid currentColor; }
+.badge { padding: 1px 8px; font-size: .74rem; font-weight: 700;
+  border: 2px solid currentColor; }
 .si { color: var(--ok); background: var(--ok-sfondo); }
 .no { color: var(--attesa); background: var(--attesa-sfondo); }
 .link { margin: 3px 0 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .9rem; }
-a { color: var(--accento); font-weight: 640; text-underline-offset: 2px; }
-a:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; border-radius: 2px; }
-.vuoto { margin: 18px 0 0; padding: 15px 17px; border: 1px dashed var(--bordo2); border-radius: 2px;
+a { color: var(--accento); font-weight: 700; text-underline-offset: 2px; }
+a:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; }
+.vuoto { margin: 18px 0 0; padding: 15px 17px; border: 2px dashed var(--bordo2);
   color: var(--tenue); }
 @media (max-width: 520px) {
   body { padding: 24px 14px 44px; }
@@ -196,7 +194,7 @@ def indice_html(base_dir: Path) -> str:
 
     Autonoma: CSS in linea, nessun script e nessuna risorsa esterna. I nomi
     arrivano dal filesystem, quindi passano da ``html.escape`` e gli href da
-    ``quote``. Tema "Inchiostro" come il riepilogo: gli stessi token, chiaro e
+    ``quote``. Tema "Bauhaus" come il riepilogo: gli stessi token, chiaro e
     scuro dal sistema, e la data dell'ultima modifica di ogni lezione.
     """
     voci = elenca(base_dir)
@@ -243,8 +241,8 @@ def indice_html(base_dir: Path) -> str:
         '<html lang="it">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         '<meta name="color-scheme" content="dark light">\n'
-        '<meta name="theme-color" content="#100e0b" media="(prefers-color-scheme: dark)">\n'
-        '<meta name="theme-color" content="#faf7f0" media="(prefers-color-scheme: light)">\n'
+        '<meta name="theme-color" content="#0d0d0d" media="(prefers-color-scheme: dark)">\n'
+        '<meta name="theme-color" content="#f2efe8" media="(prefers-color-scheme: light)">\n'
         '<meta http-equiv="Content-Security-Policy" '
         "content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">\n"
         "<title>Lezioni · Sync Video</title>\n"
@@ -281,7 +279,7 @@ def scrivi_indice(base_dir: Path) -> Path | None:
 def formatta_elenco(base_dir: Path) -> str:
     """Testo pronto da stampare per ``--elenca-lezioni``.
 
-    Stesso riquadro del tema Inchiostro usato da ``print_timing``: bordo verde
+    Stesso riquadro del tema Bauhaus usato da ``print_timing``: bordo verde
     mare, intestazione in evidenza, righe larghe esattamente ``ui.LARGHEZZA``
     anche coi colori accesi (i codici ANSI non contano).
     """

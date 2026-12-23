@@ -71,9 +71,10 @@ def _probe_video(out: Path) -> str:
                 capture_output=True,
                 text=True,
                 check=False,
+                timeout=_FFMPEG_TIMEOUT,
             )
-        except OSError:
-            pass  # binario trovato ma non eseguibile: si ripiega su ffmpeg
+        except (OSError, subprocess.TimeoutExpired):
+            pass  # binario trovato ma non eseguibile, o probe appeso: si ripiega su ffmpeg
         else:
             if esito.returncode == 0 and (esito.stdout or "").strip():
                 return esito.stdout or ""
@@ -83,10 +84,12 @@ def _probe_video(out: Path) -> str:
             capture_output=True,
             text=True,
             check=False,
+            timeout=_FFMPEG_TIMEOUT,
         )
-    except OSError:
-        # Ne' ffprobe ne' ffmpeg: non e' un difetto del programma, e il
-        # controllo deve poter riportare "no probe" invece di esplodere.
+    except (OSError, subprocess.TimeoutExpired):
+        # Ne' ffprobe ne' ffmpeg (o probe appeso): non e' un difetto del
+        # programma, e il controllo deve poter riportare "no probe" invece di
+        # esplodere.
         return ""
     testo = (esito.stderr or "") + (esito.stdout or "")
     # Il fourcc ("0x31637661") contiene uno "0x..." che la regex delle
@@ -161,6 +164,9 @@ _MYPY_TIMEOUT = 240
 # tetto esterno: un mypy appeso sulla prima piattaforma faceva morire il passo
 # per timeout del genitore, e il messaggio "TIMEOUT: mypy..." delle altre due
 # non arrivava mai. `test_controlli` verifica che la somma resti sotto il tetto.
+# Stesso principio per i probe e i video di prova: un ffmpeg/ffprobe appeso
+# (driver rotto, lavfi lento) non deve tenere ferma la diagnostica per sempre.
+_FFMPEG_TIMEOUT = 60
 
 
 def _mypy_cross_platform() -> bool:
@@ -305,11 +311,13 @@ def main() -> int:
             ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
              "-i", "testsrc=size=640x360:rate=5:duration=1", "-frames:v", "1", str(png)],
             check=True,
+            timeout=_FFMPEG_TIMEOUT,
         )
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
              "-i", "sine=frequency=440:duration=2", str(aud)],
             check=True,
+            timeout=_FFMPEG_TIMEOUT,
         )
         for enc in hw.choose_video_encoder("intel", hw.ffmpeg_encoders()), "libx264":
             out = tmp / f"{enc}.mp4"
@@ -364,11 +372,13 @@ def main() -> int:
             ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
              "-i", "testsrc=size=640x360:rate=5:duration=1", "-frames:v", "1", str(png2)],
             check=True,
+            timeout=_FFMPEG_TIMEOUT,
         )
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
              "-i", "sine=frequency=440:duration=2", str(aud2)],
             check=True,
+            timeout=_FFMPEG_TIMEOUT,
         )
         tentativi: list[str] = []
         originale = video._run_ffmpeg

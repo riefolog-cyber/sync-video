@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Batch 150: tema Inchiostro (riepilogo e indice) e `quote` una volta sola.
+"""Batch 150: contratto del tema grafico (riepilogo e indice) e `quote` una volta.
 
 Verifica:
-- il tema "Inchiostro" e' davvero quello applicato: titoli in serif, testatina
-  a doppio filetto sul riepilogo e sull'indice, e nessun nome di tema vecchio
-  rimasto nei commenti delle due pagine;
+- il tema "Bauhaus" e' quello applicato: titoli in maiuscolo pesante, blocco
+  colorato in cima al hero, testatina spessa sull'indice, e nessun nome di
+  tema vecchio rimasto nel CSS o nella pagina;
 - `_timeline` quota il nome del video UNA volta e non a ogni barra/orario
   (stesso href di `_href_tempo`, nome con spazi e parentesi compreso).
 """
 
 from __future__ import annotations
 
+import re
 import unittest
 from unittest import mock
 from urllib.parse import quote
@@ -19,30 +20,32 @@ import lezioni
 import riepilogo
 
 
-class TestTemaInchiostro(unittest.TestCase):
-    def test_riepilogo_editoriale(self) -> None:
+class TestTemaBauhaus(unittest.TestCase):
+    def test_riepilogo_a_blocchi(self) -> None:
         css = riepilogo._CSS_RIEPILOGO
-        self.assertIn("/* \"Inchiostro\"", css)
-        self.assertIn("ui-serif", css)
-        self.assertIn("border-top: 4px double var(--accento);", css)
-        self.assertIn("--raggio: 4px;", css)
-        self.assertNotIn("Meridiana", css)
+        self.assertIn("/* \"Bauhaus\"", css)
+        self.assertIn("border-top: 10px solid var(--accento);", css)
+        self.assertIn("--raggio: 0px;", css)
+        self.assertNotIn("Inchiostro", css)
 
-    def test_indice_editoriale(self) -> None:
+    def test_indice_a_blocchi(self) -> None:
         css = lezioni._CSS_INDICE
-        self.assertIn("/* Tema \"Inchiostro\"", css)
-        self.assertIn("ui-serif", css)
-        self.assertIn("border-bottom: 3px double var(--bordo2);", css)
-        self.assertNotIn("Meridiana", css)
+        self.assertIn("/* Tema \"Bauhaus\"", css)
+        self.assertIn("border-bottom: 6px solid var(--bordo);", css)
+        self.assertIn("text-transform: uppercase;", css)
+        self.assertNotIn("Inchiostro", css)
 
     def test_pagina_senza_nomi_di_tema_vecchi(self) -> None:
         pagina = riepilogo.riepilogo_html({"segments": []}, "video_finale.mp4")
-        for vecchio in ("Meridiana", "Faro", "Aurora", "Prisma"):
+        for vecchio in ("Inchiostro", "Meridiana", "Faro", "Aurora", "Prisma"):
             self.assertNotIn(vecchio, pagina)
 
-    def test_titolo_in_serif_sulla_pagina(self) -> None:
+    def test_titolo_in_maiuscolo_pesante(self) -> None:
         pagina = riepilogo.riepilogo_html({}, "video_finale.mp4")
-        self.assertRegex(pagina, r"h1 \{ font: 700 [^}]*ui-serif")
+        self.assertRegex(
+            pagina,
+            re.compile(r"h1 \{[^}]*font-weight: 900; text-transform: uppercase;", re.S),
+        )
 
 
 class TestQuoteUnaVoltaSola(unittest.TestCase):
