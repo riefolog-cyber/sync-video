@@ -1995,6 +1995,28 @@ def _slide_files_per_verifica(
 ANTEPRIMA_LARGHEZZA = 160
 ANTEPRIME_MAX_BYTE = 400_000
 ANTEPRIME_MAX_SLIDE = 40
+# Oltre questi pixel una slide non e' un'immagine di presentazione ma un
+# possibile "decompression bomb" (un PNG che si apre in decine di MB di
+# memoria): si salta PRIMA di convertirla, leggendo solo l'intestazione.
+ANTEPRIME_MAX_PIXEL = 60_000_000
+
+
+def _firme_slide(
+    slide_files: Sequence[str], slide_ids: Sequence[int]
+) -> dict[str, list[int]]:
+    """Firma (byte, mtime_ns) di ogni slide: dice se l'anteprima in cache vale.
+
+    La cache ``anteprime_slide`` conserva anche queste firme: se il file non e'
+    cambiato l'anteprima si riusa invece di riaprire e ricodificare l'immagine.
+    """
+    firme: dict[str, list[int]] = {}
+    for percorso, numero in zip(slide_files, slide_ids, strict=False):
+        try:
+            info = Path(percorso).stat()
+        except OSError:
+            continue
+        firme[str(int(numero))] = [int(info.st_size), int(info.st_mtime_ns)]
+    return firme
 
 
 def _anteprime_slide(
@@ -2004,6 +2026,7 @@ def _anteprime_slide(
     larghezza: int = ANTEPRIMA_LARGHEZZA,
     max_byte: int = ANTEPRIME_MAX_BYTE,
     max_slide: int = ANTEPRIME_MAX_SLIDE,
+    riusabili: Mapping[str, tuple[int, int, str]] | None = None,
 ) -> dict[int, str]:
     """Anteprime JPEG in data URI per numero di slide (best-effort, con tetto).
 
@@ -2014,6 +2037,11 @@ def _anteprime_slide(
     e in peso totale: oltre i tetti le slide successive restano senza
     anteprima. Una slide illeggibile si salta, un errore qui non ferma mai
     la run.
+
+    ``riusabili``: anteprime gia' calcolate dalla run precedente, per chiave
+    ``str(slide)`` e firma ``(byte, mtime_ns, data_uri)``. Con la stessa firma
+    (file invariato) il data URI si riusa tale e quale, senza riaprire
+    l'immagine; firma diversa o assente si ricalcola.
     """
     try:
         import base64
@@ -2027,8 +2055,23 @@ def _anteprime_slide(
     for percorso, numero in zip(slide_files, slide_ids, strict=False):
         if len(fuori) >= max_slide:
             break
+        numero = int(numero)
+        try:
+            info = Path(percorso).stat()
+            firma: tuple[int, int] | None = (int(info.st_size), int(info.st_mtime_ns))
+        except OSError:
+            firma = None
+        riuso = (riusabili or {}).get(str(numero))
+        if firma is not None and riuso is not None and (riuso[0], riuso[1]) == firma:
+            if usati + len(riuso[2]) > max_byte:
+                break
+            fuori[numero] = riuso[2]
+            usati += len(riuso[2])
+            continue
         try:
             with Image.open(percorso) as img:
+                if img.width * img.height > ANTEPRIME_MAX_PIXEL:
+                    continue
                 ridotta = img.convert("RGB")
                 ridotta.thumbnail((larghezza, larghezza))
                 buffer = io.BytesIO()
@@ -2038,7 +2081,7 @@ def _anteprime_slide(
         dato = "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
         if usati + len(dato) > max_byte:
             break
-        fuori[int(numero)] = dato
+        fuori[numero] = dato
         usati += len(dato)
     return fuori
 
@@ -6273,11 +6316,37 @@ def _main_impl(argv: list | None = None) -> None:
         # Anteprime delle slide per la pagina: calcolate UNA volta (miniature
         # con tetto di peso), riusate da ogni scrittura del riepilogo di questa
         # run e salvate in cache per --solo-riepilogo. Con --no-cache la
-        # cache non si tocca.
-        _anteprime = _anteprime_slide(slide_files, slide_ids)
+        # cache non si tocca; senza --no-cache si riusano le miniature gia'
+        # calcolate per le slide il cui file non e' cambiato (stessa firma
+        # byte+mtime): un rilancio con le stesse slide non ricodifica nulla.
+        # La lettura della cache e' best-effort: un file vecchio o di un'altra
+        # forma ({"anteprime": ...} senza firme) si ignora e si ricalcola.
+        _riusabili: dict[str, tuple[int, int, str]] = {}
+        if not args.no_cache:
+            _cache_mini = _load_cache("anteprime_slide")
+            if isinstance(_cache_mini, dict):
+                _mini_prev = _cache_mini.get("anteprime")
+                _fonti_prev = _cache_mini.get("fonti")
+                if isinstance(_mini_prev, dict) and isinstance(_fonti_prev, dict):
+                    for _chiave, _firma in _fonti_prev.items():
+                        _dato = _mini_prev.get(_chiave)
+                        if (
+                            isinstance(_dato, str)
+                            and isinstance(_firma, list)
+                            and len(_firma) == 2
+                            and all(
+                                isinstance(_v, int) and not isinstance(_v, bool)
+                                for _v in _firma
+                            )
+                        ):
+                            _riusabili[str(_chiave)] = (_firma[0], _firma[1], _dato)
+        _anteprime = _anteprime_slide(slide_files, slide_ids, riusabili=_riusabili)
         _STATO_RUN.anteprime = _anteprime
         if _anteprime and not args.no_cache:
-            _save_cache("anteprime_slide", {"anteprime": _anteprime})
+            _save_cache(
+                "anteprime_slide",
+                {"anteprime": _anteprime, "fonti": _firme_slide(slide_files, slide_ids)},
+            )
 
         durations_prima_riparazione = list(durations)
 

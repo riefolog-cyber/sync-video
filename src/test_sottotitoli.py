@@ -66,6 +66,35 @@ class TestSottotitoli(unittest.TestCase):
         self.assertEqual(len(didascalie), 2)
         self.assertEqual(didascalie[0][2], "Questa e una frase completa.")
 
+    def test_didascalie_non_si_sovrappongono(self) -> None:
+        # La prima parola chiude la didascalia (punto), ma il minimo di 0,25s
+        # spingerebbe la fine oltre l'inizio della successiva: senza il taglio
+        # i due sottotitoli si vedrebbero insieme.
+        parole = [
+            {"word": "Questa e una frase molto lunga.", "start": 0.0, "end": 0.1},
+            {"word": " Poi", "start": 0.15, "end": 0.4},
+        ]
+        didascalie = didascalie_da_parole(parole)
+        self.assertEqual(len(didascalie), 2)
+        self.assertLessEqual(didascalie[0][1], didascalie[1][0])
+
+    def test_srt_manda_a_capo_le_didascalie_lunghe(self) -> None:
+        parole = [
+            {"word": f"parola{i}", "start": i * 0.4, "end": i * 0.4 + 0.3}
+            for i in range(12)
+        ]
+        srt = srt_da_parole(parole)
+        blocchi = [b for b in srt.strip().split("\n\n") if b]
+        self.assertTrue(blocchi)
+        righe_con_a_capo = 0
+        for blocco in blocchi:
+            righe = blocco.splitlines()[2:]
+            self.assertLessEqual(len(righe), 2, blocco)
+            for riga in righe:
+                self.assertLessEqual(len(riga), sottotitoli.MAX_CARATTERI_RIGA_SRT, blocco)
+            righe_con_a_capo += len(righe) == 2
+        self.assertGreater(righe_con_a_capo, 0, "nessuna didascalia lunga mandata a capo")
+
     def test_dati_sporchi_tollerati(self) -> None:
         parole: list[dict[str, Any]] = [
             {"word": " ok", "start": "0.5"},

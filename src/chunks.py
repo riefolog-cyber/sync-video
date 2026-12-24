@@ -170,7 +170,11 @@ class TimeIndex:
             pulite.append({**w, "start": t})
             tempi.append(t)
         self.words: tuple[Word, ...] = tuple(pulite)
-        self.times = tempi
+        # Tupla, non lista: il commento sopra promette che `times` e `words`
+        # restano la stessa sequenza. Con la lista del chiamante una modifica
+        # dopo la costruzione li separava e la ricerca binaria restituiva
+        # parole sbagliate.
+        self.times: tuple[float, ...] = tuple(tempi)
         self.ordered = all(
             self.times[i] <= self.times[i + 1] for i in range(len(self.times) - 1)
         )

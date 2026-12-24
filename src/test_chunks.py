@@ -155,6 +155,14 @@ class TestWordsInWindow(unittest.TestCase):
         self.assertEqual(words_text_in_window(words, 0.0, 5.0), "a b")
         self.assertEqual(words_text_in_window(words, 100.0, 200.0), "")
 
+    def test_times_e_una_tupla(self):
+        # `times` e `words` devono restare la stessa sequenza: una lista
+        # modificabile dal chiamante li separerebbe e la ricerca binaria
+        # restituirebbe parole sbagliate.
+        indice = TimeIndex(_words([("a", 1.0), ("b", 2.0)]))
+        self.assertIsInstance(indice.times, tuple)
+        self.assertEqual(indice.times, (1.0, 2.0))
+
     def test_indice_riusato_da_lo_stesso_risultato(self):
         # L'indice costruito una volta e riusato su piu' finestre deve dare
         # esattamente le stesse parole della costruzione per chiamata.

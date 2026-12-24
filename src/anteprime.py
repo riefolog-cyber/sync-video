@@ -20,6 +20,11 @@ COLONNE = 4
 LARGHEZZA_CELLA = 480
 MAX_SLIDE = 60
 ALTEZZA_DIDASCALIA = 34
+# Oltre questi pixel una slide non e' un'immagine di presentazione ma un
+# possibile "decompression bomb" (un PNG che si apre in centinaia di MB di
+# memoria). Si controlla l'intestazione PRIMA di decodificare: il controllo
+# costa niente e vale per ogni immagine che finisce nel foglio.
+MAX_PIXEL_SLIDE = 60_000_000
 SFONDO = (255, 255, 255)
 TESTO = (20, 20, 20)
 
@@ -42,6 +47,7 @@ def foglio_anteprime(
     colonne: int = COLONNE,
     larghezza_cella: int = LARGHEZZA_CELLA,
     max_slide: int = MAX_SLIDE,
+    max_pixel: int = MAX_PIXEL_SLIDE,
 ) -> Path | None:
     """Scrive la griglia in ``out_path`` (PNG) e ne restituisce il percorso.
 
@@ -75,6 +81,17 @@ def foglio_anteprime(
                 pass
         try:
             with Image.open(percorso) as img:
+                # `Image.open` legge solo l'intestazione: il controllo sui pixel
+                # costa niente e scarta la bomba PRIMA che `convert` la decodifichi
+                # tutta in memoria.
+                if img.width * img.height > max(1, int(max_pixel)):
+                    log.debug(
+                        "   [Foglio] Slide troppo grande (%dx%d): %s",
+                        img.width,
+                        img.height,
+                        percorso,
+                    )
+                    continue
                 tile = img.convert("RGB")
                 altezza = max(1, round(tile.height * larghezza_cella / tile.width))
                 tile = tile.resize((larghezza_cella, altezza))

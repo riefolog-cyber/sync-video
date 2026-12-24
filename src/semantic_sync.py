@@ -3097,7 +3097,7 @@ def refine_segment_boundaries(
             # invece di scorrere tutte le parole per ogni confine.
             da = bisect.bisect_left(indice_parole.times, lo)
             a = bisect.bisect_right(indice_parole.times, hi)
-            in_finestra = indice_parole.times[da:a]
+            in_finestra: Sequence[float] = indice_parole.times[da:a]
         else:
             in_finestra = [t for t in word_times if lo <= t <= hi]
         candidates = sorted({t_current, *in_finestra})

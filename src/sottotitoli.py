@@ -22,6 +22,11 @@ from pathlib import Path
 from typing import Any
 
 MAX_CARATTERI_RIGA = 84
+# Una riga di sottotitolo leggibile sta entro ~42 caratteri (lo standard delle
+# didascalie televisive): 84 e' il massimo su DUE righe. Il testo resta
+# raggruppato a 84, ma nel file .srt si manda a capo, altrimenti il lettore
+# rimpicciolisce il testo o lo taglia ai bordi dello schermo.
+MAX_CARATTERI_RIGA_SRT = 42
 MAX_DURATA_DIDASCALIA = 6.0
 PAUSA_SECONDI = 0.8
 
@@ -165,7 +170,41 @@ def didascalie_da_parole(
             gruppo = []
             testo_gruppo = ""
     _aggiungi(gruppo)
+    # Il minimo di 0,25s di `_aggiungi` puo' spingere la fine OLTRE l'inizio
+    # della didascalia successiva (parole molto ravvicinate): due cue
+    # sovrapposte si vedono insieme e i lettori le gestiscono male. La fine di
+    # una non supera mai l'inizio della prossima, quando questo lascia un
+    # intervallo valido.
+    for i in range(len(didascalie) - 1):
+        inizio, fine, testo = didascalie[i]
+        prossimo = didascalie[i + 1][0]
+        if inizio < prossimo < fine:
+            didascalie[i] = (inizio, prossimo, testo)
     return didascalie
+
+
+def _a_capo_srt(testo: str, larghezza: int = MAX_CARATTERI_RIGA_SRT) -> str:
+    """Manda a capo una didascalia lunga su DUE righe, al confine di parola.
+
+    Una riga sola da 84 caratteri esce dallo schermo o viene rimpicciolita dai
+    lettori: si spezza vicino alla meta' preferendo un taglio che rispetti
+    ``larghezza`` su entrambe le righe. Il testo e' gia' limitato a
+    ``MAX_CARATTERI_RIGA``, quindi due righe bastano sempre; una parola unica
+    piu' lunga della soglia resta intera (non si spezza a meta' parola).
+    """
+    testo = testo.strip()
+    if larghezza < 1 or len(testo) <= larghezza:
+        return testo
+    spazi = [i for i, ch in enumerate(testo) if ch == " "]
+    if not spazi:
+        return testo
+    meta = len(testo) / 2.0
+    validi = [i for i in spazi if i <= larghezza and len(testo) - i - 1 <= larghezza]
+    taglio = min(validi or spazi, key=lambda i: (abs(i - meta), i))
+    prima, dopo = testo[:taglio].rstrip(), testo[taglio + 1 :].lstrip()
+    if not prima or not dopo:
+        return testo
+    return prima + "\n" + dopo
 
 
 def srt_da_parole(
@@ -176,7 +215,9 @@ def srt_da_parole(
     didascalie = didascalie_da_parole(words, durata)
     blocchi: list[str] = []
     for numero, (inizio, fine, testo) in enumerate(didascalie, start=1):
-        blocchi.append(f"{numero}\n{_tempo_srt(inizio)} --> {_tempo_srt(fine)}\n{testo}\n")
+        blocchi.append(
+            f"{numero}\n{_tempo_srt(inizio)} --> {_tempo_srt(fine)}\n{_a_capo_srt(testo)}\n"
+        )
     return "\n".join(blocchi)
 
 
