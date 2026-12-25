@@ -5,7 +5,16 @@ cd /d "%~dp0"
 title Sync Video: Slide -^> Audio
 
 set "PAUSE_IT=1"
-set "CHECK_UPDATES=0"
+rem --- Controllo aggiornamenti pacchetti (updates.py) ---
+rem ATTIVO di default, in sola NOTIFICA: all'avvio dice se ci sono pacchetti
+rem aggiornabili e prosegue con il video, senza domande (nessun prompt S/N).
+rem Il risultato resta in cache 6 ore (.cache/updates_check.json): la rete si
+rem interroga una volta ogni 6 ore, le altre volte e' solo una lettura di file.
+rem Per avere anche la domanda S/N (come aggiornamenti.bat):
+rem   genera_video.bat --check-updates
+rem Per saltare del tutto il controllo:
+rem   set CHECK_UPDATES=0      oppure   genera_video.bat --no-check-updates
+if not defined CHECK_UPDATES set "CHECK_UPDATES=1"
 rem --- Modello whisper: sovrascrivibile con set WHISPER_MODEL=tiny (default small, piu' preciso) ---
 rem --- Velocita' trascrizione (default gia' veloci, misurati): decoding a batch
 rem     (WHISPER_BATCH=8) e beam greedy (WHISPER_BEAM=1, ~2.3x piu' veloce con le
@@ -28,7 +37,8 @@ if "%VERIFY_VIDEO%"=="1" set "MAIN_ARGS=!MAIN_ARGS! --verify-video"
 :parse
 if "%~1"=="" goto run
 if /i "%~1"=="--no-pause" set "PAUSE_IT=0"& shift & goto parse
-if /i "%~1"=="--check-updates" set "CHECK_UPDATES=1"& shift & goto parse
+if /i "%~1"=="--no-check-updates" set "CHECK_UPDATES=0"& shift & goto parse
+if /i "%~1"=="--check-updates" set "CHECK_UPDATES=2"& shift & goto parse
 set "MAIN_ARGS=!MAIN_ARGS! %1"
 shift
 goto parse
@@ -44,11 +54,13 @@ echo.
 
 echo Avvio pipeline: OCR -^> Trascrizione -^> Sincronizzazione semantica -^> Video
 echo Controllo del video finito: VERIFY_VIDEO=!VERIFY_VIDEO! (0 per disattivarlo)
+echo Controllo aggiornamenti: CHECK_UPDATES=!CHECK_UPDATES! (0 spento, 1 solo notifica, 2 chiede S/N)
 echo +--------------------------------------+
 echo.
 
-echo  Nota: il controllo aggiornamenti si fa con aggiornamenti.bat
-echo  (qui disattivato per non rallentare la generazione del video).
+echo  Il controllo aggiornamenti pacchetti gira a ogni avvio in sola notifica:
+echo  dice se ci sono aggiornamenti e prosegue con il video.
+echo  --check-updates per il prompt S/N, --no-check-updates per saltarlo.
 echo +--------------------------------------+
 echo.
 
@@ -118,11 +130,23 @@ rem --- Ordine degli argomenti: i default del launcher PRIMA di !MAIN_ARGS! ---
 rem argparse fa vincere l'ultimo flag, quindi gli argomenti dell'utente devono
 rem stare DOPO (es. un esplicito "--flow" o "--whisper-model" vince sul
 rem default): nessun avviso, nessun errore.
-if "%CHECK_UPDATES%"=="0" (
-    !PY_CMD! src\main.py --no-update-check --no-confirm !MAIN_ARGS!
-) else (
-    !PY_CMD! src\main.py --no-confirm !MAIN_ARGS!
-)
+rem --- Controllo aggiornamenti: tre modi, decisi da CHECK_UPDATES ---
+rem   0 = spento: --no-update-check (nessuna richiesta a PyPI)
+rem   1 = automatico in sola notifica: --no-update (default, nessun prompt)
+rem   2 = con domanda S/N: nessuno dei due flag (come aggiornamenti.bat)
+if "%CHECK_UPDATES%"=="0" goto avvio_senza_check
+if "%CHECK_UPDATES%"=="2" goto avvio_con_prompt
+!PY_CMD! src\main.py --no-update --no-confirm !MAIN_ARGS!
+goto avvio_fatto
+
+:avvio_senza_check
+!PY_CMD! src\main.py --no-update-check --no-confirm !MAIN_ARGS!
+goto avvio_fatto
+
+:avvio_con_prompt
+!PY_CMD! src\main.py --no-confirm !MAIN_ARGS!
+
+:avvio_fatto
 set "EXIT_CODE=%ERRORLEVEL%"
 if "%EXIT_CODE%"=="0" goto uscita_ok
 echo.

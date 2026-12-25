@@ -417,6 +417,7 @@ class TestFlagDocumentatiEsistono(unittest.TestCase):
             "--help",  # aggiunto da argparse
             "--semantic-min-sim",  # rimosso: la tabella lo cita come storico
             "--check-updates",  # genera_video.bat
+            "--no-check-updates",  # genera_video.bat
             "--no-pause",  # genera_video.bat
             "--ricrea",  # crea_venv.bat
             "--id",  # winget install (troubleshooting)

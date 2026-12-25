@@ -455,11 +455,13 @@ installazione: **non** fallisce con un errore incomprensibile.
 > aggiornare automaticamente i pacchetti **non pinnati**; `--no-update` fa solo
 > notificare, `--no-update-check` non controlla affatto.
 >
-> **Nel launcher consigliato il controllo è DISATTIVATO.** `genera_video.bat`
-> imposta `CHECK_UPDATES=0` e passa `--no-update-check`: al normale avvio
-> **nessun prompt S/N compare** e non si interroga PyPI, per non rallentare la
-> generazione del video. Per usarlo serve `aggiornamenti.bat` (check + S/N),
-> oppure rilancia `genera_video.bat --check-updates`. Dettagli in
+> **Nel launcher consigliato il controllo è ATTIVO in sola NOTIFICA.**
+> `genera_video.bat` lascia `CHECK_UPDATES=1` e passa `--no-update`: a ogni
+> avvio dice se ci sono pacchetti aggiornabili e prosegue con il video,
+> **senza prompt S/N**; la rete si interroga una volta ogni 6 ore (dopo è una
+> lettura di cache, non una chiamata). Con `--check-updates` compare anche la
+> domanda S/N (come `aggiornamenti.bat`); con `--no-check-updates` o
+> `set CHECK_UPDATES=0` il controllo si salta del tutto. Dettagli in
 > "Aggiornamento manuale dedicato" più sotto.
 >
 > Il report distingue tre motivi per cui una voce non è un'azione disponibile:
@@ -509,9 +511,9 @@ installazione: **non** fallisce con un errore incomprensibile.
 > pacchetti senza lanciare l'intera pipeline, usa lo script standalone
 > `aggiornamenti.bat` (o `python src/aggiornamenti.py`): esegue bootstrap +
 > controllo aggiornamenti con richiesta S/N, come all'avvio di `main.py`.
-> `genera_video.bat` di default salta il controllo (flag `--no-update-check`)
-> per non rallentare la generazione; per riattivarlo al volo aggiungi
-> `--check-updates`.
+> `genera_video.bat` fa già il controllo a ogni avvio in sola notifica: per
+> avere anche la domanda S/N aggiungi `--check-updates`, per saltarlo
+> `--no-check-updates` (oppure `set CHECK_UPDATES=0`).
 >
 > Gli interruttori sono gli stessi di `main.py` e di `genera_video.bat`:
 > `--no-update` (notifica senza installare), `--no-update-check` (non
