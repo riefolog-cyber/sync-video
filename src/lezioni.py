@@ -15,6 +15,7 @@ from typing import NamedTuple
 from urllib.parse import quote
 
 import config
+import tema
 import ui
 
 
@@ -97,38 +98,9 @@ def _nome_breve(nome: str, larghezza: int = 24) -> str:
     return nome if len(nome) <= larghezza else nome[: larghezza - 1] + "…"
 
 
-_CSS_INDICE = """
-/* Tema "Bosco", gli stessi token del riepilogo: forme morbide, luce d'angolo
-   verde e ambra, foglia come marchio; luce dal tema di sistema, niente risorse
-   esterne. Le schede si dispongono da sole su una griglia che scende di
-   colonna quando lo schermo si stringe. */
-:root {
-  color-scheme: dark light;
-  --bg: #0f1a14;
-  --bg2: #15241b;
-  --pannello: #1a2c21;
-  --pannello-alto: #22382b;
-  --bordo: #35523f;
-  --bordo2: #5a7d63;
-  --testo: #f2f7f1;
-  --tenue: #b3c7b6;
-  --accento: #f2c14e;
-  --accento2: #7fd1ae;
-  --ok: #86d993;
-  --attesa: #f2c14e;
-  --ok-sfondo: rgba(134, 217, 147, .14);
-  --attesa-sfondo: rgba(242, 193, 78, .14);
-}
-@media (prefers-color-scheme: light) {
-  :root {
-    --bg: #f4f7ef; --bg2: #e7eee0; --pannello: #ffffff; --pannello-alto: #f1f6ea;
-    --bordo: #c9d8c3; --bordo2: #93ad8c;
-    --testo: #14231a; --tenue: #4a5f50;
-    --accento: #a0491f; --accento2: #1f6b4f;
-    --ok: #1c6b3f; --attesa: #7a5200;
-    --ok-sfondo: #e2f1e7; --attesa-sfondo: #f8eed7;
-  }
-}
+# I token vengono da `tema.py`, gli stessi del riepilogo: qui resta solo il CSS
+# proprio dell'indice (schede, griglia, intestazione).
+_CSS_INDICE = tema.blocco_indice() + """
 * { box-sizing: border-box; }
 body {
   margin: 0; padding: 34px 16px 56px; color: var(--testo);
@@ -242,14 +214,23 @@ def indice_html(base_dir: Path) -> str:
         elenco = '<p class="vuoto">Nessuna lezione: creane una con --lezione NOME.</p>'
         nota = ""
     nota_html = f'<p class="nota">{html.escape(nota)}</p>\n' if nota else ""
+    # I colori del browser vengono dagli stessi token del CSS (tema.py): se la
+    # palette cambia, questi meta cambiano con lei e non possono restare indietro.
+    meta_colori = (
+        '<meta name="theme-color" content="'
+        + tema.SCURO["bg"]
+        + '" media="(prefers-color-scheme: dark)">\n'
+        + '<meta name="theme-color" content="'
+        + tema.CHIARO["bg"]
+        + '" media="(prefers-color-scheme: light)">\n'
+    )
     return (
         "<!DOCTYPE html>\n"
         '<html lang="it">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         '<meta name="color-scheme" content="dark light">\n'
-        '<meta name="theme-color" content="#0f1a14" media="(prefers-color-scheme: dark)">\n'
-        '<meta name="theme-color" content="#f4f7ef" media="(prefers-color-scheme: light)">\n'
-        '<meta http-equiv="Content-Security-Policy" '
+        + meta_colori
+        + '<meta http-equiv="Content-Security-Policy" '
         "content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">\n"
         "<title>Lezioni · Sync Video</title>\n"
         "<style>\n"

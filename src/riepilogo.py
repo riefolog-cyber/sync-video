@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, NamedTuple, cast
 from urllib.parse import quote
 
+import tema
 import ui
 from config import atomic_write_text, log, ultime_righe
 from pipeline_report import SCHEMA_REPORT, TempiPerFase, format_time
@@ -291,81 +292,9 @@ def _voci_da_guardare(
         ]
     return [("Alcuni confini sono stimati dal contenuto.", "")]
 
-_CSS_RIEPILOGO = """
-/* "Bosco": un solo set di token per chiaro e scuro. Forme morbide, luce
-   d'angolo verde e ambra, foglia come marchio; stessi nomi di classe del
-   resto del codice. Niente blur fisso ne' ombre pesanti: lo scorrimento
-   resta fluido anche su computer modesti. */
-:root {
-  color-scheme: dark light;
-  --bg: #0f1a14;
-  --bg2: #15241b;
-  --pannello: #1a2c21;
-  --pannello-alto: #22382b;
-  --bordo: #35523f;
-  --bordo2: #5a7d63;
-  --testo: #f2f7f1;
-  --tenue: #b3c7b6;
-  --accento: #f2c14e;
-  --accento2: #7fd1ae;
-  --ok: #86d993;
-  --attesa: #f2c14e;
-  --ko: #f08a8a;
-  --prova: #c9b8ff;
-  --ancora: #f2c14e;
-  --su-ancora: #0f1a14;
-  --stimata: #2c4435;
-  --raggio: 18px;
-  --ombra: 0 14px 30px rgba(0, 0, 0, .35);
-  --vetro: rgba(15, 26, 20, .96);
-}
-/* Nel tema chiaro i colori semantici sono piu' scuri: le tinte vive su carta
-   bianca non si leggono e il testo delle pillole spariva. */
-@media (prefers-color-scheme: light) {
-  :root {
-    --bg: #f4f7ef; --bg2: #e7eee0; --pannello: #ffffff; --pannello-alto: #f1f6ea;
-    --bordo: #c9d8c3; --bordo2: #93ad8c;
-    --testo: #14231a; --tenue: #4a5f50;
-    --accento: #a0491f; --accento2: #1f6b4f;
-    --ok: #1c6b3f; --attesa: #7a5200; --ko: #a01f2f; --prova: #4f3ab0;
-    --ancora: #a0491f; --su-ancora: #ffffff; --stimata: #cbd9c7;
-    --ombra: 0 12px 26px rgba(20, 35, 26, .12);
-    --vetro: rgba(244, 247, 239, .97);
-  }
-}
-/* Tema scelto a mano, senza una riga di script: radio nascosti e :has().
-   Dove :has() non c'e' i pulsanti non fanno niente e resta il tema di
-   sistema, che e' il default. */
-html:has(#tema-chiaro:checked) {
-  --bg: #f4f7ef; --bg2: #e7eee0; --pannello: #ffffff; --pannello-alto: #f1f6ea;
-  --bordo: #c9d8c3; --bordo2: #93ad8c;
-  --testo: #14231a; --tenue: #4a5f50;
-  --accento: #a0491f; --accento2: #1f6b4f;
-  --ok: #1c6b3f; --attesa: #7a5200; --ko: #a01f2f; --prova: #4f3ab0;
-  --ancora: #a0491f; --su-ancora: #ffffff; --stimata: #cbd9c7;
-  --ombra: 0 12px 26px rgba(20, 35, 26, .12);
-  --vetro: rgba(244, 247, 239, .97);
-}
-html:has(#tema-scuro:checked) {
-  --bg: #0f1a14; --bg2: #15241b; --pannello: #1a2c21; --pannello-alto: #22382b;
-  --bordo: #35523f; --bordo2: #5a7d63;
-  --testo: #f2f7f1; --tenue: #b3c7b6;
-  --accento: #f2c14e; --accento2: #7fd1ae;
-  --ok: #86d993; --attesa: #f2c14e; --ko: #f08a8a; --prova: #c9b8ff;
-  --ancora: #f2c14e; --su-ancora: #0f1a14; --stimata: #2c4435;
-  --ombra: 0 14px 30px rgba(0, 0, 0, .35);
-  --vetro: rgba(15, 26, 20, .96);
-}
-/* Terzo tema: contrasto elevato scelto a mano, oltre a forced-colors. */
-html:has(#tema-contrasto:checked) {
-  --bg: #000000; --bg2: #000000; --pannello: #0a0a0a; --pannello-alto: #1a1a1a;
-  --bordo: #ffffff; --bordo2: #ffffff;
-  --testo: #ffffff; --tenue: #ededed;
-  --accento: #ffd23f; --accento2: #7fe3ff;
-  --ok: #7dffb3; --attesa: #ffd23f; --ko: #ff9aa8; --prova: #dcc6ff;
-  --ancora: #ffd23f; --su-ancora: #000000; --stimata: #5c5c5c;
-  --raggio: 2px; --ombra: none; --vetro: rgba(0, 0, 0, .98);
-}
+# I token dei temi (scuro, chiaro, contrasto) stanno in `tema.py`, dove sono
+# un dizionario solo per entrambe le pagine; qui resta il CSS del riepilogo.
+_CSS_RIEPILOGO = tema.blocco_riepilogo() + """
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
@@ -1691,8 +1620,8 @@ def riepilogo_html(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="sync-video">
 <meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#0f1a14" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f4f7ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="{tema.SCURO['bg']}" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="{tema.CHIARO['bg']}" media="(prefers-color-scheme: light)">
 <meta http-equiv="Content-Security-Policy"
       content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>Riepilogo · {titolo}</title>

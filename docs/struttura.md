@@ -18,6 +18,7 @@ pipeline_progress.py     ← Avanzamento per fase, stima del tempo e checkpoint
 sottotitoli.py           ← Sottotitoli `.srt` e capitoli `.capitoli.txt` dal lavoro già fatto
 lezioni.py               ← `--elenca-lezioni`, elenco delle cartelle in `lezioni/` e indice `lezioni/index.html`
 riepilogo.py             ← `riepilogo.html` accanto al video (una pagina per lezione)
+tema.py                  ← Token dei temi (scuro, chiaro, contrasto) delle due pagine: unica fonte
 cache_maintenance.py     ← `--cache-du` / `--clean-cache` (peso e pulizia sicura)
 controlli.py             ← Verifica completa in un comando (CI + mypy 3 piattaforme + debug)
 test_sync.py             ← Suite di test unitari
@@ -66,7 +67,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2511 test)
+# Test (suite completa, unittest - 2518 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Type-check (mypy: codice di produzione e test, tranne la deny-list in mypy.ini;
