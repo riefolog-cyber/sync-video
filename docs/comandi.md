@@ -163,7 +163,7 @@ python -m unittest discover -s src -p "test_*.py"
 | `--log-file` | — | Scrivi anche il log su file |
 | `--solo-riepilogo` | — | Riscrive `riepilogo.html` dal report dell'ultima run, senza rifare la pipeline (esce 0 se lo scrive, 1 se il report non c'è) |
 | `--solo-accessori` | — | Riscrive solo gli accessori accanto al video — `<video>.srt`, `<video>.vtt`, `<video>.capitoli.txt` e `<video>.anteprime.png` — dal report dell'ultima run e dalle cache di trascrizione e slide, senza rifare la pipeline (esce 0 se almeno un file è scritto, 1 se manca il report o non resta nulla in cache) |
-| `--riepilogo-json` | — | Scrive `riepilogo.json` dal report dell'ultima run, senza rifare la pipeline: stato, verdetto, pagine e parlato, ancore, segmenti, voci da guardare, verifica del video e tempi (schema `1`; stessi codici di uscita di `--solo-riepilogo`) |
+| `--riepilogo-json` | — | Scrive `riepilogo.json` dal report dell'ultima run, senza rifare la pipeline: stato, verdetto, pagine e parlato, ancore, segmenti, voci da guardare, verifica del video e tempi (schema `1`; stessi codici di uscita di `--solo-riepilogo`). Di norma lo scrive già la run accanto a `riepilogo.html`: il comando serve a riscriverlo o recuperarlo |
 | `--riepilogo-condivisibile` | — | Scrive `riepilogo_condiviso.html` dal report dell'ultima run, senza percorsi, nomi dei file, titoli delle slide, correzioni e trascrizione, poi esce (stessi codici di `--solo-riepilogo`) |
 | `--apri-report` | — | A fine run apre `riepilogo.html` nel browser (vale anche per gli abort; un errore nell'apertura non cambia l'esito) |
 | `--no-ripresa` | — | Non riprende una trascrizione interrotta: decodifica tutto da capo (utile se sospetti un parziale avvelenato) |

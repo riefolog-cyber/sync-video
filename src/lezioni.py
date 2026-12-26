@@ -9,6 +9,7 @@ Serve a ritrovare le lezioni senza aprire il file explorer.
 from __future__ import annotations
 
 import html
+import json
 import time
 from pathlib import Path
 from typing import NamedTuple
@@ -25,6 +26,9 @@ class LezioneInfo(NamedTuple):
     riepilogo: bool
     report: bool
     data: str = ""
+    # Esito della lezione da `riepilogo.json` (``stato:N`` con N voci da
+    # guardare), vuoto se il file non c'e' o non si legge.
+    esito: str = ""
 
 
 def _mtime_sicuro(path: Path) -> float:
@@ -66,6 +70,52 @@ def _esiste(path: Path) -> bool:
         return False
 
 
+def _esito_lezione(cartella: Path) -> str:
+    """Esito della lezione da ``riepilogo.json``: ``stato:N``, o stringa vuota.
+
+    ``riepilogo.json`` lo scrivono la run e ``--riepilogo-json``: qui si legge
+    solo, e in modo tollerante (file assente, JSON rotto, campi strani -> "");
+    l'indice non deve mai cadere per un file di troppo. ``N`` sono le voci in
+    ``da_guardare``.
+    """
+    try:
+        dati = json.loads((cartella / "riepilogo.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(dati, dict):
+        return ""
+    stato = dati.get("stato")
+    if not isinstance(stato, str) or not stato:
+        return ""
+    voci = dati.get("da_guardare")
+    numero = len(voci) if isinstance(voci, list) else 0
+    return f"{stato}:{numero}"
+
+
+def _badge_esito(esito: str) -> str:
+    """Pillola del verdetto per la scheda, o "" se non c'e' un esito noto.
+
+    Stesse classi dei badge dei file (``si`` verde, ``no`` ambra): niente CSS
+    nuovo, e una lezione senza ``riepilogo.json`` resta esattamente com'era.
+    """
+    stato, _, numero = esito.partition(":")
+    if stato == "video_pronto":
+        voci = int(numero) if numero.isdigit() else 0
+        if voci:
+            testo, classe = f"{voci} da guardare", "no"
+        else:
+            testo, classe = "tutto verificato", "si"
+    elif stato == "interrotta":
+        testo, classe = "run interrotta", "no"
+    elif stato == "dry_run":
+        testo, classe = "prova a secco", "no"
+    elif stato == "video_assente":
+        testo, classe = "video assente", "no"
+    else:
+        return ""
+    return f'<span class="badge {classe}">{html.escape(testo)}</span>'
+
+
 def elenca(base_dir: Path) -> list[LezioneInfo]:
     """Le cartelle delle lezioni (escluse quelle nascoste e i collegamenti)."""
     radice = Path(base_dir) / "lezioni"
@@ -89,6 +139,7 @@ def elenca(base_dir: Path) -> list[LezioneInfo]:
                 riepilogo=_esiste(voce / "riepilogo.html"),
                 report=_esiste(voce / ".cache" / "sync_report.json"),
                 data=_data_cartella(voce),
+                esito=_esito_lezione(voce),
             )
         )
     return fuori
@@ -200,10 +251,20 @@ def indice_html(base_dir: Path) -> str:
         )
         riga_link = f'<p class="link">{" · ".join(link)}</p>' if link else ""
         quando = f'<p class="quando">{html.escape(voce.data)}</p>' if voce.data else ""
+        # Verdetto della lezione (da riepilogo.json), prima dei file: chi apre
+        # l'indice vuole sapere QUALI lezioni vanno guardate, non solo quali
+        # file esistono. Riusa la riga e le classi dei badge dei file.
+        badge_esito = _badge_esito(voce.esito)
+        riga_esito = (
+            f'<p class="stato" aria-label="Esito della lezione">{badge_esito}</p>'
+            if badge_esito
+            else ""
+        )
         schede.append(
             '<li class="lezione">'
             f"<h2>{nome}</h2>"
             f"{quando}"
+            f"{riga_esito}"
             f'<p class="stato" aria-label="File presenti nella lezione">{"".join(stato)}</p>'
             f"{riga_link}</li>"
         )

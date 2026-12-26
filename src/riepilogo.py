@@ -1735,6 +1735,27 @@ def scrivi_riepilogo(
             "condivisibile" if condiviso else "della lezione",
             ui.link(str(path), path),
         )
+        if not condiviso:
+            # Lo stesso riepilogo in forma macchina, scritto INSIEME alla
+            # pagina: chi automatizza non deve lanciare un secondo comando per
+            # ogni lezione. Best-effort come la pagina: un JSON non scritto non
+            # deve togliere valore all'HTML gia' fatto.
+            try:
+                destinazione_json = percorso_riepilogo_json(output_path)
+                atomic_write_text(
+                    destinazione_json,
+                    json.dumps(
+                        riepilogo_json(
+                            report,
+                            dry_run=dry_run,
+                            video_presente=video_presente,
+                        ),
+                        ensure_ascii=False,
+                        indent=2,
+                    ),
+                )
+            except Exception as e:  # noqa: BLE001 - cortesia: mai fatale
+                log.warning("   Riepilogo JSON non scritto: %s", e)
         return path
     except Exception as e:  # noqa: BLE001 - cortesia: mai fatale
         log.warning("   Riepilogo non scritto (%s): %s", output_path.parent, e)
