@@ -81,11 +81,16 @@ HARDWARE_CACHE = CACHE_DIR / "hardware.json"
 # trascina il bootstrap): hardware.py e' il modulo dei fatti su questa
 # macchina, ed e' gia' importato da entrambi.
 #
-# Il limite inferiore e' 3.10 (in config.bootstrap e in verifica_pc, che
-# controllano il caso "troppo vecchio"). Questo e' il superiore: 3.13 e' in
-# matrice CI e verde, 3.14 non e' installabile perche' il tetto pillow<11
-# non ha wheel oltre cp313. Vedi config._rifiuta_python_troppo_recente.
-PYTHON_MIN = (3, 10)
+# Limite inferiore 3.11: il 3.10 e' arrivato a fine supporto il 2026-10-01
+# (nessuna patch di sicurezza in piu') ed e' stato tolto dalla matrice CI.
+# Limite superiore 3.13: e' in matrice CI e verde. Il 3.14 oggi non e'
+# installabile per un conflitto tra due pacchetti terzi, non per il codice:
+# moviepy 2.2.1 (ultima uscita) vuole pillow<12, mentre fastembed (dalla 0.10)
+# su Python >=3.14 pretende pillow>=12 -> pip non trova una combinazione. A
+# monte c'e' anche fastembed==0.5.1 pinnato (pillow<11, wheel fino a cp313).
+# Si riapre quando moviepy (o fastembed) sciolgono il vincolo su pillow.
+# Vedi config._rifiuta_python_troppo_recente.
+PYTHON_MIN = (3, 11)
 PYTHON_MAX = (3, 13)
 
 # Sotto questa soglia non tentiamo accelerazioni hardware: una GPU senza

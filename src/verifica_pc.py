@@ -94,7 +94,7 @@ def prova_python(r: Relazione) -> None:
     if dentro:
         r.aggiungi(Esito("Python", OK, testo))
     elif (v.major, v.minor) < PYTHON_MIN:
-        r.aggiungi(Esito("Python", KO, testo, "Servono Python 3.10 o superiore."))
+        r.aggiungi(Esito("Python", KO, testo, "Servono Python 3.11 o superiore."))
     else:
         # Meglio qui che al bootstrap: il bootstrap si ferma DENTRO pip, e li'
         # il messaggio e' della compilazione di pillow, non della causa.
@@ -103,9 +103,10 @@ def prova_python(r: Relazione) -> None:
                 "Python",
                 KO,
                 f"{testo} troppo recente",
-                "Versioni verificate: 3.10-3.13. Su questa versione le dipendenze "
-                "non hanno i binari (pillow<11 si ferma a 3.13). "
-                "Installa Python 3.12 da python.org e rilancia: lo trova da solo.",
+                "Versioni verificate: 3.11-3.13. Su questa versione le dipendenze "
+                "non hanno i binari (moviepy 2.2.1 chiede pillow<12, fastembed "
+                "qui vorrebbe pillow>=12). "
+                "Installa Python 3.13 da python.org e rilancia: lo trova da solo.",
             )
         )
 

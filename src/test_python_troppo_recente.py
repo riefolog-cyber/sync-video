@@ -133,7 +133,9 @@ class TestVerificaPcLoDicePrima(unittest.TestCase):
     def test_il_rimedio_dice_da_dove(self) -> None:
         rimedio = self._esito(TROPPA_VECCHIA).rimedio or ""
         self.assertIn("python.org", rimedio)
-        self.assertIn("3.12", rimedio)
+        # La versione da installare e' la 3.13 (ultima della finestra), non
+        # piu' la 3.12: il rimedio deve dire quella che il launcher preferisce.
+        self.assertIn("3.13", rimedio)
 
 
 if __name__ == "__main__":

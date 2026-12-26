@@ -10,7 +10,7 @@ vedi [docs/setup.md](docs/setup.md).
 
 **Su Windows non devi installare niente a mano.** Scarichi lo ZIP, metti
 `presentazione.pdf` e `podcast.m4a` nella cartella e fai doppio clic su
-`genera_video.bat`: il programma installa da sé Python 3.12 (3.11 x64
+`genera_video.bat`: il programma installa da sé Python 3.13 (3.11 x64
 su Windows ARM: serve l'installer a 64 bit, non quello ARM64), Tesseract,
 ffmpeg, i pacchetti e i modelli, poi genera il video.
 

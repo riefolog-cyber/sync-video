@@ -11,7 +11,7 @@
 | `[USCITA ANOMALA] codice 1` | Errore gestito: leggi il messaggio qui sopra |
 | `[USCITA ANOMALA] codice molto negativo` | Chiusura forzata dal sistema (crash nativo/OOM), tipicamente in trascrizione: vedi riga sopra |
 | `Manca la presentazione` / `Manca l'audio` | Dice quale manca ed elenca la cartella: nomi esatti (`presentazione.pdf`, `podcast.m4a`) oppure qualsiasi altro nome (ricerca libera), mai nelle sottocartelle |
-| `Python ... troppo recente` o `... solo su Windows` | Serve Python 3.10–3.13 x64 (su ARM quello emulato): riscarica lo ZIP fresco, il `.bat` installa quello giusto da solo |
+| `Python ... troppo recente` o `... solo su Windows` | Serve Python 3.11–3.13 x64 (su ARM quello emulato): riscarica lo ZIP fresco, il `.bat` installa quello giusto da solo |
 | `TesseractError: language 'ita' not found` | `ita.traineddata` **non è incluso** nel repo: viene scaricato automaticamente al primo avvio in `tessdata/` (cartella gitignored). Se il download è fallito, rilancia `genera_video.bat` con la rete disponibile; se vuoi metterlo a mano, il file va in `tessdata/ita.traineddata` |
 | `ModuleNotFoundError` | `pip install -r requirements.txt` |
 | `ImportError: C extension: None not built` o `Please upgrade numpy to >= 1.26.0` | numpy troppo vecchio per pandas (dipendenza di pytesseract): `pip install -U "numpy>=1.26.0"`. Il bootstrap lo rileva e lo ripara da solo prima di usare l'OCR |

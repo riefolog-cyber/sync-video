@@ -785,9 +785,12 @@ _REQUIRED_PACKAGES = {
     # Soglia imposta da pandas (dipendenza di pytesseract) e da moviepy 2.x.
     # Con numpy 1.24.3, misurato il 16/09/2026: "ImportError: Please upgrade
     # numpy to >= 1.26.0" dentro pandas, che sembra un guasto di pytesseract.
-    # Tetton <2.3: Python 3.10 puo' installare solo numpy 2.2.x, e gli stub
-    # diversi facevano fallire mypy SOLO in quella matrix. Tenere tutte le
-    # versioni supportate sulla stessa API di tipi evita la divergenza.
+    # Tetton <2.3: il motivo storico era Python 3.10 (max numpy 2.2.x, stub
+    # diversi facevano fallire mypy SOLO in quella matrix). Il 3.10 e' uscito
+    # dalla finestra (EOL 2026-10-01), quindi il tetto ora e' solo
+    # conservativo: numpy 2.3+ non e' mai stato provato su moviepy/fastembed
+    # di questo pin, e non c'e' ragione di rischiarlo per un aggiornamento
+    # che nessuno chiede. Da rivalutare con una run reale, insieme al resto.
     "numpy": "numpy>=1.26.0,<2.3",
     "tqdm": "tqdm>=4.66.0",
     # Pinned come in requirements.txt: dalla 0.6 il pooling passa da CLS a mean
@@ -826,7 +829,7 @@ _REQUIRED_PACKAGES = {
 #
 # Solo da 3.13, per due motivi: sotto, `audioop` e' nella libreria standard e
 # audioop-lts dichiara requires-python >=3.13, quindi pip lo rifiuterebbe e il
-# bootstrap fallirebbe su OGNI PC con 3.10-3.12. E la chiave e' il nome di
+# bootstrap fallirebbe su OGNI PC con 3.11-3.12. E la chiave e' il nome di
 # IMPORT (`audioop`) perche' e' verifica_pc a fare `__import__(chiave)`.
 if sys.version_info >= (3, 13):
     _REQUIRED_PACKAGES["audioop"] = "audioop-lts"
@@ -2338,26 +2341,27 @@ PYTHON_MAX = _PYTHON_MAX
 
 
 def _rifiuta_python_troppo_recente() -> None:
-    """Si ferma se Python e' piu' nuovo di quanto il progetso regga.
+    """Si ferma se Python e' piu' nuovo di quanto il progetto regga.
 
-    Il limite inferiore (3.10) e' una condizione ovvia. Questo no, e serve
+    Il limite inferiore (3.11) e' una condizione ovvia. Questo no, e serve
     perche' il fallimento senza guardia e' il peggiore possibile: arriva
     DENTRO pip, dopo che il programma ha gia' scaricato 2,7 GB di modelli.
 
-    La catena che blocca il 3.14:
-      fastembed==0.5.1 e' pinnato perche' dalla 0.6 il pooling passa da CLS a
-      mean e gli embedding cambiano (A/B misurato: coseno 0.935, decision
-      match 47%, verdetto divergente: vedi requirements.txt)
-      -> quindi pillow<11
-      -> pillow 10.4.0 pubblica wheel fino a cp313, e nessuna per cp314
+    Oggi (2026-12) il 3.14 e' bloccato da un conflitto tra pacchetti terzi:
+      moviepy 2.2.1 (ultima uscita) vuole pillow<12
+      fastembed (dalla 0.10) su Python >=3.14 pretende pillow>=12
+      -> nessuna versione di pillow li soddisfa insieme (ResolutionImpossible)
+    A monte c'e' anche il pin fastembed==0.5.1 (pooling CLS vs mean, A/B
+    divergente: vedi requirements.txt) che tiene pillow<11, e pillow 10.4.0
+    pubblica wheel fino a cp313, nessuna per cp314.
 
     Su un 3.14 pip non trova nulla e prova a COMPILARE pillow da sorgente:
-    minutes di compilazione, o un errore di toolchain che non nomina la causa
+    minuti di compilazione, o un errore di toolchain che non nomina la causa
     vera. Meglio una riga che dice cosa fare.
 
-    Non e' un blocco permanente: quando si sblocca il pin di fastembed (con il
-    relativo A/B di embedding) basta alzare questo numero e aggiungere la
-    versione alla matrice della CI.
+    Non e' un blocco permanente: quando moviepy (o fastembed) sciolgono il
+    vincolo su pillow, si alza questo numero e si aggiunge la versione alla
+    matrice della CI.
     """
     # PYTHON_MAX e' INCLUSIVO e il confronto e' su (major, minor) solo.
     # Confronto di tupla intera: (3, 13, 1, ...) NON e' minore di (3, 13),
@@ -2373,17 +2377,17 @@ def _rifiuta_python_troppo_recente() -> None:
               sys.version_info.major, sys.version_info.minor)
     log.error("=" * 70)
     log.error(" Le dipendenze non hanno ancora i binari per questa versione:")
-    log.error(" pillow e' fermo a <11 (per il modello di sincronizzazione) e")
-    log.error(" l'ultima versione compatibile, 10.4.0, si ferma a Python 3.13.")
+    log.error(" moviepy 2.2.1 chiede pillow<12 e fastembed (dalla 0.10) qui")
+    log.error(" vorrebbe pillow>=12: nessuna versione li accontenta insieme.")
     log.error("")
-    log.error(" Versioni verificate: Python 3.10, 3.11, 3.12, 3.13.")
+    log.error(" Versioni verificate: Python 3.11, 3.12, 3.13.")
     log.error("")
     log.error(" Cosa fare:")
-    log.error("   1. scarica Python 3.12 da https://www.python.org/downloads/")
+    log.error("   1. scarica Python 3.13 da https://www.python.org/downloads/")
     log.error("   2. rilancia lo stesso file .bat: lo trova da solo e lo usa.")
     log.error("")
     log.error(" Se vuoi restare su questa versione, l'aggiornamento e' possibile")
-    log.error(" ma richiede di riversare il modello di sincronizzazione.")
+    log.error(" ma richiede che moviepy/fastembed alzino il tetto su pillow.")
     log.error("=" * 70)
     sys.exit(1)
 
@@ -2468,8 +2472,8 @@ def _download_traineddata(url: str, dest: Path) -> None:
 def bootstrap(*, ignora_spazio: bool = False, whisper_model: str | None = None) -> None:
     """
     Verifica e installa automaticamente tutte le dipendenze.
-    - Python 3.10..3.13 (il limite superiore e' reale: vedi
-      `_rifiuta_python_troppo_recente`, non e' solo documentazione)
+    - Python 3.11..3.13 (finestra in hardware.py; i due limiti sono reali:
+      vedi `_rifiuta_python_troppo_recente`, non e' solo documentazione)
     - Pacchetti pip (auto-install)
     - Tesseract OCR (auto-install via winget/apt/brew)
     - ffmpeg (auto-install via winget/apt/brew, SEMPRE riverificato)
@@ -2485,7 +2489,7 @@ def bootstrap(*, ignora_spazio: bool = False, whisper_model: str | None = None) 
     """
     # --- Python version ---
     if sys.version_info[:2] < _PYTHON_MIN:  # guardia runtime per utenti finali
-        log.error("Richiesto Python 3.10 o superiore. Versione attuale: %s", sys.version)
+        log.error("Richiesto Python 3.11 o superiore. Versione attuale: %s", sys.version)
         sys.exit(1)
     _rifiuta_python_troppo_recente()
 

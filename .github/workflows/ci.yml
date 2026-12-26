@@ -41,13 +41,17 @@ jobs:
         # bordo, ma senza 3.13 in matrice nessuno se ne accorgerebbe al
         # prossimo collega che aggiorna Python.
         #
-        # 3.14 NON e' in matrice, e non per dimenticanza: pillow e' bloccato
-        # <11 dal pin fastembed==0.5.1, e pillow 10.4.0 pubblica wheel fino a
-        # cp313. Su 3.14 pip dovrebbe compilarlo da sorgente. Non si puo'
-        # alzare il tetto: fastembed 0.6+ cambia il pooling da CLS a mean e
-        # invalida la baseline di embedding validata (vedi requirements.txt).
-        # Quando si sblocca il pin, 3.14 va aggiunto qui insieme al test A/B.
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        # 3.10 e' stato tolto: fine supporto il 2026-10-01 (nessuna patch di
+        # sicurezza in piu'), fuori dalla finestra di hardware.py.
+        #
+        # 3.14 NON e' in matrice, e non per dimenticanza: moviepy 2.2.1 (ultima
+        # uscita) vuole pillow<12, mentre fastembed (dalla 0.10) su Python
+        # >=3.14 pretende pillow>=12: pip non trova una combinazione
+        # (ResolutionImpossible). A monte c'e' anche il pin fastembed==0.5.1,
+        # che tiene pillow<11 (wheel fino a cp313). Quando moviepy o fastembed
+        # sciolgono il vincolo su pillow, 3.14 va aggiunto qui insieme al test
+        # A/B di embedding.
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v5
 
@@ -215,7 +219,7 @@ jobs:
       fail-fast: false
       matrix:
         # Stessa matrice del job sopra, e per le stesse ragioni.
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v5
 

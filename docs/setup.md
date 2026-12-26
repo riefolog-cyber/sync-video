@@ -4,13 +4,13 @@
 Prendi lo ZIP dalla pagina Releases (ogni pacchetto ha data e versione:
 niente piu' "quale copia hai?"). Metti `presentazione.pdf` e `podcast.m4a`
 nella cartella e fai doppio clic su `genera_video.bat`: il programma installa
-Python 3.12 su x86-64 (3.11 su ARM64, via winget), Tesseract,
+Python 3.13 su x86-64 (3.11 su ARM64, via winget), Tesseract,
 ffmpeg e i modelli, e poi genera il video. Vedi
 [Primo avvio automatico](#primo-avvio-automatico).
 
 Git serve solo se vuoi clonare il repository; dallo ZIP non ti serve.
 
-1. **Installa Python 3.12** (3.11 su ARM64) da [python.org](https://python.org) — spunta **"Add Python to PATH"**. La finestra supportata è 3.10–3.13. *(Solo se non usi l'avvio automatico, o se `winget` non è disponibile.)*
+1. **Installa Python 3.13** (3.11 su ARM64) da [python.org](https://python.org) — spunta **"Add Python to PATH"**. La finestra supportata è 3.11–3.13 (il 3.10 è fuori supporto dal 2026-10-01; il 3.14 è bloccato da `moviepy`/`fastembed` sul tetto di `pillow`). *(Solo se non usi l'avvio automatico, o se `winget` non è disponibile.)*
 2. **Installa Git** da [git-scm.com](https://git-scm.com) (se non presente, e solo se vuoi clonare).
 3. **Clona il repository**:
    ```bash
@@ -73,7 +73,7 @@ Scaricato lo ZIP del repository e fatto doppio clic su `genera_video.bat`, su
 Windows **non devi installare niente a mano**. Il programma, in ordine:
 
 1. **Python adatto** — se non c'è nessun Python utilizzabile sul PC (manca
-   del tutto, è troppo vecchio/nuovo per la finestra 3.10–3.13, o su ARM è
+   del tutto, è troppo vecchio/nuovo per la finestra 3.11–3.13, o su ARM è
    solo quello ARM64 nativo), lo procura da solo, in ordine: `winget`,
    se manca o fallisce download diretto da python.org con installazione
    silenziosa per-utente (niente admin), se c'è già l'installer nella cartella
@@ -87,8 +87,8 @@ Windows **non devi installare niente a mano**. Il programma, in ordine:
 
    | Architettura | Versione | Perché |
    |---|---|---|
-   | x86-64 (Intel, AMD) | **3.12** | È quella della CI, non ci sono motivi per evitarne un'altra |
-    | ARM64 (Snapdragon, ecc.) | **3.11** | È la versione collaudata su Windows ARM, dove `faster-whisper` e OpenVINO non sono installabili (CTranslate2 non pubblica wheel `win_arm64`) e la trascrizione va su CPU. Attenzione all'installer: serve **"Windows installer (64-bit)" x86-64**, NON quello ARM64 — i pacchetti del progetto non hanno wheel per ARM nativo (`py-rust-stemmers` per nessuna versione, `pyyaml` su 3.11), e con il Python nativo `pip` tenta di compilarli e muore senza toolchain C++/Rust |
+   | x86-64 (Intel, AMD) | **3.13** | È l'ultima della finestra supportata ed è in matrice CI (verde fino alla 3.13). Le wheel ci sono tutte per il set attuale, `audioop-lts` compreso; il 3.12 resta come ripiego se c'è già |
+   | ARM64 (Snapdragon, ecc.) | **3.11** | È la versione collaudata su Windows ARM, con **Python x86-64 emulato**. Restare sull'x86-64 emulato serve ancora: `py-rust-stemmers` (dipendenza di `fastembed`) non pubblica wheel `win_arm64`, quindi con un Python ARM64 nativo `pip` proverebbe a compilarlo e morirebbe senza toolchain Rust. `faster-whisper`/`av` sono esclusi dai marcatori di `requirements.txt` sulle macchine ARM. Attenzione all'installer: serve **"Windows installer (64-bit)" x86-64**, NON quello ARM64 |
 
     L'architettura è letta da `%PROCESSOR_ARCHITEW6432%` quando disponibile,
     perché su Windows ARM un `cmd.exe` x64 emulato si dichiara `AMD64`: leggere
@@ -141,7 +141,7 @@ installazione: **non** fallisce con un errore incomprensibile.
 
 | Componente | Dimensione | Metodo |
 |---|---|---|
-| Pacchetti pip (13 su x86-64 con Python 3.12; 14 con la 3.13, che aggiunge `audioop-lts`) | ~250 MB | `pip install` |
+| Pacchetti pip (14 su x86-64 con Python 3.13, che include `audioop-lts`; 13 con la 3.11/3.12) | ~250 MB | `pip install` |
 | Tesseract OCR | ~40 MB | `winget` / `apt-get` / `brew` |
 | ffmpeg | ~80 MB | `winget` / `apt-get` / `brew` |
 | Modello embedding e5-large | **~2.1 GB** di disco | fastembed (download automatico) |

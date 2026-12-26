@@ -5,9 +5,11 @@ rem 1. Se esiste la cartella .venv del progetto (creata con crea_venv.bat) si
 rem    usa QUEL Python: e' l'ambiente dedicato del progetto, e nessun altro
 rem    programma installato sul PC puo' cambiarne i pacchetti. Per tornare al
 rem    Python di sistema basta impostare SYNC_VIDEO_NO_VENV=1.
-rem 2. Altrimenti preferisce 3.11 (richiesta su Windows ARM/Snapdragon dove i
-rem    wheel nativi mancano e i pacchetti del progetto sono installati su 3.11
-rem    x64 emulato), poi 3.12, 3.13, infine il launcher di default.
+rem 2. Altrimenti preferisce il 3.13 su x86-64 (ultima della finestra
+rem    supportata, hardware.py 3.11-3.13) e il 3.11 su Windows ARM/Snapdragon
+rem    (x64 emulato, la versione su cui il progetto e' collaudato li'), poi le
+rem    altre della finestra, infine il launcher di default. Il 3.10 non e'
+rem    piu' candidato: fine supporto 2026-10-01.
 rem
 rem 3. Su macchina ARM64 scarta gli interpreti ARM64 nativi e prende solo
 rem    quelli x86-64 emulati (platform.machine == AMD64). I pacchetti del
@@ -83,13 +85,14 @@ rem ---------------------------------------------------------------------
 rem Quale Python usare/installare dipende dall'ARCHITETTURA di questa
 rem macchina, non dalla macchina su cui il progetto e' stato sviluppato:
 rem  - ARM64 (Snapdragon e simili): 3.11, la versione su cui il progetto e'
-rem    stata collaudata su Windows ARM. Li' faster-whisper e OpenVINO non
-rem    sono installabili (CTranslate2 non pubblica wheel win_arm64), quindi
-rem    la trascrizione va su CPU, ma gli altri pacchetti funzionano.
-rem  - x86-64 (tutti i PC Intel/AMD): 3.12, che e' nella matrice della CI e
-rem    non ha ragioni per essere evitata. Fissare il 3.11 perche' "e' quello
-rem    che funziona su ARM" obbligherebbe anche i PC x86-64 a una versione
-rem    vecchia senza motivo.
+rem    stata collaudata su Windows ARM, con Python x86-64 emulato. Restare
+rem    sull'x86-64 emulato e' ancora necessario: py-rust-stemmers (dipendenza
+rem    di fastembed) non pubblica wheel win_arm64, quindi l'installazione su
+rem    un Python ARM64 nativo si fermerebbe sulla compilazione dai sorgenti.
+rem  - x86-64 (tutti i PC Intel/AMD): 3.13, l'ultima della finestra
+rem    supportata (hardware.py: 3.11 - 3.13) e verde in matrice CI. Resta
+rem    piu' recente del 3.12 e non ha controindicazioni: il 3.11 e' solo il
+rem    fallback per chi ce l'ha gia' o per ARM.
 rem
 rem %PROCESSOR_ARCHITEW6432% e' l'architettura REALE quando questo cmd.exe
 rem gira emulato su Windows ARM: %PROCESSOR_ARCHITECTURE% direbbe AMD64,
@@ -98,11 +101,12 @@ rem controllo un PC ARM si farebbe passare per x86-64 e riceverebbe il
 rem pacchetto sbagliato.
 rem
 rem _PY_ORDINE e' anche l'ordine in cui vengono cercate le versioni gia'
-rem installate, cosi' che su x86-64 venga usato il 3.12 e non un 3.11
-rem lasciato sul PC per un motivo qualsiasi.
+rem installate, cosi' che su x86-64 venga usato il 3.13 e non un 3.11
+rem lasciato sul PC per un motivo qualsiasi. Il 3.10 non c'e' piu': e' a
+rem fine supporto dal 2026-10-01 ed e' fuori dalla finestra di hardware.py.
 rem ---------------------------------------------------------------------
-set "_PY_VERSION=3.12"
-set "_PY_ORDINE=3.12 3.11 3.13"
+set "_PY_VERSION=3.13"
+set "_PY_ORDINE=3.13 3.12 3.11"
 if /i "%_ARCH%"=="ARM64" (
     set "_PY_VERSION=3.11"
     set "_PY_ORDINE=3.11 3.12 3.13"
@@ -110,7 +114,7 @@ if /i "%_ARCH%"=="ARM64" (
 set "_PY_PKG=Python.Python.%_PY_VERSION%"
 rem Versione completa per l'URL python.org (la richiede con micro inclusa):
 rem tenere aggiornata insieme a _PY_VERSION qui sopra.
-set "_PY_FULL=3.12.10"
+set "_PY_FULL=3.13.17"
 if /i "%_ARCH%"=="ARM64" set "_PY_FULL=3.11.9"
 rem L'architettura va detta anche a Python: ogni candidato sotto si scarta da
 rem solo se e' ARM64 nativo su macchina ARM64 (punto 3 qui sopra). Nome con
@@ -254,7 +258,7 @@ echo +--------------------------------------+
 echo.
 call :mostra_interprete_trovato
 rem Finestra garantita: tenere allineata a hardware.PYTHON_MIN/MAX.
-echo Installa Python 3.10 - 3.13 da https://python.org
+echo Installa Python 3.13 (o 3.11/3.12) da https://python.org
 echo e spunta "Add Python to PATH" durante l'installazione.
 echo Poi rilancia questo programma.
 if /i "%_ARCH%"=="ARM64" (
@@ -367,8 +371,9 @@ rem    per arrivare all'interprete appena installato. Vince la versione piu'
 rem    alta come prima, ma solo se passa la sonda (i 'goto scelto' diretti
 rem    dopo ogni riga la scavalcavano). Piatto con goto, senza blocchi.
 set "PY_CMD="
-rem La 3.14 non si cerca: la sonda accetta solo 3.10 - 3.13 (hardware.py),
-rem quindi verrebbe scartata comunque. Si comincia dalla 3.13.
+rem La 3.14 non si cerca: la sonda accetta solo 3.11 - 3.13 (hardware.py),
+rem quindi verrebbe scartata comunque. Lo stesso per il 3.10, fuori finestra
+rem (fine supporto 2026-10-01). Si comincia dalla 3.13.
 :pp313
 if not exist "%LOCALAPPDATA%\Programs\Python\Python313\python.exe" goto pp312
 "%LOCALAPPDATA%\Programs\Python\Python313\python.exe" -c "%_SONDA%" >NUL 2>&1 && set "PY_CMD="%LOCALAPPDATA%\Programs\Python\Python313\python.exe"" && goto scelto
@@ -376,11 +381,8 @@ if not exist "%LOCALAPPDATA%\Programs\Python\Python313\python.exe" goto pp312
 if not exist "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" goto pp311
 "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" -c "%_SONDA%" >NUL 2>&1 && set "PY_CMD="%LOCALAPPDATA%\Programs\Python\Python312\python.exe"" && goto scelto
 :pp311
-if not exist "%LOCALAPPDATA%\Programs\Python\Python311\python.exe" goto pp310
+if not exist "%LOCALAPPDATA%\Programs\Python\Python311\python.exe" goto nessun_interprete
 "%LOCALAPPDATA%\Programs\Python\Python311\python.exe" -c "%_SONDA%" >NUL 2>&1 && set "PY_CMD="%LOCALAPPDATA%\Programs\Python\Python311\python.exe"" && goto scelto
-:pp310
-if not exist "%LOCALAPPDATA%\Programs\Python\Python310\python.exe" goto nessun_interprete
-"%LOCALAPPDATA%\Programs\Python\Python310\python.exe" -c "%_SONDA%" >NUL 2>&1 && set "PY_CMD="%LOCALAPPDATA%\Programs\Python\Python310\python.exe"" && goto scelto
 :nessun_interprete
 exit /b 1
 
@@ -428,7 +430,7 @@ rem cmd mangia il carattere e a Python arriva una sintassi rotta (silenziosa
 rem per via del 2^>NUL, quindi cattura vuota e riga sparita).
 for /f "delims=" %%T in ('py -c "import sys;print('%%d.%%d' %% sys.version_info[:2])" 2^>NUL') do set "_TROVATO=%%T"
 if "%_TROVATO%"=="" exit /b 0
-echo C'e' gia' Python %_TROVATO%, che non va bene: serve 3.10 - 3.13.
+echo C'e' gia' Python %_TROVATO%, che non va bene: serve 3.11 - 3.13.
 echo.
 set "_TROVATO="
 exit /b 0
