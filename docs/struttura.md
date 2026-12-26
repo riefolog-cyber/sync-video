@@ -19,6 +19,7 @@ sottotitoli.py           ← Sottotitoli `.srt` e capitoli `.capitoli.txt` dal l
 lezioni.py               ← `--elenca-lezioni`, elenco delle cartelle in `lezioni/` e indice `lezioni/index.html`
 riepilogo.py             ← `riepilogo.html` accanto al video (una pagina per lezione)
 tema.py                  ← Token dei temi (scuro, chiaro, contrasto) delle due pagine: unica fonte
+numeri_json.py           ← Lettura numerica sicura da JSON sporchi (numero_finito, intero_sicuro, float_sicuro)
 cache_maintenance.py     ← `--cache-du` / `--clean-cache` (peso e pulizia sicura)
 controlli.py             ← Verifica completa in un comando (CI + mypy 3 piattaforme + debug)
 test_sync.py             ← Suite di test unitari
