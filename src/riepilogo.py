@@ -1757,11 +1757,12 @@ def _anteprime_da_cache(cache_dir: Path) -> dict[int, str]:
     return _anteprime_valide(dati.get("anteprime"))
 
 
-def rigenera(cache_dir: Path, output_path: Path, *, condiviso: bool = False) -> int:
-    """Riscrive `riepilogo.html` dal report dell'ultima run (`--solo-riepilogo`).
+def _carica_report(cache_dir: Path) -> dict[str, object] | None:
+    """Legge ``sync_report.json`` dalla cache; None (col perche' nel log) se manca.
 
-    Esce 0 se il file e' scritto, 1 se manca il report: la pipeline non gira,
-    quindi costa un secondo invece di una trascrizione.
+    Una sola lettura per ``--solo-riepilogo``, ``--riepilogo-condivisibile`` e
+    ``--riepilogo-json``: prima il blocco era copiato e i comandi potevano
+    divergere nel messaggio d'errore o nel trattare un JSON che non e' oggetto.
     """
     report_path = cache_dir / "sync_report.json"
     try:
@@ -1769,17 +1770,39 @@ def rigenera(cache_dir: Path, output_path: Path, *, condiviso: bool = False) -> 
     except (OSError, ValueError) as e:
         log.error("Nessun report da leggere in %s: %s", report_path, e)
         log.error("Lancia prima la pipeline (anche con --dry-run).")
-        return 1
+        return None
     if not isinstance(report, dict):
         log.error("%s non contiene un report.", report_path)
+        return None
+    return report
+
+
+def _dry_run_dal_report(report: Mapping[str, object]) -> bool:
+    """True se il report descrive una run senza video (dry-run o anteprima).
+
+    Un abort (``motivo_interruzione``) NON e' un dry-run: il video non c'e' per
+    un altro motivo, e chiamarlo "prova a secco" sarebbe falso (vedi il
+    commento storico dentro ``rigenera``).
+    """
+    interrotto = bool(report.get("motivo_interruzione"))
+    return bool(report.get("senza_video") or report.get("anteprima")) and not interrotto
+
+
+def rigenera(cache_dir: Path, output_path: Path, *, condiviso: bool = False) -> int:
+    """Riscrive `riepilogo.html` dal report dell'ultima run (`--solo-riepilogo`).
+
+    Esce 0 se il file e' scritto, 1 se manca il report: la pipeline non gira,
+    quindi costa un secondo invece di una trascrizione.
+    """
+    report = _carica_report(cache_dir)
+    if report is None:
         return 1
     # `--solo-riepilogo` NON deve cancellare il verdetto "video non creato"
     # di un --dry-run/--preview: il report lo dice, e un video vecchio che
     # sta ancora nella cartella non lo rende valido per quella timeline.
     # Se il video manca SENZA che il report sia un dry-run, resta il messaggio
     # diverso ("assente dalla cartella"): sono due situazioni distinte.
-    interrotto = bool(report.get("motivo_interruzione"))
-    dry_run = bool(report.get("senza_video") or report.get("anteprima")) and not interrotto
+    dry_run = _dry_run_dal_report(report)
     anteprime = {} if condiviso else _anteprime_da_cache(cache_dir)
     return 0 if scrivi_riepilogo(
         report,
@@ -1928,18 +1951,10 @@ def rigenera_json(cache_dir: Path, output_path: Path) -> int:
     Come ``rigenera`` per la pagina: niente pipeline, esce 0 se il file e'
     scritto e 1 se il report manca o non e' leggibile.
     """
-    report_path = cache_dir / "sync_report.json"
-    try:
-        report = json.loads(report_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        log.error("Nessun report da leggere in %s: %s", report_path, e)
-        log.error("Lancia prima la pipeline (anche con --dry-run).")
+    report = _carica_report(cache_dir)
+    if report is None:
         return 1
-    if not isinstance(report, dict):
-        log.error("%s non contiene un report.", report_path)
-        return 1
-    interrotto = bool(report.get("motivo_interruzione"))
-    dry_run = bool(report.get("senza_video") or report.get("anteprima")) and not interrotto
+    dry_run = _dry_run_dal_report(report)
     dati = riepilogo_json(report, dry_run=dry_run, video_presente=output_path.exists())
     destinazione = percorso_riepilogo_json(output_path)
     try:

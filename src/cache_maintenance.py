@@ -39,12 +39,26 @@ PARZIALI_MAX_GIORNI = 7
 # due elenchi da allineare a mano, letti solo dal test di equivalenza.
 
 
+# Cartelle di pesi ML: rifarle costa un re-download di GB. `embedding_model` e'
+# il modello di fastembed, `huggingface` quello di faster-whisper (hub),
+# `whisper_openvino_*` i modelli OpenVINO. Una regola sola per chi le tiene in
+# piedi (`svuota_cache`, pulisci.bat) e per chi le rimuove su richiesta
+# (`--clean-cache --include-models`): due elenchi diversi facevano dire ai due
+# comandi cose diverse proprio su huggingface.
+_MODELLI_TENUTI = frozenset({"embedding_model", "huggingface"})
+
+
+def _voce_e_modello(nome: str) -> bool:
+    return nome in _MODELLI_TENUTI or nome.startswith(OPENVINO_MODEL_PREFIX)
+
+
 def _model_dirs(cache_dir: Path) -> list[str]:
     """Cartelle dei modelli pesanti presenti in ``cache_dir``.
 
-    ``embedding_model`` resta prima (ordine storico dei messaggi), poi le
-    ``whisper_openvino_*`` in ordine alfabetico. La scoperta dinamica copre
-    anche i modelli non ancora noti al momento della scrittura di questo modulo.
+    ``embedding_model`` resta prima (ordine storico dei messaggi), poi
+    ``huggingface`` e le ``whisper_openvino_*`` in ordine alfabetico. La
+    scoperta e' dinamica (``_voce_e_modello``) per coprire anche i modelli non
+    ancora noti al momento della scrittura di questo modulo.
     """
     trovati: list[str] = []
     with contextlib.suppress(OSError):
@@ -56,7 +70,10 @@ def _model_dirs(cache_dir: Path) -> list[str]:
             sorted(
                 p.name
                 for p in cache_dir.iterdir()
-                if p.is_dir() and not p.is_symlink() and p.name.startswith(OPENVINO_MODEL_PREFIX)
+                if p.is_dir()
+                and not p.is_symlink()
+                and _voce_e_modello(p.name)
+                and p.name not in trovati
             )
         )
     return trovati
@@ -292,19 +309,6 @@ def clean_cache(
                 if not cartella.exists():
                     esito["model_bytes"] += peso
     return esito
-
-
-# Cartelle di pesi ML che pulisci.bat tiene per default (--modelli per
-# rimuoverle): ricrearli costa un re-download di GB. `huggingface` e' il
-# modello di faster-whisper, `embedding_model` quello di fastembed,
-# `whisper_openvino_*` i modelli OpenVINO. E' la stessa regola di
-# `_model_dirs`, piu' `huggingface` (che --clean-cache non tocca nemmeno con
-# --include-models): qui si tiene tutto cio' che si e' scaricato una volta.
-_MODELLI_TENUTI = frozenset({"embedding_model", "huggingface"})
-
-
-def _voce_e_modello(nome: str) -> bool:
-    return nome in _MODELLI_TENUTI or nome.startswith(OPENVINO_MODEL_PREFIX)
 
 
 def svuota_cache(cache_dir: Path, *, tieni_modelli: bool = True) -> dict[str, int]:

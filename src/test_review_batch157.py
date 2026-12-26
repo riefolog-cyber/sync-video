@@ -90,7 +90,7 @@ class TestLatestSlidesCache(unittest.TestCase):
 
 
 class TestRigeneraAccessori(unittest.TestCase):
-    def test_scrive_i_tre_accessori(self) -> None:
+    def test_scrive_gli_accessori(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             cache = _cache_pronta(base)
@@ -99,10 +99,12 @@ class TestRigeneraAccessori(unittest.TestCase):
             with self.assertLogs("slide2video", level="INFO") as logs:
                 codice = main._rigenera_accessori(video, cache_dir=cache)
             srt = base / "video_finale.srt"
+            vtt = base / "video_finale.vtt"
             capitoli = base / "video_finale.capitoli.txt"
             foglio = base / "video_finale.anteprime.png"
             self.assertEqual(codice, 0)
             self.assertIn("Ciao", srt.read_text(encoding="utf-8"))
+            self.assertTrue(vtt.read_text(encoding="utf-8").startswith("WEBVTT"))
             testo_cap = capitoli.read_text(encoding="utf-8")
             self.assertIn("00:00 Slide 1 — Apertura", testo_cap)
             self.assertIn("00:05 Slide 2 — Tema", testo_cap)

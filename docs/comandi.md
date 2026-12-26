@@ -173,7 +173,7 @@ python -m unittest discover -s src -p "test_*.py"
 | Codice | Significato |
 |---|---|
 | `0` | Run completata (video scritto, oppure `--dry-run` arrivato in fondo); anche i comandi di ispezione riusciti (`--cache-du`, `--frozen-report`, `--review` con report presente **e verificabile**, `--prefetch-models`, primo avvio senza materiali) |
-| `1` | Esecuzione interrotta: un errore, oppure un gate di qualità (`--require-flow`, `--require-full-anchors`, copertura delle ancore sotto soglia), oppure `--review` senza report, oppure `--solo-riepilogo`/`--solo-accessori` senza report (o senza nulla in cache per gli accessori) |
+| `1` | Esecuzione interrotta: un errore, oppure un gate di qualità (`--require-flow`, `--require-full-anchors`, copertura delle ancore sotto soglia), oppure `--review` senza report, oppure `--solo-riepilogo`/`--solo-accessori`/`--riepilogo-json`/`--riepilogo-condivisibile` senza report (o senza nulla in cache per gli accessori) |
 | `2` | `src/scripts/prova_materiale_reale.py`: confronto **non verificabile** (materiale diverso dal riferimento o riferimento assente); `analysis_sync.py`: non verificabile — timeline fuori dal deck, video mancante, `timeline_finale.json` assente (run interrotta prima del video o cache parziale). Non è un guasto del programma |
 | `3` | `--review`: non verificabile — report scritto da `--preview`/`--dry-run` (nessun video per quella timeline) oppure controllo annunci/confini mai eseguito. `--version` non usa questo codice |
 
