@@ -419,6 +419,7 @@ class TestFlagDocumentatiEsistono(unittest.TestCase):
             "--check-updates",  # genera_video.bat
             "--no-check-updates",  # genera_video.bat
             "--no-pause",  # genera_video.bat
+            "--modelli",  # pulisci.bat
             "--ricrea",  # crea_venv.bat
             "--id",  # winget install (troubleshooting)
             "--upgrade",  # pip install (troubleshooting)

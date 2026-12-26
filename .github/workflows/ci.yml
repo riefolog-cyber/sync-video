@@ -347,15 +347,18 @@ jobs:
 
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.12"
+          # La versione che il launcher installa davvero su x86-64
+          # (_python.bat: 3.13): testare la 3.12 qui lasciava scoperta proprio
+          # quella che gli utenti ricevono.
+          python-version: "3.13"
 
       - name: Cache pip
         uses: actions/cache@v4
         with:
           path: ~\AppData\Local\pip\Cache
-          key: pip-${{ runner.os }}-3.12-${{ hashFiles('requirements.txt') }}
+          key: pip-${{ runner.os }}-3.13-${{ hashFiles('requirements.txt') }}
           restore-keys: |
-            pip-${{ runner.os }}-3.12-
+            pip-${{ runner.os }}-3.13-
 
       - name: Installa dipendenze
         run: pip install -r requirements-dev.txt

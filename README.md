@@ -105,7 +105,7 @@ Da quel momento `genera_video.bat`, `aggiornamenti.bat`, `prova.bat`, `controlli
 | `crea_venv.bat` | Crea `.venv` (o completa i pacchetti mancanti se esiste) |
 | `crea_venv.bat --ricrea` | Cancella `.venv` e la ricrea da zero |
 | `set SYNC_VIDEO_NO_VENV=1` | Usa il Python di sistema, ignorando `.venv` (Windows) |
-| `pulisci.bat` | Cancella cache, `temp_slides` e i prodotti rigenerabili della run; non tocca `.venv`, `tessdata` né gli input |
+| `pulisci.bat` | Cancella la cache **sicura** (tutto `.cache` tranne i modelli ML: `embedding_model`, `huggingface`, `whisper_openvino_*`), `temp_slides` e i prodotti rigenerabili della run; `pulisci.bat --modelli` rimuove anche i modelli (GB di re-download); non tocca `.venv`, `tessdata` né gli input |
 
 Per tenere più lezioni separate nella stessa cartella usa `python src/main.py --lezione nome`:
 crea `lezioni/nome/` con gli input copiati, video, riepilogo, sottotitoli, capitoli e cache locale.

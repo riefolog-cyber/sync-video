@@ -1076,7 +1076,11 @@ def _timeline(
         '<span><span class="chiave ko"></span>disallineata</span>'
         '<span><span class="chiave attesa"></span>incerta</span>'
         "</p>"
-        f'<details class="elenco"><summary>Elenco delle slide ({len(segmenti)})</summary>'
+        # L'elenco si apre da solo quando ci sono le anteprime: sono il motivo
+        # per cui guardare quella tabella, e dentro un <details> chiuso nessuno
+        # le avrebbe viste.
+        f'<details class="elenco"{" open" if con_anteprime else ""}>'
+        f"<summary>Elenco delle slide ({len(segmenti)})</summary>"
         '<table><thead><tr><th scope="col">Slide</th>'
         f"{colonna_anteprima}"
         '<th scope="col">Inizio</th>'

@@ -3,12 +3,17 @@ rem ============================================================
 rem  Sync Video: pulizia degli artefatti rigenerabili
 rem
 rem  Cancella solo cose che il programma ricrea da solo:
-rem    - cache: .cache, .mypy_cache, .ruff_cache, __pycache__, *.pyc
+rem    - cache: il contenuto di .cache TRANNE i modelli ML (embedding_model,
+rem      huggingface, whisper_openvino_*), piu' .mypy_cache, .ruff_cache,
+rem      __pycache__, *.pyc
 rem    - temp_slides (i PNG delle slide estratti durante la run)
 rem    - prodotti della run: video_finale.*, riepilogo.html, *.log,
 rem      diagnostica-*.zip, .analysis_frames, .analysis_refs
 rem
 rem  NON tocca, per scelta esplicita:
+rem    - i modelli ML in .cache (2,6 GB da riscaricare): si tolgono SOLO con
+rem      --modelli. Prima un doppio clic li cancellava insieme al resto, e la
+rem      run dopo ci metteva decine di minuti a riscaricarli
 rem    - .venv     ambiente Python del progetto (si ricrea con crea_venv.bat)
 rem    - tessdata  dati OCR di Tesseract (andrebbero riscaricati)
 rem    - gli input podcast.m4a, presentazione.pdf e ogni altro audio/PDF
@@ -21,6 +26,7 @@ rem
 rem  Uso:
 rem    pulisci.bat              mostra cosa cancella e chiede conferma
 rem    pulisci.bat --forza      cancella senza chiedere
+rem    pulisci.bat --modelli    rimuove anche i modelli ML (GB di re-download)
 rem    pulisci.bat --no-pause   non fermarsi alla fine (automazione)
 rem
 rem  NOTA: mantenere questo file in SOLO ASCII. I caratteri accentati
@@ -37,8 +43,10 @@ rem helper usa PAUSE_IT, e inizializzarlo dopo lasciava la finestra chiudersi
 rem subito con doppio clic da Explorer.
 set "FORZA=0"
 set "PAUSE_IT=1"
+set "MODELLI=0"
 if not "%~1"=="" for %%A in (%*) do (
     if /i "%%A"=="--forza" set "FORZA=1"
+    if /i "%%A"=="--modelli" set "MODELLI=1"
     if /i "%%A"=="--no-pause" set "PAUSE_IT=0"
 )
 
@@ -60,12 +68,15 @@ echo.
 echo +============================================================+
 echo.
 echo Verranno cancellati, se presenti:
-echo   cache .cache, .mypy_cache, .ruff_cache, __pycache__, *.pyc
+echo   contenuto di .cache TRANNE i modelli ML (embedding_model, huggingface,
+echo   whisper_openvino_*), piu' .mypy_cache, .ruff_cache, __pycache__, *.pyc
 echo   PNG delle slide in temp_slides
 echo   video_finale.mp4, video_finale.srt, video_finale.capitoli.txt,
 echo   riepilogo.html, *.log,
 echo   diagnostica-* (zip e cartelle rimaste), .analysis_frames, .analysis_refs
 echo.
+if "%MODELLI%"=="1" echo ATTENZIONE: con --modelli si rimuovono anche i modelli ML.
+if "%MODELLI%"=="0" echo I modelli ML NON verranno toccati (per rimuoverli: --modelli).
 echo NON verranno toccati: .venv, tessdata, gli input.
 echo.
 
@@ -92,10 +103,25 @@ if not defined CACHE_REALE (
     set "ERRORI=1"
     goto fine
 )
+rem --- contenuto della cache: lo svuota Python, tenendo i modelli ML ---
+rem `svuota_cache` (cache_maintenance.py) rimuove tutto il primo livello di
+rem .cache tranne embedding_model, huggingface e whisper_openvino_*. Prima
+rem qui c'era `rd /s /q` su tutta la cartella: un doppio clic cancellava
+rem anche i 2,6 GB di modelli e la run dopo li riscaricava da zero.
+rem Con --modelli si passa tieni_modelli=0 (comportamento di prima).
+rem Cache e flag viaggiano come argomenti (sys.argv[1], sys.argv[2]) e non
+rem dentro la stringa Python: il percorso puo' avere spazi o apostrofi.
+set "TIENI_MODELLI=1"
+if "%MODELLI%"=="1" set "TIENI_MODELLI=0"
+!PY_CMD! -c "import sys; sys.path.insert(0,'src'); from pathlib import Path; from cache_maintenance import svuota_cache, riepilogo_svuotamento; print('   ' + riepilogo_svuotamento(svuota_cache(Path(sys.argv[1]), tieni_modelli=sys.argv[2]=='1')))" "!CACHE_REALE!" "!TIENI_MODELLI!"
+if errorlevel 1 (
+    echo   ERRORE: pulizia della cache non riuscita
+    set "ERRORI=1"
+)
 rem rd /s /q non chiede conferma: la domanda e' gia' stata fatta sopra.
 rem Controllare ERRORLEVEL: un file bloccato lasciava la cartella li'
 rem mentre il messaggio diceva "rimossa", e l'uscita era 0.
-for %%D in ("!CACHE_REALE!" ".mypy_cache" ".ruff_cache" "src\.mypy_cache" "__pycache__" "temp_slides" ".analysis_frames" ".analysis_refs") do (
+for %%D in (".mypy_cache" ".ruff_cache" "src\.mypy_cache" "__pycache__" "temp_slides" ".analysis_frames" ".analysis_refs") do (
     if exist "%%~D" (
         rd /s /q "%%~D" 2>NUL
         if errorlevel 1 (
@@ -183,7 +209,8 @@ if "!ERRORI!"=="1" (
 ) else (
     echo Pulizia finita.
 )
-echo Non toccati: .venv, tessdata, podcast.m4a, presentazione.pdf.
+echo Non toccati: .venv, tessdata, podcast.m4a, presentazione.pdf, i modelli ML
+echo    I modelli ML si rimuovono solo con --modelli.
 if "%PAUSE_IT%"=="1" pause
 endlocal & exit /b %ERRORI%
 

@@ -292,3 +292,72 @@ def clean_cache(
                 if not cartella.exists():
                     esito["model_bytes"] += peso
     return esito
+
+
+# Cartelle di pesi ML che pulisci.bat tiene per default (--modelli per
+# rimuoverle): ricrearli costa un re-download di GB. `huggingface` e' il
+# modello di faster-whisper, `embedding_model` quello di fastembed,
+# `whisper_openvino_*` i modelli OpenVINO. E' la stessa regola di
+# `_model_dirs`, piu' `huggingface` (che --clean-cache non tocca nemmeno con
+# --include-models): qui si tiene tutto cio' che si e' scaricato una volta.
+_MODELLI_TENUTI = frozenset({"embedding_model", "huggingface"})
+
+
+def _voce_e_modello(nome: str) -> bool:
+    return nome in _MODELLI_TENUTI or nome.startswith(OPENVINO_MODEL_PREFIX)
+
+
+def svuota_cache(cache_dir: Path, *, tieni_modelli: bool = True) -> dict[str, int]:
+    """Svuota la cache di run, tenendo i modelli ML (default): pulisci.bat.
+
+    Prima ``pulisci.bat`` faceva ``rd /s /q`` su tutta la cache: un doppio clic
+    cancellava anche i 2,6 GB di modelli e la run dopo ci metteva decine di
+    minuti a riscaricarli. Qui si rimuove tutto il resto (JSON, embedding
+    content-addressed, parziali, frame di verifica, report) e si saltano solo
+    le cartelle dei pesi ML, salvo ``tieni_modelli=False`` (``--modelli``).
+
+    Ritorna ``{'rimossi': n, 'tenuti': m, 'errori': k}``: voci di primo
+    livello cancellate, modelli preservati, voci che il sistema non ha
+    lasciato eliminare (ACL, file aperto, antivirus).
+    """
+    esito = {"rimossi": 0, "tenuti": 0, "errori": 0}
+    if not cache_dir.is_dir():
+        return esito
+    try:
+        voci = sorted(cache_dir.iterdir(), key=lambda p: p.name)
+    except OSError:
+        # Cache illeggibile: si segnala, non si finge che sia vuota.
+        esito["errori"] += 1
+        return esito
+    for voce in voci:
+        # Un symlink non si segue mai: si elimina il link, non il bersaglio.
+        if (
+            tieni_modelli
+            and voce.is_dir()
+            and not voce.is_symlink()
+            and _voce_e_modello(voce.name)
+        ):
+            esito["tenuti"] += 1
+            continue
+        try:
+            if voce.is_dir() and not voce.is_symlink():
+                shutil.rmtree(voce)
+            else:
+                voce.unlink()
+        except OSError:
+            esito["errori"] += 1
+            continue
+        esito["rimossi"] += 1
+    return esito
+
+
+def riepilogo_svuotamento(esito: Mapping[str, int]) -> str:
+    """Riga di log di ``svuota_cache`` (la stampa pulisci.bat)."""
+    testo = (
+        f"rimossi {int(esito.get('rimossi', 0))} elementi, "
+        f"errori {int(esito.get('errori', 0))}"
+    )
+    tenuti = int(esito.get("tenuti", 0))
+    if tenuti:
+        testo += f", {tenuti} modelli ML tenuti (si rimuovono con --modelli)"
+    return testo
