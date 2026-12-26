@@ -1790,3 +1790,162 @@ def rigenera(cache_dir: Path, output_path: Path, *, condiviso: bool = False) -> 
         condiviso=condiviso,
         anteprime=anteprime,
     ) is not None else 1
+
+
+# Schema del riepilogo macchina (riepilogo.json): cambia solo se cambiano i
+# campi in modo incompatibile. Chi legge il file controlla questo numero.
+SCHEMA_JSON = 1
+
+
+def _testo_semplice(testo: str) -> str:
+    """Testo nudo: via i tag HTML dei suggerimenti, spazi compattati."""
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", testo)).strip()
+
+
+def _stato_macchina(motivo: str, dry_run: bool, video_presente: bool) -> str:
+    """Lo stato in una parola per gli strumenti (la pagina ha la sua frase)."""
+    if motivo:
+        return "interrotta"
+    if dry_run:
+        return "dry_run"
+    if not video_presente:
+        return "video_assente"
+    return "video_pronto"
+
+
+def riepilogo_json(
+    report: dict[str, object],
+    *,
+    dry_run: bool = False,
+    video_presente: bool = True,
+) -> dict[str, object]:
+    """Il riepilogo dell'ultima run in forma macchina-leggibile.
+
+    Stessa sostanza della pagina (stato, verdetto, numeri, confini, voci da
+    guardare, verifica del video) ma senza HTML: serve a chi vuole controllare
+    molte lezioni in blocco o ripescare un numero da uno script. Le derivazioni
+    sono quelle di ``riepilogo_html`` (``_dati``, ``_voci_da_guardare``,
+    ``_verdetto``): due fonti darebbero due verita' diverse.
+    """
+    (
+        segmenti,
+        anchors,
+        notes,
+        motivo,
+        dry_run,
+        pagine,
+        totale,
+        minima,
+        corto,
+        media,
+        transitions,
+        anchored,
+        senza,
+        frame_check,
+        _mentions_off,
+    ) = _dati(report, dry_run)
+    # video_per_link vuoto: i suggerimenti con il link al minuto sono per la
+    # pagina, qui non serve un href (resta la frase).
+    voci_da_guardare = _voci_da_guardare(pagine, anchors, notes, "")
+    da_guardare = [riga for riga, _ in voci_da_guardare]
+    verdetto = _verdetto(
+        motivo=motivo,
+        dry_run=dry_run,
+        video_presente=video_presente,
+        transitions=transitions,
+        anchored=anchored,
+        dubbi=da_guardare,
+    )
+    tempi_grezzi = notes.get("tempi")
+    tempi = tempi_grezzi if isinstance(tempi_grezzi, dict) else {}
+    correzioni_grezze = notes.get("correzioni_nomi")
+    correzioni = (
+        list(correzioni_grezze) if isinstance(correzioni_grezze, (list, tuple)) else []
+    )
+    verifica: dict[str, object] | None = None
+    if isinstance(frame_check, dict):
+        controllati = _intero_sicuro(frame_check.get("checked"))
+        if controllati > 0:
+            brutti = frame_check.get("mismatches")
+            verifica = {
+                "controllati": controllati,
+                "coerenti": max(
+                    0, min(controllati, _intero_sicuro(frame_check.get("coherent")))
+                ),
+                "disallineati": len(brutti) if isinstance(brutti, (list, tuple)) else 0,
+            }
+    return {
+        "schema": SCHEMA_JSON,
+        "versione": str(report.get("versione") or ""),
+        "stato": _stato_macchina(motivo, dry_run, video_presente),
+        "motivo": motivo,
+        "dry_run": bool(dry_run),
+        "verdetto": verdetto,
+        "pagine": pagine,
+        "parlato_sec": round(totale, 3),
+        "durata_media_sec": round(media, 3),
+        "pagina_piu_breve": {
+            "slide": _intero_sicuro(corto.get("slide")),
+            "durata_sec": round(minima, 3),
+        },
+        "ancore": {
+            "transizioni": transitions,
+            "misurate": anchored,
+            "senza_annuncio": senza,
+        },
+        "segmenti": [
+            {
+                "slide": _intero_sicuro(s.get("slide")),
+                "inizio_sec": _float_sicuro(s.get("start")),
+                "fine_sec": _float_sicuro(s.get("end")),
+                "durata_sec": _float_sicuro(s.get("duration")),
+                "verdetto": str(s.get("verdict") or ""),
+            }
+            for s in segmenti
+        ],
+        "da_guardare": [
+            {"voce": _testo_semplice(riga), "suggerimento": _testo_semplice(sug)}
+            for riga, sug in voci_da_guardare
+        ],
+        "tempi": {
+            nome: _float_sicuro(tempi[nome])
+            for nome in TempiPerFase.__annotations__
+            if nome in tempi
+        },
+        "verifica_video": verifica,
+        "correzioni_nomi": [str(c) for c in correzioni],
+    }
+
+
+def percorso_riepilogo_json(output_path: Path) -> Path:
+    """``riepilogo.json`` accanto al video, come ``riepilogo.html``."""
+    return output_path.parent / "riepilogo.json"
+
+
+def rigenera_json(cache_dir: Path, output_path: Path) -> int:
+    """Scrive ``riepilogo.json`` dal report dell'ultima run (``--riepilogo-json``).
+
+    Come ``rigenera`` per la pagina: niente pipeline, esce 0 se il file e'
+    scritto e 1 se il report manca o non e' leggibile.
+    """
+    report_path = cache_dir / "sync_report.json"
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        log.error("Nessun report da leggere in %s: %s", report_path, e)
+        log.error("Lancia prima la pipeline (anche con --dry-run).")
+        return 1
+    if not isinstance(report, dict):
+        log.error("%s non contiene un report.", report_path)
+        return 1
+    interrotto = bool(report.get("motivo_interruzione"))
+    dry_run = bool(report.get("senza_video") or report.get("anteprima")) and not interrotto
+    dati = riepilogo_json(report, dry_run=dry_run, video_presente=output_path.exists())
+    destinazione = percorso_riepilogo_json(output_path)
+    try:
+        atomic_write_text(destinazione, json.dumps(dati, ensure_ascii=False, indent=2))
+    except Exception as e:  # noqa: BLE001 - cortesia: mai fatale
+        log.warning("   Riepilogo JSON non scritto (%s): %s", destinazione.parent, e)
+        return 1
+    log.info("   Riepilogo JSON: %s", ui.link(str(destinazione), destinazione))
+    return 0

@@ -3734,8 +3734,8 @@ Esempi:
         dest="solo_accessori",
         action="store_true",
         help="Riscrive solo gli accessori accanto al video (<video>.srt, "
-        ".capitoli.txt e .anteprime.png) dal report dell'ultima run e dalle "
-        "cache di trascrizione e slide, senza rifare la pipeline",
+        ".vtt, .capitoli.txt e .anteprime.png) dal report dell'ultima run e "
+        "dalle cache di trascrizione e slide, senza rifare la pipeline",
     )
     uscite_esclusive.add_argument(
         "--riepilogo-condivisibile",
@@ -3743,6 +3743,13 @@ Esempi:
         action="store_true",
         help="Scrive riepilogo_condiviso.html dal report dell'ultima run, senza "
         "percorsi, nomi dei file, titoli delle slide e trascrizione, poi esce",
+    )
+    uscite_esclusive.add_argument(
+        "--riepilogo-json",
+        dest="riepilogo_json",
+        action="store_true",
+        help="Scrive riepilogo.json (schema macchina: stato, verdetto, numeri, "
+        "confini, voci da guardare) dal report dell'ultima run, poi esce",
     )
     uscite_esclusive.add_argument(
         "--annulla-fix",
@@ -3999,7 +4006,8 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
     # `--review --clean-cache --include-models --yes` faceva credere che i
     # modelli fossero stati rimossi mentre restavano intatti.
     uscita_anticipata = (
-        "review", "solo_riepilogo", "solo_accessori", "riepilogo_condivisibile", "annulla_fix",
+        "review", "solo_riepilogo", "solo_accessori", "riepilogo_condivisibile",
+        "riepilogo_json", "annulla_fix",
         "elenca_lezioni", "tutte_le_lezioni", "cache_du", "version", "frozen_report",
         "prefetch_models", "openvino_download",
     )
@@ -4035,7 +4043,8 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
             )
             sys.exit(2)
         _una_tantum = (
-            "review", "solo_riepilogo", "solo_accessori", "riepilogo_condivisibile", "annulla_fix",
+            "review", "solo_riepilogo", "solo_accessori", "riepilogo_condivisibile",
+            "riepilogo_json", "annulla_fix",
             "elenca_lezioni", "pulisci_backup", "cache_du", "version", "frozen_report",
             "prefetch_models", "openvino_download", "clean_cache",
         )

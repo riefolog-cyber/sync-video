@@ -111,9 +111,12 @@ Per tenere più lezioni separate nella stessa cartella usa `python src/main.py -
 crea `lezioni/nome/` con gli input copiati, video, riepilogo, sottotitoli, capitoli e cache locale.
 `python src/main.py --elenca-lezioni` mostra le lezioni presenti con video, riepilogo e report.
 `python src/main.py --riepilogo-condivisibile` scrive `riepilogo_condiviso.html` senza percorsi, nomi dei file, titoli delle slide e trascrizione.
-Una run completa scrive anche `video_finale.srt` (sottotitoli) e `video_finale.capitoli.txt` (capitoli)
+Una run completa scrive anche `video_finale.srt` (sottotitoli), `video_finale.vtt` (gli stessi in WebVTT,
+per i browser) e `video_finale.capitoli.txt` (capitoli)
 accanto al video, più `video_finale.anteprime.png` (tutte le slide in una griglia, con numero e minuto):
-i tre accessori si riscrivono senza rifare la pipeline con `python src/main.py --solo-accessori`.
+gli accessori si riscrivono senza rifare la pipeline con `python src/main.py --solo-accessori`.
+`python src/main.py --riepilogo-json` scrive `riepilogo.json`: stato, verdetto e numeri della lezione
+in forma macchina-leggibile, per chi vuole controllarne molte da uno script.
 Gli stessi capitoli sono incorporati nell'MP4 (menu dei capitoli di VLC/IINA/QuickTime,
 riconosciuti da YouTube) e i sottotitoli come **traccia disattivabile** (`mov_text`, tag lingua da `--lang`,
 attivabile dal lettore): in console i percorsi di video e riepilogo sono cliccabili nei terminali che

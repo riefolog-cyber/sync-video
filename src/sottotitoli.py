@@ -107,6 +107,12 @@ def _tempo_srt(secondi: float) -> str:
     return f"{ore:02d}:{minuti:02d}:{sec:02d},{ms:03d}"
 
 
+def _tempo_vtt(secondi: float) -> str:
+    """``HH:MM:SS.mmm`` per WebVTT: stessi numeri dell'SRT, punto al posto
+    della virgola (il separatore decimale di SubRip il WebVTT non lo accetta)."""
+    return _tempo_srt(secondi).replace(",", ".")
+
+
 def _tempo_capitolo(secondi: float) -> str:
     """``M:SS`` (o ``H:MM:SS`` oltre l'ora) per i capitoli."""
     interi = max(0, int(secondi))
@@ -219,6 +225,29 @@ def srt_da_parole(
             f"{numero}\n{_tempo_srt(inizio)} --> {_tempo_srt(fine)}\n{_a_capo_srt(testo)}\n"
         )
     return "\n".join(blocchi)
+
+
+def vtt_da_parole(
+    words: Sequence[Mapping[str, Any]],
+    durata: float | None = None,
+) -> str:
+    """Contenuto completo di un file ``.vtt`` (WebVTT), stringa vuota senza parole.
+
+    Stesse didascalie e stesso a-capo dell'SRT (una sola raggruppatura: se le
+    due versioni dicessero cose diverse, l'una sarebbe la sbagliata). In piu'
+    c'e' l'intestazione ``WEBVTT`` obbligatoria e i millisecondi col punto, che
+    il WebVTT richiede. I browser leggono il VTT nativamente con ``<track>``;
+    l'SRT resta per i programmi che vogliono solo quello.
+    """
+    didascalie = didascalie_da_parole(words, durata)
+    if not didascalie:
+        return ""
+    blocchi: list[str] = []
+    for numero, (inizio, fine, testo) in enumerate(didascalie, start=1):
+        blocchi.append(
+            f"{numero}\n{_tempo_vtt(inizio)} --> {_tempo_vtt(fine)}\n{_a_capo_srt(testo)}\n"
+        )
+    return "WEBVTT\n\n" + "\n".join(blocchi)
 
 
 def capitoli_da_segmenti(
@@ -360,6 +389,11 @@ def nomi_file_accessori(output_path: Path) -> tuple[Path, Path]:
         output_path.with_name(output_path.stem + ".srt"),
         output_path.with_name(output_path.stem + ".capitoli.txt"),
     )
+
+
+def percorso_vtt(output_path: Path) -> Path:
+    """Il WebVTT accanto al video: ``video.vtt`` (stesse didascalie dell'SRT)."""
+    return output_path.with_name(output_path.stem + ".vtt")
 
 
 # Codici ISO 639-2 per la traccia sottotitoli dentro l'MP4: i lettori

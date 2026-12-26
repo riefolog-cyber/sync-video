@@ -7,7 +7,7 @@ rem    - cache: il contenuto di .cache TRANNE i modelli ML (embedding_model,
 rem      huggingface, whisper_openvino_*), piu' .mypy_cache, .ruff_cache,
 rem      __pycache__, *.pyc
 rem    - temp_slides (i PNG delle slide estratti durante la run)
-rem    - prodotti della run: video_finale.*, riepilogo.html, *.log,
+rem    - prodotti della run: video_finale.*, riepilogo.html, riepilogo.json, *.log,
 rem      diagnostica-*.zip, .analysis_frames, .analysis_refs
 rem
 rem  NON tocca, per scelta esplicita:
@@ -71,8 +71,8 @@ echo Verranno cancellati, se presenti:
 echo   contenuto di .cache TRANNE i modelli ML (embedding_model, huggingface,
 echo   whisper_openvino_*), piu' .mypy_cache, .ruff_cache, __pycache__, *.pyc
 echo   PNG delle slide in temp_slides
-echo   video_finale.mp4, video_finale.srt, video_finale.capitoli.txt,
-echo   riepilogo.html, *.log,
+echo   video_finale.mp4, video_finale.srt, video_finale.vtt,
+echo   video_finale.capitoli.txt, riepilogo.html, riepilogo.json, *.log,
 echo   diagnostica-* (zip e cartelle rimaste), .analysis_frames, .analysis_refs
 echo.
 if "%MODELLI%"=="1" echo ATTENZIONE: con --modelli si rimuovono anche i modelli ML.
@@ -162,7 +162,7 @@ rem piu' nessuno, ma una cartella aggiornata puo' averne ancora uno: si
 rem cancellano come prima, senza pubblicizzarli fra i prodotti della run.
 rem Sottotitoli e capitoli del video predefinito sono prodotti della run:
 rem con --output il nome segue il video scelto e resta accanto a lui.
-for %%F in ("video_finale.mp4" "video_finale.srt" "video_finale.capitoli.txt" "riepilogo.html" "riepilogo.md" "transcript_raw.txt" "temp_vosk_audio.wav") do (
+for %%F in ("video_finale.mp4" "video_finale.srt" "video_finale.vtt" "video_finale.capitoli.txt" "riepilogo.html" "riepilogo.json" "riepilogo.md" "transcript_raw.txt" "temp_vosk_audio.wav") do (
     if exist "%%~F" (
         del /q /f "%%~F" 2>NUL
         if errorlevel 1 (

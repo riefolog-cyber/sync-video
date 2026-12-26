@@ -92,6 +92,7 @@ _FLAG_SENZA_EFFETTI = frozenset({
     "--solo-riepilogo",
     "--solo-accessori",
     "--riepilogo-condivisibile",
+    "--riepilogo-json",
     "--annulla-fix",
     # --review NON e' qui: scrive il report e le anteprime e ha bisogno di
     # ffmpeg, quindi non e' un'ispezione innocua come le altre.
@@ -924,6 +925,18 @@ def _sottotitoli_dal_video(
     return srt_da_parole(list(words), durata=inizio)
 
 
+def _vtt_dal_video(
+    words: Sequence[Mapping[str, Any]], durations: Sequence[float]
+) -> str:
+    """Il testo ``.vtt`` della sequenza mostrata: stesse didascalie dell'SRT."""
+    from sottotitoli import vtt_da_parole
+
+    inizio = 0.0
+    for durata in durations:
+        inizio += float(durata)
+    return vtt_da_parole(list(words), durata=inizio)
+
+
 def _scrivi_foglio_anteprime(
     output_path: str | Path,
     slide_ids: Sequence[int],
@@ -955,16 +968,16 @@ def _scrivi_foglio_anteprime(
 
 
 def _rigenera_accessori(output_path: str | Path, *, cache_dir: Path | None = None) -> int:
-    """Riscrive SRT, capitoli e foglio anteprime dal report e dalle cache.
+    """Riscrive SRT, WebVTT, capitoli e foglio anteprime dal report e dalle cache.
 
     Comando ``--solo-accessori``: nessuna pipeline. Legge il report dell'ultima
-    run, riprende parole e slide dalle rispettive cache e riscrive i tre
+    run, riprende parole e slide dalle rispettive cache e riscrive gli
     accessori accanto al video con le STESSE funzioni della run (una fonte
     sola). Esce 0 se almeno un file e' stato scritto, 1 se il report manca o
     se in cache non resta niente per ricostruire gli accessori.
     """
     from pipeline_cache import latest_slides_cache, latest_transcript_words, load_sync_report
-    from sottotitoli import nomi_file_accessori
+    from sottotitoli import nomi_file_accessori, percorso_vtt
 
     cd = cache_dir if cache_dir is not None else CACHE_DIR
     report = load_sync_report(cache_dir=cd)
@@ -1006,7 +1019,10 @@ def _rigenera_accessori(output_path: str | Path, *, cache_dir: Path | None = Non
     _scrivi_foglio_anteprime(out, slide_ids, durations, slide_files)
     percorso_srt, percorso_capitoli = nomi_file_accessori(out)
     foglio = out.with_name(out.stem + ".anteprime.png")
-    scritti = [p for p in (percorso_srt, percorso_capitoli, foglio) if p.is_file()]
+    percorso_vtt_file = percorso_vtt(out)
+    scritti = [
+        p for p in (percorso_srt, percorso_vtt_file, percorso_capitoli, foglio) if p.is_file()
+    ]
     if not scritti:
         log.warning(
             "   Nessun accessorio rigenerato: in cache mancano parole o slide di questa run."
@@ -1047,8 +1063,8 @@ def _scrivi_file_accessori(
     durations: Sequence[float],
     slide_texts: Sequence[str],
 ) -> None:
-    """Scrive ``<video>.srt`` e ``<video>.capitoli.txt`` accanto al video."""
-    from sottotitoli import formatta_capitoli, nomi_file_accessori
+    """Scrive ``<video>.srt``, ``<video>.vtt`` e ``<video>.capitoli.txt`` accanto al video."""
+    from sottotitoli import formatta_capitoli, nomi_file_accessori, percorso_vtt
 
     out = Path(output_path)
     capitoli = _capitoli_dal_video(slide_ids, durations, slide_texts)
@@ -1058,6 +1074,13 @@ def _scrivi_file_accessori(
         if srt:
             atomic_write_text(percorso_srt, srt)
             log.info("   Sottotitoli: %s", percorso_srt.name)
+            # Lo stesso testo in WebVTT: i browser lo leggono con <track>, e il
+            # file costa niente (e' lo stesso giro di didascalie dell'SRT).
+            vtt = _vtt_dal_video(words, durations)
+            if vtt:
+                destinazione_vtt = percorso_vtt(out)
+                atomic_write_text(destinazione_vtt, vtt)
+                log.info("   Sottotitoli WebVTT: %s", destinazione_vtt.name)
         testo_capitoli = formatta_capitoli(capitoli)
         if testo_capitoli:
             atomic_write_text(percorso_capitoli, testo_capitoli)
@@ -4282,6 +4305,14 @@ def _main_impl(argv: list | None = None) -> None:
         from riepilogo import rigenera
 
         sys.exit(rigenera(CACHE_DIR, Path(args.output_video), condiviso=True))
+
+    # --- Solo il riepilogo macchina: riepilogo.json dal report, senza pipeline ---
+    # Stessa sostanza della pagina, per chi automatizza (controllare molte
+    # lezioni, estrarre un numero) senza dover leggere l'HTML.
+    if getattr(args, "riepilogo_json", False):
+        from riepilogo import rigenera_json
+
+        sys.exit(rigenera_json(CACHE_DIR, Path(args.output_video)))
 
     # --- Annulla l'ultima correzione della timeline ---
     # Stesso file di --fix-slide e --review: ripristina il backup creato

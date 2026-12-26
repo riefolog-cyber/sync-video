@@ -30,20 +30,22 @@ run.lock
 # Output generati
 video_finale.mp4
 video_finale (precedente).mp4
-# Accessori della run accanto al video: sottotitoli, capitoli e foglio
-# anteprime (li riscrive una nuova run). Con --output il nome segue il video
-# scelto, quindi si ignorano per estensione.
+# Accessori della run accanto al video: sottotitoli (SRT e WebVTT), capitoli e
+# foglio anteprime (li riscrive una nuova run). Con --output il nome segue il
+# video scelto, quindi si ignorano per estensione.
 *.srt
+*.vtt
 *.capitoli.txt
 *.anteprime.png
 # Qualunque altro video prodotto o scaricato nella cartella: un MP4 da decine
 # di MB non va nel repository, e un `git status` pulito resta leggibile.
 *.mp4
-# Riepilogo della lezione (rigenerabile con --solo-riepilogo), in markdown e
-# come pagina web: sono artefatti, non sorgenti.
+# Riepilogo della lezione (rigenerabile con --solo-riepilogo / --riepilogo-json),
+# in markdown, pagina web e JSON: sono artefatti, non sorgenti.
 riepilogo.md
 riepilogo.html
 riepilogo_condiviso.html
+riepilogo.json
 diagnostica-*.zip
 
 # Log e frame di analisi post-run
