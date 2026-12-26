@@ -334,6 +334,25 @@ jobs:
         run: python -m unittest discover -s src -p "test_*.py"
         timeout-minutes: 50  # sotto il tetto del job (60): il log dice lo step
 
+      - name: Copertura dei test (informativa, non blocca)
+        # Report notturno senza soglia: dice DOVE i test non arrivano.
+        # Suite VELOCE (SYNC_VIDEO_RUN_SLOW=0): un secondo giro coi test lenti
+        # (E2E, modelli veri) non starebbe nel tetto del job e non aggiunge
+        # niente alla mappa della copertura.
+        # Non fallisce il job (`|| true`): all'inizio e' una fotografia, non
+        # un cancello. Non e' in controlli.py: la verifica locale resta quella
+        # di sempre, il report si guarda qui una volta al giorno.
+        env:
+          SYNC_VIDEO_RUN_SLOW: "0"
+        # Come ogni step che esegue unittest: il tetto esplicito, cosi' un
+        # figlio appeso non arriva a consumare il tetto del job. Con i 50' della
+        # suite e i 5' della cache modello si arriva esattamente ai 60' del
+        # job (test_review_batch49: la somma dei passi non supera il tetto).
+        timeout-minutes: 5
+        run: |
+          python -m coverage run --source=src -m unittest discover -s src -p "test_*.py" || true
+          python -m coverage report --show-missing --skip-covered || true
+
   windows-rapido:
     # La prima installazione vive su Windows (.bat, Program Files, registry,
     # lettere disco): i test giravano solo su ubuntu. Una sola versione

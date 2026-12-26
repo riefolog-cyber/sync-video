@@ -67,8 +67,13 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2531 test)
+# Test (suite completa, unittest - 2536 test)
 python -m unittest discover -s src -p "test_*.py"
+
+# Copertura dei test (informativa, senza soglia: dice dove i test non arrivano;
+# il job notturno della CI lo pubblica ogni notte)
+python -m coverage run --source=src -m unittest discover -s src -p "test_*.py"
+python -m coverage report --show-missing --skip-covered
 
 # Type-check (mypy: codice di produzione e test, tranne la deny-list in mypy.ini;
 # warn_unused_ignores: un `type: ignore` inutile e' un errore, su 3 piattaforme)

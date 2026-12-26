@@ -12,6 +12,10 @@ __pycache__/
 .cache/
 .mypy_cache/
 .ruff_cache/
+# Dati di coverage (python -m coverage run ...): rigenerabili.
+.coverage
+.coverage.*
+htmlcov/
 temp_slides/
 # Una cartella per lezione (--lezione): input copiati, video e cache locali.
 lezioni/

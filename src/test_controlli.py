@@ -78,6 +78,13 @@ def _moduli_controlli() -> set[str]:
     return moduli
 
 
+# Moduli che la CI esegue ma che `controlli.py` non ripete: la copertura e' un
+# report informativo notturno (senza soglia), non un cancello; rilanciare la
+# suite sotto coverage a ogni `controlli.bat` la raddoppierebbe. Se un giorno
+# la copertura entra nei controlli, questa eccezione si toglie.
+MODULI_SOLO_CI = frozenset({"coverage"})
+
+
 class TestControlliCopronoLaCi(unittest.TestCase):
     def test_il_workflow_della_ci_esiste(self) -> None:
         self.assertTrue(WORKFLOW.exists(), f"{WORKFLOW} non c'e' piu'")
@@ -99,7 +106,7 @@ class TestControlliCopronoLaCi(unittest.TestCase):
     def test_ogni_modulo_della_ci_ha_un_passo_nei_controlli(self) -> None:
         moduli_ci = _moduli_ci()
         self.assertTrue(moduli_ci, "nessun comando trovato nella CI: il test non sta guardando niente")
-        mancanti = moduli_ci - _moduli_controlli()
+        mancanti = moduli_ci - _moduli_controlli() - MODULI_SOLO_CI
         self.assertEqual(mancanti, set(), f"la CI esegue {sorted(mancanti)} ma controlli.py non lo fa")
 
     def test_il_job_windows_verifica_ffmpeg_e_ha_un_ripiego(self) -> None:
