@@ -16,6 +16,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from config import CACHE_DIR, atomic_write_text, log
+from numeri_json import numero_finito
 
 # Chiavi "housekeeping" che NON sono cache di contenuto: vanno conservate
 # (updates_check = TTL PyPI, fastembed_ab = report A/B, sync_report =
@@ -263,11 +264,8 @@ def audio_duration_from_report(report: Mapping[str, object]) -> float | None:
     Un valore non numerico, booleano, non finito o <= 0 vale come assente: e'
     un report scritto da una versione che non lo garantiva, o corrotto.
     """
-    valore = report.get("audio_duration")
-    if not isinstance(valore, (int, float)) or isinstance(valore, bool):
-        return None
-    durata = float(valore)
-    if not math.isfinite(durata) or durata <= 0:
+    durata = numero_finito(report.get("audio_duration"))
+    if durata is None or durata <= 0:
         return None
     return durata
 

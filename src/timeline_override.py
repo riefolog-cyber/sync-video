@@ -25,19 +25,21 @@ from pathlib import Path
 from typing import Any
 
 from config import atomic_write_text
+from numeri_json import numero_finito
 
 
 def _numero(valore: Any, cosa: str) -> float:
     """Numero finito da un valore JSON, o ValueError con il nome del campo."""
     if isinstance(valore, bool) or not isinstance(valore, (int, float, str)):
         raise ValueError(f"{cosa}: atteso un numero di secondi, trovato {valore!r}")
+    numero = numero_finito(valore, stringhe=True)
+    if numero is not None:
+        return numero
     try:
-        numero = float(valore)
-    except (TypeError, ValueError):
+        float(valore)
+    except (TypeError, ValueError, OverflowError):
         raise ValueError(f"{cosa}: '{valore}' non e' un numero di secondi") from None
-    if not math.isfinite(numero):
-        raise ValueError(f"{cosa}: '{valore}' non e' un tempo finito")
-    return numero
+    raise ValueError(f"{cosa}: '{valore}' non e' un tempo finito")
 
 
 def _slide_intera(valore: Any, cosa: str) -> int:

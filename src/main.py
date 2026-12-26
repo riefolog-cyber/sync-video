@@ -179,6 +179,7 @@ from boundary_snap import aggancia_confini, confini_dentro_parole, starts_parole
 from chunks import Word
 from hardware import choose_video_encoder, disk_free_bytes, encoder_valido, ffmpeg_encoders
 from machine_setup import _video_vendor, detect_gpus, machine_setup
+from numeri_json import float_sicuro, intero_sicuro, numero_finito
 from ocr import (
     PRESENTATION_SUFFIXES,
     _set_dpi_effettivo,
@@ -773,15 +774,12 @@ def _coda_audio_senza_parole(words: Sequence[Word], durata: float) -> float:
     confini solo fino al punto in cui il testo si ferma: il resto diventa una
     slide unica allungata. Zero quando la trascrizione arriva in fondo.
     """
-    istanti: list[float] = []
-    for w in words:
-        try:
-            istante = float(w.get("start", 0.0))
-        except (TypeError, ValueError, OverflowError):
-            continue
-        if not math.isfinite(istante):
-            continue
-        istanti.append(istante)
+    istanti = [
+        istante
+        for w in words
+        for istante in [numero_finito(w.get("start", 0.0), stringhe=True)]
+        if istante is not None
+    ]
     ultima = max(istanti, default=0.0)
     return max(0.0, durata - ultima)
 
@@ -1164,13 +1162,7 @@ def _transizioni_senza_ancora(anchors: dict[str, object] | None) -> list[int]:
     # deve far credere che la lista fosse vuota, altrimenti il gate
     # `--strict-sync` sulla coda veniva disattivato e il riepilogo diceva
     # l'opposto. Il fallback 0 conserva il fatto "c'e' una slide non ancorata".
-    def intero_sicuro(valore: object) -> int:
-        try:
-            return int(cast("int", valore))
-        except (TypeError, ValueError, OverflowError):
-            return 0
-
-    return sorted({intero_sicuro(s) for s in elencate})
+    return sorted({intero_sicuro(s, 0) for s in elencate})
 
 
 def _all_transitions_anchored(anchors: dict[str, object] | None) -> bool:
@@ -1188,13 +1180,10 @@ def _all_transitions_anchored(anchors: dict[str, object] | None) -> bool:
     """
     if not isinstance(anchors, dict):
         return False
-    try:
-        anchored = int(cast("int", anchors.get("anchored") or 0))
-        transitions = int(cast("int", anchors.get("transitions") or 0))
-    except (TypeError, ValueError, OverflowError):
-        # json.loads accetta Infinity/NaN: int() su quelli solleva, e un
-        # report sporco non deve far fallire l'intera pipeline.
-        return False
+    anchored = intero_sicuro(anchors.get("anchored") or 0, 0)
+    transitions = intero_sicuro(anchors.get("transitions") or 0, 0)
+    # Un valore non numerico/sporco viene trattato come 0 (stessa prudenza di
+    # prima: senza dato esplicito non si presume "tutto ancorato").
     return (
         transitions > 0
         and anchored >= transitions
@@ -1381,13 +1370,10 @@ def _artifact_verified(frame_check: dict[str, object] | None, total_segments: in
     """
     if not isinstance(frame_check, dict) or total_segments <= 0:
         return False
-    # `int()` su checked/coherent sporco (NaN/inf/stringa) sollevava invece di
-    # ritornare False (report sporco non deve far fallire). `_all_transitions_anchored`.
-    try:
-        checked = int(cast("int", frame_check.get("checked") or 0))
-        coherent = int(cast("int", frame_check.get("coherent") or 0))
-    except (TypeError, ValueError, OverflowError):
-        return False
+    # Valori sporchi (NaN/inf/stringa/intero enorme) non devono far fallire:
+    # il report non e' affidabile, quindi la verifica non e' considerata piena.
+    checked = intero_sicuro(frame_check.get("checked") or 0, 0)
+    coherent = intero_sicuro(frame_check.get("coherent") or 0, 0)
     mismatches = cast("Sequence[dict[str, object]]", frame_check.get("mismatches") or [])
     return checked >= total_segments and coherent >= checked and not mismatches
 
@@ -2381,7 +2367,7 @@ def _floor_map(
     for entry in entries:
         if not isinstance(entry, dict):
             continue
-        with suppress(TypeError, ValueError):
+        with suppress(TypeError, ValueError, OverflowError):
             mappa[int(cast(int, entry.get("slide")))] = float(
                 cast(float, entry.get(campo) or 0.0)
             )
@@ -2432,7 +2418,7 @@ def _floor_split(
     min_seconds = 0.0
     if not isinstance(floor_report, dict):
         return guaranteed, unguaranteed, min_seconds
-    with suppress(TypeError, ValueError):
+    with suppress(TypeError, ValueError, OverflowError):
         min_seconds = float(cast(float, floor_report.get("min_seconds") or 0.0))
     for key, target in (("guaranteed", guaranteed), ("unguaranteed", unguaranteed)):
         entries = floor_report.get(key)
@@ -2441,7 +2427,7 @@ def _floor_split(
         for entry in entries:
             if not isinstance(entry, dict):
                 continue
-            with suppress(TypeError, ValueError):
+            with suppress(TypeError, ValueError, OverflowError):
                 target[int(cast(int, entry.get("slide")))] = float(
                     cast(float, entry.get("duration") or 0.0)
                 )
@@ -3078,10 +3064,9 @@ def _ab_confusability(ab: dict[str, object]) -> float | None:
         block = ab.get(side)
         if not isinstance(block, dict) or "confusability" not in block:
             continue
-        try:
-            values.append(float(cast(float, block["confusability"])))
-        except (TypeError, ValueError):
-            continue
+        valore = numero_finito(block["confusability"])
+        if valore is not None:
+            values.append(valore)
     return max(values) if values else None
 
 
@@ -3128,7 +3113,7 @@ def _use_accurate_transcript(
             f"confronto non affidabile (deck confondibile: {confusability:.0%} di slide "
             "quasi-duplicate), il punteggio non decide: tengo la scelta prudente"
         )
-    delta = float(cast(float, ab.get("delta_avg_z", 0.0)) or 0.0)
+    delta = float_sicuro(ab.get("delta_avg_z", 0.0) or 0.0, 0.0)
     if delta >= AUTO_BEAM_AB_MARGIN:
         return True, f"l'accurata ha il segnale migliore (Δ {delta:+.3f})"
     return False, f"la veloce ha il segnale migliore (Δ {delta:+.3f})"

@@ -193,6 +193,10 @@ class TestTempiNonFiniti(unittest.TestCase):
         self.assertEqual(nuova, timeline)
         self.assertEqual(mosse, [])
 
+    def test_intero_enorme_non_solleva_overflow(self) -> None:
+        parole: list[dict[str, object]] = [{"start": 10**400}, {"start": 1.0}]
+        self.assertEqual(boundary_snap.starts_parole(parole), [1.0])
+
 
 if __name__ == "__main__":
     unittest.main()

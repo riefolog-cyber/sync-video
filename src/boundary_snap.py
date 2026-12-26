@@ -24,9 +24,10 @@ illeggibile).
 from __future__ import annotations
 
 import bisect
-import math
 from collections.abc import Mapping, Sequence
 from typing import Any
+
+from numeri_json import numero_finito
 
 # Silenzio (in secondi) perche' fra due parole si possa parlare di pausa.
 GAP_PAUSA = 0.25
@@ -51,11 +52,8 @@ def _starts(words: Sequence[Mapping[str, Any]]) -> list[float]:
     for w in words:
         if "start" not in w:
             continue  # senza tempo non e' una parola databile
-        try:
-            inizio = float(w["start"])
-        except (TypeError, ValueError):
-            continue
-        if not math.isfinite(inizio):
+        inizio = numero_finito(w["start"], stringhe=True)
+        if inizio is None:
             continue
         tempi.append(inizio)
     tempi.sort()

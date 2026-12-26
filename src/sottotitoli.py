@@ -16,10 +16,11 @@ chi chiama avvisa e la run resta valida.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
+
+from numeri_json import numero_finito
 
 MAX_CARATTERI_RIGA = 84
 # Una riga di sottotitolo leggibile sta entro ~42 caratteri (lo standard delle
@@ -36,13 +37,8 @@ _ATTACCATE = frozenset({".", ",", ";", ":", "!", "?", ")", "]", "}", "%", "»", 
 
 def _numero(valore: object) -> float | None:
     """Secondo finito e non negativo, oppure None se il dato e' sporco."""
-    if isinstance(valore, bool):
-        return None
-    try:
-        numero = float(valore)  # type: ignore[arg-type]
-    except (TypeError, ValueError, OverflowError):
-        return None
-    if not math.isfinite(numero) or numero < 0.0:
+    numero = numero_finito(valore, stringhe=True)
+    if numero is None or numero < 0.0:
         return None
     return numero
 

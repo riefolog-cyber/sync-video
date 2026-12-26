@@ -183,6 +183,11 @@ class TestReportUpdatesStrumenti(unittest.TestCase):
                 {**valido, "ts": float("inf")}, "c", {"installed": "1.0"}, "h", "m", (0.9, 0.9)
             )
         )
+        self.assertFalse(
+            updates._ab_report_valido(
+                {**valido, "ts": 10**400}, "c", {"installed": "1.0"}, "h", "m", (0.9, 0.9)
+            )
+        )
 
     def test_pip_check_scansiona_tutto_l_output(self) -> None:
         righe = "\n".join([f"conflitto {i}" for i in range(20)] + ["numpy 2.0 richiesto da X"])

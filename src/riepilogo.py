@@ -17,17 +17,17 @@ from __future__ import annotations
 
 import html
 import json
-import math
 import re
 import time
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, NamedTuple, cast
+from typing import Any, NamedTuple
 from urllib.parse import quote
 
 import tema
 import ui
 from config import atomic_write_text, log, ultime_righe
+from numeri_json import float_sicuro, intero_sicuro, numero_finito
 from pipeline_report import SCHEMA_REPORT, TempiPerFase, format_time
 
 
@@ -37,10 +37,7 @@ def _intero_sicuro(valore: object) -> int:
     `json.loads` accetta `Infinity`, e `int(float("inf"))` solleva
     OverflowError: va catturato insieme a TypeError/ValueError.
     """
-    try:
-        return int(cast("str | int | float", valore))
-    except (TypeError, ValueError, OverflowError):
-        return 0
+    return intero_sicuro(valore, 0, stringhe=True)
 
 
 def _float_sicuro(valore: object) -> float:
@@ -50,11 +47,7 @@ def _float_sicuro(valore: object) -> float:
     stampa come "inf" o solleva. Un valore non finito e' sporco quanto una
     stringa, quindi va scartato qui.
     """
-    try:
-        numero = float(cast("str | int | float", valore))
-    except (TypeError, ValueError, OverflowError):
-        return 0.0
-    return numero if math.isfinite(numero) else 0.0
+    return float_sicuro(valore, 0.0, stringhe=True)
 
 
 def _numeri(segmenti: list[dict[str, Any]]) -> tuple[int, float, float, dict[str, Any]]:
@@ -1288,13 +1281,8 @@ def _confronto_confini(report: dict[str, object], cache_dir: Path | None) -> str
             inizio = voce.get("start")
             if isinstance(slide, bool) or not isinstance(slide, int):
                 continue
-            if isinstance(inizio, bool) or not isinstance(inizio, (int, float)):
-                continue
-            try:
-                valore = float(inizio)
-            except (TypeError, ValueError, OverflowError):
-                continue
-            if not math.isfinite(valore):
+            valore = numero_finito(inizio)
+            if valore is None:
                 continue
             risultato[slide] = valore
         return risultato
@@ -1325,17 +1313,11 @@ def _confronto_confini(report: dict[str, object], cache_dir: Path | None) -> str
         pezzi.append(f"slide {n_vecchi} -> {n_attuali}")
     durata_attuale = report.get("audio_duration")
     durata_vecchia = precedente.get("audio_duration")
-    if (
-        isinstance(durata_attuale, (int, float))
-        and not isinstance(durata_attuale, bool)
-        and isinstance(durata_vecchia, (int, float))
-        and not isinstance(durata_vecchia, bool)
-    ):
-        try:
-            scarto_durata = float(durata_attuale) - float(durata_vecchia)
-        except (TypeError, ValueError, OverflowError):
-            scarto_durata = 0.0
-        if math.isfinite(scarto_durata) and abs(scarto_durata) >= 0.5:
+    attuale_d = numero_finito(durata_attuale)
+    vecchia_d = numero_finito(durata_vecchia)
+    if attuale_d is not None and vecchia_d is not None:
+        scarto_durata = attuale_d - vecchia_d
+        if abs(scarto_durata) >= 0.5:
             pezzi.append(f"durata audio {scarto_durata:+.1f}s")
     return "Rispetto alla run precedente: " + ", ".join(pezzi) + "."
 
@@ -1356,13 +1338,9 @@ def _confronto_tempi(tempi: dict[str, object], cache_dir: Path | None) -> str:
         # Una fase assente o sporca (in questa run o nello storico) non
         # equivale a 0 secondi: inventare un delta da zero faceva dire
         # "+207 s" a ogni run nuova o un numero senza senso con NaN.
-        if isinstance(attuale_grezzo, bool) or not isinstance(attuale_grezzo, (int, float)):
-            continue
-        if isinstance(prima_grezza, bool) or not isinstance(prima_grezza, (int, float)):
-            continue
-        attuale = float(attuale_grezzo)
-        prima = float(prima_grezza)
-        if not math.isfinite(attuale) or not math.isfinite(prima):
+        attuale = numero_finito(attuale_grezzo)
+        prima = numero_finito(prima_grezza)
+        if attuale is None or prima is None:
             continue
         coppie.append((nome, attuale, prima))
     if not coppie:

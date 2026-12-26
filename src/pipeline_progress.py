@@ -17,13 +17,13 @@ errore di scrittura non ferma mai la pipeline.
 from __future__ import annotations
 
 import json
-import math
 import time
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from config import atomic_write_text, log, ultime_righe
+from numeri_json import numero_finito as _numero_finito
 from pipeline_report import format_time
 
 NOME_FILE = "run_progress.json"
@@ -61,6 +61,9 @@ def _scrivi_checkpoint(cache_dir: Path, dati: Mapping[str, Any]) -> None:
         log.debug("   Checkpoint di avanzamento non salvato (ignorato).")
 
 
+# _numero_finito arriva da numeri_json (validazione numerica centralizzata).
+
+
 def _storico(cache_dir: Path) -> dict[str, float]:
     """Media delle ultime 5 run per ogni tempo di fase (solo valori validi)."""
     path = cache_dir / "timing_history.jsonl"
@@ -80,14 +83,9 @@ def _storico(cache_dir: Path) -> dict[str, float]:
         if not isinstance(voce, dict):
             continue
         for chiave in ("ocr", "transcribe", "sync", "video"):
-            valore = voce.get(chiave)
-            if (
-                isinstance(valore, (int, float))
-                and not isinstance(valore, bool)
-                and math.isfinite(float(valore))
-                and valore >= 0
-            ):
-                somme[chiave] = somme.get(chiave, 0.0) + float(valore)
+            numero = _numero_finito(voce.get(chiave))
+            if numero is not None and numero >= 0:
+                somme[chiave] = somme.get(chiave, 0.0) + numero
                 conteggi[chiave] = conteggi.get(chiave, 0) + 1
     return {k: somme[k] / conteggi[k] for k in somme if conteggi[k]}
 
@@ -188,17 +186,13 @@ def fase_completata(cache_dir: Path, fase: str, secondi: float) -> None:
     totale = int(dati.get("totale_fasi") or 4)
     tempi = dati.get("tempi")
     tempi = dict(tempi) if isinstance(tempi, dict) else {}
-    secondi_sani = (
-        max(0.0, float(secondi))
-        if isinstance(secondi, (int, float)) and not isinstance(secondi, bool) and math.isfinite(float(secondi))
-        else 0.0
-    )
+    secondi_valore = _numero_finito(secondi)
+    secondi_sani = max(0.0, secondi_valore) if secondi_valore is not None else 0.0
     tempi[fase] = round(secondi_sani, 1)
-    rimanente = dati.get("stima_rimanente")
-    if isinstance(rimanente, (int, float)) and not isinstance(rimanente, bool):
-        rimanente = max(0.0, float(rimanente) - secondi_sani)
-    else:
-        rimanente = None
+    rimanente_valore = _numero_finito(dati.get("stima_rimanente"))
+    rimanente = (
+        max(0.0, rimanente_valore - secondi_sani) if rimanente_valore is not None else None
+    )
     dati.update(
         {
             "fase": None,

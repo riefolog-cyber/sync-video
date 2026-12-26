@@ -55,7 +55,7 @@ class TestDurataDalReport(unittest.TestCase):
         self.assertEqual(audio_duration_from_report({"audio_duration": 12}), 12.0)
 
     def test_valori_sporchi_valgono_come_assenti(self) -> None:
-        for sporco in ("984", True, False, 0, 0.0, -5.0, float("nan"), float("inf")):
+        for sporco in ("984", True, False, 0, 0.0, -5.0, float("nan"), float("inf"), 10**400):
             with self.subTest(valore=sporco):
                 self.assertIsNone(audio_duration_from_report({"audio_duration": sporco}))
 

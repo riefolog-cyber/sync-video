@@ -1106,6 +1106,12 @@ class TestBeamChoice(unittest.TestCase):
         use_accurate, _ = self._decide({"delta_avg_z": 0.0})
         self.assertTrue(use_accurate)
 
+    def test_delta_sporco_non_solleva(self):
+        for sporco in ("n/d", 10**400, float("nan"), float("inf")):
+            with self.subTest(sporco=sporco):
+                use_accurate, _ = self._decide({"delta_avg_z": sporco})
+                self.assertTrue(use_accurate)
+
     def test_margin_makes_the_choice_more_prudent(self):
         import main as m
 
@@ -1226,6 +1232,15 @@ class TestBeamChoice(unittest.TestCase):
         )
         self.assertEqual(
             m._ab_confusability({"greedy": {"confusability": "n/d"}, "accurate": {"confusability": 0.2}}),
+            0.2,
+        )
+        self.assertIsNone(m._ab_confusability({"greedy": {"confusability": 10**400}}))
+        self.assertIsNone(m._ab_confusability({"greedy": {"confusability": float("inf")}}))
+        self.assertIsNone(m._ab_confusability({"greedy": {"confusability": float("nan")}}))
+        self.assertEqual(
+            m._ab_confusability(
+                {"greedy": {"confusability": float("inf")}, "accurate": {"confusability": 0.2}}
+            ),
             0.2,
         )
 

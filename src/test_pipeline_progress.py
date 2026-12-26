@@ -134,6 +134,40 @@ class TestStima(unittest.TestCase):
             assert dati is not None
             self.assertEqual(dati["tempi"]["extra"], 1.0)
 
+    def test_storico_con_intero_enorme_non_solleva(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            (cache / "timing_history.jsonl").write_text(
+                '{"ocr": ' + "9" * 400 + ', "video": 5}\n', encoding="utf-8"
+            )
+            self.assertIsNone(pipeline_progress.stima_fase(cache, "ocr"))
+            self.assertEqual(pipeline_progress.stima_fase(cache, "video"), 5.0)
+
+    def test_checkpoint_con_stima_non_finita_o_enorme(self) -> None:
+        for valore in (float("inf"), float("nan"), 10**400):
+            with self.subTest(valore=valore), tempfile.TemporaryDirectory() as tmp:
+                cache = Path(tmp)
+                pipeline_progress.inizia_run(cache)
+                (cache / "run_progress.json").write_text(
+                    json.dumps({"stato": "in_corso", "stima_rimanente": valore}),
+                    encoding="utf-8",
+                )
+                with self.assertLogs("slide2video", level="INFO"):
+                    pipeline_progress.fase_completata(cache, "ocr", 1.0)
+                dati = pipeline_progress.leggi_checkpoint(cache)
+                assert dati is not None
+                self.assertIsNone(dati["stima_rimanente"])
+
+    def test_fase_completata_con_intero_enorme(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            pipeline_progress.inizia_run(cache)
+            with self.assertLogs("slide2video", level="INFO"):
+                pipeline_progress.fase_completata(cache, "ocr", 10**400)
+            dati = pipeline_progress.leggi_checkpoint(cache)
+            assert dati is not None
+            self.assertEqual(dati["tempi"]["ocr"], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

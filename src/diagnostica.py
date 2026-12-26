@@ -14,7 +14,6 @@ Esegui con: python src/diagnostica.py (o diagnostica.bat)
 from __future__ import annotations
 
 import json
-import math
 import re
 import shutil
 import sys
@@ -26,6 +25,7 @@ import ui
 import verifica_pc
 from config import CACHE_DIR, ultime_righe, versione_programma
 from hardware import project_root
+from numeri_json import numero_finito
 from verifica_pc import Relazione
 
 # Pacchetti di cui interessa la versione (ognuno protetto: assente = "n/d").
@@ -148,7 +148,7 @@ def _solo_numeri(valore: object, profondita: int = 0) -> object | None:
     if isinstance(valore, bool):
         return valore
     if isinstance(valore, (int, float)):
-        return valore if math.isfinite(float(valore)) else None
+        return valore if numero_finito(valore) is not None else None
     # Il guard va DOPO i numeri e a profondita' 3: i segmenti del report
     # sono dict di numeri a profondita' 2 e con il vecchio limite 2
     # sparivano tutti dal bundle, proprio i dati per diagnosticare il video.

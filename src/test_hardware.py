@@ -328,6 +328,16 @@ class TestEncoderCache(unittest.TestCase):
                 with self.subTest(payload=payload):
                     self.assertIsNone(hw._read_encoder_cache())
 
+    def test_ts_intero_enorme_ignorato(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d, self._con_cache(Path(d)), self._con_fingerprint("X/Y"):
+            (Path(d) / "hardware.json").write_text(
+                '{"fingerprint": "X/Y", "ts": ' + "9" * 400 + ', "encoders": ["h264_nvenc"]}',
+                encoding="utf-8",
+            )
+            self.assertIsNone(hw._read_encoder_cache())
+
     def test_il_probe_usa_la_cache(self) -> None:
         # Se la cache c'e', ffmpeg non viene lanciato.
         import tempfile

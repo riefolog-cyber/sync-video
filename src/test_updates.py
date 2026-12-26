@@ -399,6 +399,12 @@ class TestReadCache(_TempCacheMixin, unittest.TestCase):
         self.cache_path.write_text(json.dumps({"ts": 1e15, "outdated": []}), encoding="utf-8")
         self.assertEqual(updates._read_cache()["ts"], 1e15)
 
+    def test_timestamp_intero_enorme_restituisce_cache_vuota(self):
+        self.cache_path.write_text(
+            '{"ts": ' + "9" * 400 + ', "outdated": [{"name": "x"}]}', encoding="utf-8"
+        )
+        self.assertEqual(updates._read_cache(), {})
+
 
 class TestIsNewer(unittest.TestCase):
     """Confronto delle versioni per ORDINE, non per disuguaglianza di stringhe.

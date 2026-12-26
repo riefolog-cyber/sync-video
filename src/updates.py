@@ -18,7 +18,6 @@ segnala solo e rispetta le versioni pinnate in requirements.txt.
 
 import importlib.metadata
 import json
-import math
 import platform
 import re
 import shutil
@@ -33,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from config import _REQUIRED_PACKAGES, BASE_DIR, CACHE_DIR, _installed_version, atomic_write_text, log
+from numeri_json import numero_finito
 
 UPDATES_CACHE = CACHE_DIR / "updates_check.json"
 DEFAULT_UPDATE_TTL_HOURS = 6.0  # ri-check di rete ogni N ore
@@ -769,15 +769,10 @@ def _ab_report_valido(
     sim_mean, decision_match = thresholds
     if cached.get("threshold_sim_mean") != sim_mean or cached.get("threshold_decision_match") != decision_match:
         return False
-    ts = cached.get("ts")
-    if not isinstance(ts, (int, float)) or isinstance(ts, bool):
+    ts_f = numero_finito(cached.get("ts"))
+    if ts_f is None or ts_f > time.time():
         return False
-    # `json.loads` accetta Infinity e 1e999: un ts non finito (o nel futuro)
-    # rendeva il verdetto A/B valido per sempre, saltando il test che decide
-    # se sbloccare il pin di fastembed.
-    if not math.isfinite(float(ts)) or float(ts) > time.time():
-        return False
-    return time.time() - float(ts) < _AB_REPORT_TTL_DAYS * 86400
+    return time.time() - ts_f < _AB_REPORT_TTL_DAYS * 86400
 
 
 def _run_pinned_ab_test(pkg: dict) -> str | None:
@@ -1450,13 +1445,8 @@ def _read_cache() -> dict:
     # Un timestamp scritto come stringa (cache corrotta o scritta a mano) fa
     # sollevare TypeError in `check_updates` e bloccherebbe main(): cache non
     # valida si comporta come cache assente.
-    ts = data.get("ts")
-    if not isinstance(ts, (int, float)) or isinstance(ts, bool):
-        return {}
-    # `json.loads` accetta `Infinity` e `1e999`: `now - inf` e' -inf, sempre
-    # minore del TTL, quindi una cache con ts non finito restava "valida" per
-    # sempre e non interrogava piu' PyPI. Stessa guardia di hardware.py.
-    if not math.isfinite(float(ts)):
+    ts_f = numero_finito(data.get("ts"))
+    if ts_f is None:
         return {}
     return data
 

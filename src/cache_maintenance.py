@@ -18,6 +18,7 @@ from __future__ import annotations
 import contextlib
 import os
 import shutil
+import stat
 import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -50,6 +51,35 @@ _MODELLI_TENUTI = frozenset({"embedding_model", "huggingface"})
 
 def _voce_e_modello(nome: str) -> bool:
     return nome in _MODELLI_TENUTI or nome.startswith(OPENVINO_MODEL_PREFIX)
+
+
+def _e_link(voce: Path) -> bool:
+    """True se ``voce`` e' un symlink o una giunzione NTFS (reparse point).
+
+    Su Windows ``Path.is_symlink()`` e' False per le giunzioni: senza questo
+    controllo ``shutil.rmtree`` falliva lasciando il link nella cache, e
+    ``_dir_size`` seguiva il link contando byte che non sono della cache.
+    """
+    if voce.is_symlink():
+        return True
+    if os.name != "nt":
+        return False
+    try:
+        st = voce.lstat()
+    except OSError:
+        return False
+    attributi = getattr(st, "st_file_attributes", 0)
+    return bool(attributi & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)) and stat.S_ISDIR(st.st_mode)
+
+
+def _rimuovi_link(voce: Path) -> None:
+    """Rimuove il link (symlink o giunzione) senza toccare il bersaglio."""
+    try:
+        voce.unlink()
+    except OSError:
+        # Su Windows unlink su una directory symlink fallisce: rmdir elimina
+        # il link senza seguirlo.
+        voce.rmdir()
 
 
 def _model_dirs(cache_dir: Path) -> list[str]:
@@ -96,9 +126,10 @@ def _dir_size(cartella: Path) -> int:
             with os.scandir(corrente) as voci:
                 for voce in voci:
                     try:
-                        # Un symlink punta fuori dalla cache: contarlo (o seguirlo)
-                        # farebbe dire a --cache-du un peso che non e' suo.
-                        if voce.is_symlink():
+                        # Un symlink o una giunzione punta fuori dalla cache:
+                        # contarlo (o seguirlo) farebbe dire a --cache-du un
+                        # peso che non e' suo.
+                        if voce.is_symlink() or (os.name == "nt" and _e_link(Path(voce.path))):
                             continue
                         if voce.is_dir(follow_symlinks=False):
                             pila.append(Path(voce.path))
@@ -338,13 +369,15 @@ def svuota_cache(cache_dir: Path, *, tieni_modelli: bool = True) -> dict[str, in
         if (
             tieni_modelli
             and voce.is_dir()
-            and not voce.is_symlink()
+            and not _e_link(voce)
             and _voce_e_modello(voce.name)
         ):
             esito["tenuti"] += 1
             continue
         try:
-            if voce.is_dir() and not voce.is_symlink():
+            if _e_link(voce):
+                _rimuovi_link(voce)
+            elif voce.is_dir():
                 shutil.rmtree(voce)
             else:
                 voce.unlink()

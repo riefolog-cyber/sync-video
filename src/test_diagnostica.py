@@ -73,6 +73,12 @@ class TestBundleSicuro(unittest.TestCase):
             self.assertIn("podcast.m4a", testo)
 
 
+class TestSoloNumeri(unittest.TestCase):
+    def test_intero_enorme_scartato(self) -> None:
+        self.assertIsNone(diagnostica._solo_numeri(10**400))
+        self.assertEqual(diagnostica._solo_numeri({"ok": 1, "enorme": 10**400}), {"ok": 1})
+
+
 class TestBundleRobusto(unittest.TestCase):
     def test_cartella_vuota_produce_comunque_zip(self) -> None:
         with TemporaryDirectory() as tmp:

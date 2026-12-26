@@ -27,7 +27,6 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import json
-import math
 import os
 import platform
 import shutil
@@ -37,6 +36,8 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+
+from numeri_json import numero_finito
 
 
 def project_root() -> Path:
@@ -394,18 +395,13 @@ def _read_encoder_cache() -> frozenset[str] | None:
     # vecchia o scritta a mano) sollevava ValueError/TypeError qui, e il
     # probe degli encoder - chiamato a ogni avvio - moriva con un traceback
     # invece di ricalcolarlo. Una cache non e' mai un errore fatale.
-    ts = data.get("ts", 0)
-    if not isinstance(ts, (int, float)) or isinstance(ts, bool):
-        return None
-    # `json.loads` accetta NaN/Infinity: `time.time() - nan` e' nan e la
-    # scadenza settimanale non scatta mai, fissando per sempre una lista di
-    # encoder anche dopo un aggiornamento di ffmpeg.
-    if not math.isfinite(float(ts)):
+    ts_f = numero_finito(data.get("ts", 0))
+    if ts_f is None:
         return None
     # Scadenza bidirezionale: `ts` nel futuro (orologio avanzato, file copiato,
     # cache scritta a mano) rendeva `time.time()-ts` negativo e non scadiva mai.
     now = time.time()
-    if float(ts) > now or now - float(ts) > _CACHE_VALID_SECONDS:
+    if ts_f > now or now - ts_f > _CACHE_VALID_SECONDS:
         return None
     encoders = data.get("encoders")
     if not isinstance(encoders, list) or not all(isinstance(e, str) for e in encoders):

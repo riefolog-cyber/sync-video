@@ -5,6 +5,8 @@ Esegui con: python -m unittest test_cache_maintenance -v
 """
 
 import json
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,10 +14,12 @@ from unittest import mock
 
 from cache_maintenance import (
     _dir_size,
+    _rimuovi_link,
     cache_disk_usage,
     clean_cache,
     descrizione_pulizia_cache,
     format_bytes,
+    svuota_cache,
 )
 
 
@@ -224,6 +228,42 @@ class TestCleanCache(unittest.TestCase):
             self.assertEqual(esito["embed_npz"], 1)
             self.assertFalse(vecchio.exists())
             self.assertEqual(prima_vera, dopo_vera, "la cache vera non va toccata")
+
+
+class TestSvuotaCacheLink(unittest.TestCase):
+    """Symlink e giunzioni: si rimuove il link, mai il bersaglio."""
+
+    @unittest.skipUnless(os.name == "nt", "giunzioni NTFS solo su Windows")
+    def test_giunzione_rimossa_senza_toccare_il_bersaglio(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            cache = base / "cache"
+            cache.mkdir()
+            bersaglio = base / "bersaglio"
+            bersaglio.mkdir()
+            (bersaglio / "peso.bin").write_bytes(b"x" * 1000)
+            giunzione = cache / "giunzione"
+            esito_mklink = subprocess.run(
+                ["cmd", "/c", "mklink", "/J", str(giunzione), str(bersaglio)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if esito_mklink.returncode != 0:
+                self.skipTest(f"mklink /J non disponibile: {esito_mklink.stderr.strip()}")
+            self.assertEqual(_dir_size(cache), 0, "la giunzione non e' peso della cache")
+            esito = svuota_cache(cache)
+            self.assertEqual(esito, {"rimossi": 1, "tenuti": 0, "errori": 0})
+            self.assertFalse(giunzione.exists())
+            self.assertTrue((bersaglio / "peso.bin").exists(), "il bersaglio non va toccato")
+
+    def test_rimuovi_link_ripiega_su_rmdir_se_unlink_fallisce(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            voce = Path(tmp) / "link"
+            voce.mkdir()
+            with mock.patch.object(Path, "unlink", side_effect=PermissionError("directory symlink")):
+                _rimuovi_link(voce)
+            self.assertFalse(voce.exists())
 
 
 class TestCacheNonLeggibile(unittest.TestCase):

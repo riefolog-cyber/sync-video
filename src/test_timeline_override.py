@@ -87,6 +87,12 @@ class TestLettura(unittest.TestCase):
         with self.assertRaises(ValueError):
             leggi_override(self._file('"slide 5"'))
 
+    def test_valore_intero_enorme_e_un_errore_dichiarato(self) -> None:
+        path = self._file('{"5": ' + "9" * 400 + "}")
+        with self.assertRaises(ValueError) as ctx:
+            leggi_override(path)
+        self.assertIn("slide 5", str(ctx.exception))
+
 
 class TestFissaggi(unittest.TestCase):
     """Il formato di --fix-slide: un errore qui deve dire cosa scrivere."""
