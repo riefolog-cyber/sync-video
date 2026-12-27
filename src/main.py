@@ -6829,8 +6829,9 @@ def _main_impl(argv: list | None = None) -> None:
                     senza_video=False,
                 )
 
-        _scrivi_file_accessori(args.output_video, words_raw or [], slide_ids, durations, slide_texts or [])
-        _scrivi_foglio_anteprime(args.output_video, slide_ids, durations, slide_files)
+        if not getattr(args, "no_accessori", False):
+            _scrivi_file_accessori(args.output_video, words_raw or [], slide_ids, durations, slide_texts or [])
+            _scrivi_foglio_anteprime(args.output_video, slide_ids, durations, slide_files)
         pipeline_progress.fase_completata(CACHE_DIR, "video", t_video + t_verify)
 
         # --- Riepilogo finale ---

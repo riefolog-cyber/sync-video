@@ -136,15 +136,15 @@ rem   1 = automatico in sola notifica: --no-update (default, nessun prompt)
 rem   2 = con domanda S/N: nessuno dei due flag (come aggiornamenti.bat)
 if "%CHECK_UPDATES%"=="0" goto avvio_senza_check
 if "%CHECK_UPDATES%"=="2" goto avvio_con_prompt
-!PY_CMD! src\main.py --no-update --no-confirm !MAIN_ARGS!
+!PY_CMD! src\main.py --no-update --no-confirm --no-accessori !MAIN_ARGS!
 goto avvio_fatto
 
 :avvio_senza_check
-!PY_CMD! src\main.py --no-update-check --no-confirm !MAIN_ARGS!
+!PY_CMD! src\main.py --no-update-check --no-confirm --no-accessori !MAIN_ARGS!
 goto avvio_fatto
 
 :avvio_con_prompt
-!PY_CMD! src\main.py --no-confirm !MAIN_ARGS!
+!PY_CMD! src\main.py --no-confirm --no-accessori !MAIN_ARGS!
 
 :avvio_fatto
 set "EXIT_CODE=%ERRORLEVEL%"

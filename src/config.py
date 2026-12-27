@@ -3737,6 +3737,13 @@ Esempi:
         ".vtt, .capitoli.txt e .anteprime.png) dal report dell'ultima run e "
         "dalle cache di trascrizione e slide, senza rifare la pipeline",
     )
+    parser.add_argument(
+        "--no-accessori",
+        dest="no_accessori",
+        action="store_true",
+        help="Non scrive gli accessori accanto al video (.srt, .vtt, "
+        ".capitoli.txt, .anteprime.png): solo il video e riepilogo.html",
+    )
     uscite_esclusive.add_argument(
         "--riepilogo-condivisibile",
         dest="riepilogo_condivisibile",
