@@ -136,10 +136,17 @@ def didascalie_da_parole(
         inizio = gruppo[0][0]
         fine = max(gruppo[-1][1], inizio + 0.25)
         if limite is not None and limite > 0.0:
-            inizio = min(inizio, limite)
+            if inizio >= limite:
+                # Parola oltre la durata dichiarata (l'ASR sborda sull'audio,
+                # oppure la durata e' sbagliata): non c'e' un istante in cui
+                # mostrarla. Prima inizio e fine venivano entrambi clampati a
+                # `limite` e il file .srt riceveva una cue di durata zero
+                # (`00:00:10,000 --> 00:00:10,000`), che i lettori o saltano o
+                # mostrano per un fotogramma.
+                return
             fine = min(max(fine, inizio + 0.05), limite)
         testo = _unisci_parole([p[2] for p in gruppo])
-        if testo:
+        if testo and fine > inizio:
             didascalie.append((inizio, fine, testo))
 
     gruppo: list[tuple[float, float, str]] = []
@@ -176,13 +183,16 @@ def didascalie_da_parole(
     # della didascalia successiva (parole molto ravvicinate): due cue
     # sovrapposte si vedono insieme e i lettori le gestiscono male. La fine di
     # una non supera mai l'inizio della prossima, quando questo lascia un
-    # intervallo valido.
-    for i in range(len(didascalie) - 1):
-        inizio, fine, testo = didascalie[i]
-        prossimo = didascalie[i + 1][0]
-        if inizio < prossimo < fine:
-            didascalie[i] = (inizio, prossimo, testo)
-    return didascalie
+    # intervallo valido. Una cue con inizio uguale alla fine si scarta: un
+    # lettore non puo' mostrarla.
+    fuori: list[tuple[float, float, str]] = []
+    for inizio, fine, testo in didascalie:
+        if fine <= inizio:
+            continue
+        if fuori and fuori[-1][0] < inizio < fuori[-1][1]:
+            fuori[-1] = (fuori[-1][0], inizio, fuori[-1][2])
+        fuori.append((inizio, fine, testo))
+    return fuori
 
 
 def _a_capo_srt(testo: str, larghezza: int = MAX_CARATTERI_RIGA_SRT) -> str:
@@ -250,10 +260,17 @@ def capitoli_da_segmenti(
     segmenti: Sequence[Mapping[str, Any]],
     titoli: Mapping[int, str] | None = None,
 ) -> list[tuple[float, str]]:
-    """Capitoli del video: (inizio in secondi, titolo) da ``slide``/``start``."""
+    """Capitoli del video: (inizio in secondi, titolo) da ``slide``/``start``.
+
+    L'elenco e' sempre crescente nel tempo, con un capitolo solo per istante:
+    e' la stessa regola che ``capitoli_ffmetadata`` applica ai capitoli
+    incorporati nell'MP4. Prima l'ordine era quello dei segmenti in ingresso:
+    con due segmenti allo stesso secondo il file ``.capitoli.txt`` elencava due
+    capitoli su un istante solo, mentre dentro il video ne restava uno, e i due
+    artefatti dicevano cose diverse.
+    """
     titoli = titoli or {}
-    capitoli: list[tuple[float, str]] = []
-    visti: set[tuple[int, float]] = set()
+    grezzi: list[tuple[float, str]] = []
     for seg in segmenti:
         if not isinstance(seg, Mapping):
             continue
@@ -264,19 +281,71 @@ def capitoli_da_segmenti(
             slide = int(seg.get("slide"))  # type: ignore[arg-type]
         except (TypeError, ValueError, OverflowError):
             continue
-        if slide <= 0 or (slide, inizio) in visti:
+        if slide <= 0:
             continue
-        visti.add((slide, inizio))
         titolo = " ".join(str(titoli.get(slide, "")).split())
-        etichetta = f"Slide {slide}" + (f" — {titolo}" if titolo else "")
-        if not capitoli and inizio > 0.05:
-            capitoli.append((0.0, "Introduzione"))
+        grezzi.append((inizio, f"Slide {slide}" + (f" — {titolo}" if titolo else "")))
+    if not grezzi:
+        return []
+    # Ordinamento stabile: a parita' di istante resta l'ordine dei segmenti.
+    grezzi.sort(key=lambda voce: voce[0])
+    capitoli: list[tuple[float, str]] = []
+    if grezzi[0][0] > 0.05:
+        capitoli.append((0.0, "Introduzione"))
+    for inizio, etichetta in grezzi:
+        # Un capitolo per istante (il secondo episodio sarebbe indistinguibile
+        # nella descrizione e verrebbe scartato nell'MP4).
+        if capitoli and inizio <= capitoli[-1][0] + 1e-6:
+            continue
         # Con --skip-slides la stessa slide puo' ripetersi in segmenti
         # consecutivi: un capitolo per volta, non uno per segmento.
         if capitoli and capitoli[-1][1] == etichetta:
             continue
         capitoli.append((inizio, etichetta))
     return capitoli
+
+
+# Regole dei capitoli di YouTube (guida ufficiale): il primo marcatore a
+# 0:00, almeno tre marcatori, ogni capitolo lungo almeno 10 secondi. Non sono
+# regole nostre: se non valgono, YouTube ignora la descrizione come capitoli.
+YOUTUBE_MIN_CAPITOLI = 3
+YOUTUBE_MIN_SECONDI_CAPITOLO = 10.0
+YOUTUBE_PRIMO_CAPITOLO_MAX = 0.5
+
+
+def problemi_capitoli_youtube(
+    capitoli: Sequence[tuple[float, str]],
+    durata_totale: float,
+) -> list[str]:
+    """Cosa impedirebbe a YouTube di mostrare questi capitoli (frasi pronte).
+
+    Solo diagnosi: nessun capitolo viene aggiunto, tolto o spostato. Una lista
+    vuota significa che, dalle regole note, la descrizione puo' funzionare.
+    Se la durata non e' nota si controllano solo i tempi di inizio.
+    """
+    if not capitoli:
+        return []
+    problemi: list[str] = []
+    inizio_primo = _numero(capitoli[0][0])
+    if inizio_primo is None or inizio_primo > YOUTUBE_PRIMO_CAPITOLO_MAX:
+        problemi.append("il primo capitolo non parte da 0:00")
+    if len(capitoli) < YOUTUBE_MIN_CAPITOLI:
+        problemi.append(
+            f"servono almeno {YOUTUBE_MIN_CAPITOLI} capitoli, ce ne sono {len(capitoli)}"
+        )
+    durata = _numero(durata_totale)
+    if durata is None or durata <= 0.0:
+        return problemi
+    for i, (inizio, titolo) in enumerate(capitoli):
+        inizio_valido = _numero(inizio)
+        fine = _numero(capitoli[i + 1][0]) if i + 1 < len(capitoli) else durata
+        if inizio_valido is None or fine is None:
+            continue
+        if fine - inizio_valido < YOUTUBE_MIN_SECONDI_CAPITOLO - 1e-9:
+            problemi.append(
+                f"il capitolo «{titolo}» dura meno di {YOUTUBE_MIN_SECONDI_CAPITOLO:.0f} secondi"
+            )
+    return problemi
 
 
 def formatta_capitoli(capitoli: Sequence[tuple[float, str]]) -> str:

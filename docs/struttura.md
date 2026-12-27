@@ -29,7 +29,7 @@ test_integration.py      ← Test di integrazione
 test_end_to_end_minimo.py ← La pipeline intera su materiale vero (lento: run notturna)
 test_fixtures/           ← Materiale minimo per il test end-to-end (voce di 33s)
 aiuti_test.py            ← Helper dei test (Tesseract come lo trova il programma)
-src/scripts/             ← Script eseguibili (A/B fastembed, controllo modello, analisi)
+src/scripts/             ← Script eseguibili (A/B fastembed, controllo modello, analisi, confronto fra due run)
 controlli.bat            ← Wrapper Windows di controlli.py
 prova.bat                ← Test rapido senza generare il video (dry-run)
 genera_video.bat         ← Launcher 1-click (Windows)
@@ -68,7 +68,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2588 test)
+# Test (suite completa, unittest - 2612 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Copertura dei test (informativa, senza soglia: dice dove i test non arrivano;

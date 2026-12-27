@@ -11,10 +11,16 @@ from unittest import mock
 import config
 import main
 import video
+from aiuti_test import isola_cache_di_main
 
 
 class TestSpazioPrimaDelVideo(unittest.TestCase):
     def test_abort_senza_video_se_poco_spazio(self) -> None:
+        # L'abort scrive `sync_report.json` e `run_progress.json` nella
+        # CACHE_DIR del processo: senza isolamento sovrascrive il report della
+        # run vera dell'utente (verificato: il file passava da 3617 a 83 byte
+        # eseguendo solo questo test).
+        isola_cache_di_main(self)
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             out = base / "video_finale.mp4"

@@ -6129,6 +6129,77 @@ class TestRefineRobustness(unittest.TestCase):
         self.assertEqual(voce["decision"], "spostato")
         self.assertGreaterEqual(float(voce["sigma"]), 2.0)
 
+    def test_picco_al_bordo_della_finestra_non_sposta(self):
+        # Run del 27/12: il confine della slide 10 (unica senza ancora) e'
+        # stato scelto 29.7s a sinistra, cioe' sul PRIMO punto della finestra
+        # ±30s, con margine 2.1sigma e prova di stabilita' superata. Il video
+        # mostrava la pagina 10 con 33s di anticipo, e da li' in poi tutto
+        # sembrava fuori sync. Un picco sul bordo e' la curva che sale verso
+        # fuori dalla zona guardata: il confine deve restare.
+        from semantic_sync import refine_diagnostics
+
+        words, segments = self._due_sezioni(4, 30)
+        out = refine_segment_boundaries(
+            segments,
+            words,
+            ["tema_a", "tema_b"],
+            self._temi(["tema_a", "tema_b"]),
+            window_seconds=30.0,
+            min_segment_seconds=5.0,
+            context_seconds=10.0,
+        )
+        self.assertAlmostEqual(out[1]["start"], 30.0)
+        voce = next(d for d in refine_diagnostics() if d["slide"] == 2)
+        self.assertEqual(
+            voce["decision"],
+            "tenuto: il candidato migliore e' al bordo della finestra",
+        )
+
+    def test_spostamento_oltre_meta_finestra_non_avviene(self):
+        # Il raffinamento libero e' una rifinitura: un candidato che sta oltre
+        # meta' della finestra e' un'altra ipotesi sulla timeline, non un
+        # confine vicino. Si tiene il confine attuale e la diagnostica lo dice.
+        from semantic_sync import refine_diagnostics
+
+        words, segments = self._due_sezioni(70, 50)
+        out = refine_segment_boundaries(
+            segments,
+            words,
+            ["tema_a", "tema_b"],
+            self._temi(["tema_a", "tema_b"]),
+            window_seconds=30.0,
+            min_segment_seconds=5.0,
+            context_seconds=10.0,
+        )
+        # Il cambio e' a 70s, 20s oltre il confine dichiarato (50s): la finestra
+        # arriva a 80s, ma meta' finestra e' 15s.
+        self.assertAlmostEqual(out[1]["start"], 50.0)
+        voce = next(d for d in refine_diagnostics() if d["slide"] == 2)
+        self.assertEqual(voce["decision"], "tenuto: sposterebbe oltre meta' finestra")
+
+    def test_confine_guidato_al_bordo_della_finestra_si_sposta(self):
+        # La guardia sul bordo vale solo per il raffinamento libero. Quando il
+        # confine lo detta la verifica del video, il punteggio serve solo a
+        # scegliere il punto dentro la zona permessa: un picco sul bordo non e'
+        # un motivo per non riparare.
+        from semantic_sync import refine_diagnostics
+
+        words, segments = self._due_sezioni(70, 60)
+        out = refine_segment_boundaries(
+            segments,
+            words,
+            ["tema_a", "tema_b"],
+            self._temi(["tema_a", "tema_b"]),
+            window_seconds=30.0,
+            min_segment_seconds=5.0,
+            context_seconds=10.0,
+            search_window={2: (60.0, 70.0)},
+        )
+        # 70s e' l'ultimo candidato (bordo destro) e il cambio di tema reale.
+        self.assertAlmostEqual(out[1]["start"], 70.0)
+        voce = next(d for d in refine_diagnostics() if d["slide"] == 2)
+        self.assertEqual(voce["decision"], "spostato (guidato dall'evidenza)")
+
     def test_decisione_instabile_non_sposta(self):
         # La prova di stabilità è un cancello: se il candidato vince solo con la
         # finestra stretta, il confine resta dov'è (qui la prova è forzata).

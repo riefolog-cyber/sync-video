@@ -119,11 +119,21 @@ def _fitted_size_from_size(size: tuple[int, int]) -> tuple[int, int]:
 
 
 def _open_slide_retry(slide_path: str, attempts: int = 4, delay: float = 0.75) -> Image.Image:
-    """Apre una slide PNG con retry e decodifica forzata."""
+    """Apre una slide PNG con retry e decodifica forzata.
+
+    L'immagine originale si chiude DENTRO questa funzione: `convert` produce
+    una copia indipendente, mentre il file della slide restava aperto fino al
+    garbage collector. Su Windows un handle aperto impedisce di cancellare o
+    sovrascrivere `temp_slides` nella stessa run (antivirus e pulizia in coda).
+    """
     last: Exception | None = None
     for i in range(attempts):
         try:
-            return Image.open(slide_path).convert("RGB")
+            with Image.open(slide_path) as originale:
+                # Annotato: i tipi di Pillow qui danno Any, mypy non lo vuole
+                # come valore di ritorno di una funzione tipizzata.
+                copia: Image.Image = originale.convert("RGB")
+                return copia
         except (UnidentifiedImageError, OSError) as e:
             last = e
             if i < attempts - 1:
@@ -131,6 +141,15 @@ def _open_slide_retry(slide_path: str, attempts: int = 4, delay: float = 0.75) -
     raise RuntimeError(
         f"Lettura slide non riuscita dopo {attempts} prove: {slide_path} ({last})."
     ) from last
+
+
+# Dimensioni delle slide gia' lette in QUESTO processo, per firma del file.
+# L'encoder le legge due volte per la stessa slide (calcolo del canvas, poi
+# letterbox dei riferimenti di verifica): la seconda passata non deve riaprire
+# il file solo per sapere quanto e' grande. La firma (dimensione + mtime) fa
+# ricalcolare se il PNG cambia.
+_SIZES_CACHE: dict[tuple[str, int, int], tuple[int, int]] = {}
+_SIZES_CACHE_MAX = 4096
 
 
 def _slide_header_size(slide_path: str, attempts: int = 4, delay: float = 0.75) -> tuple[int, int]:
@@ -141,12 +160,26 @@ def _slide_header_size(slide_path: str, attempts: int = 4, delay: float = 0.75) 
     sarà grande il canvas. Ripete i tentativi come ``_open_slide_retry`` perché
     un file appena scritto può essere ancora bloccato su Windows.
     """
+    try:
+        stato = Path(slide_path).stat()
+        chiave: tuple[str, int, int] | None = (str(slide_path), int(stato.st_size), int(stato.st_mtime_ns))
+    except OSError:
+        chiave = None
+    if chiave is not None:
+        noto = _SIZES_CACHE.get(chiave)
+        if noto is not None:
+            return noto
     last: Exception | None = None
     for i in range(attempts):
         try:
             with Image.open(slide_path) as img:
                 w, h = img.size
-                return int(w), int(h)
+                dimensioni = (int(w), int(h))
+            if chiave is not None:
+                if len(_SIZES_CACHE) >= _SIZES_CACHE_MAX:
+                    _SIZES_CACHE.clear()
+                _SIZES_CACHE[chiave] = dimensioni
+            return dimensioni
         except (UnidentifiedImageError, OSError) as e:
             last = e
             if i < attempts - 1:
@@ -398,6 +431,12 @@ def _info_ffmpeg(percorso: Path) -> tuple[float | None, bool]:
             ["ffmpeg", "-nostdin", "-hide_banner", "-i", str(percorso)],
             capture_output=True,
             text=True,
+            # ffmpeg scrive il titolo della traccia cosi' com'e' nel file: su
+            # Windows la decodifica di default (cp1252) andava in errore su un
+            # byte non ASCII e la sonda rispondeva "nessuna traccia audio" su
+            # un video che l'audio ce l'ha (visto nella run del 27/12).
+            encoding="utf-8",
+            errors="replace",
             timeout=60,
         )
     except (OSError, subprocess.SubprocessError):

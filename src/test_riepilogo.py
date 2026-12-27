@@ -767,6 +767,18 @@ class TestSuggerimentiEPagine(unittest.TestCase):
         self.assertIn("Una cosa da controllare a mano.", pagina)
         self.assertNotIn("Un confine da controllare a mano.", pagina)
 
+    def test_un_solo_titolo_di_primo_livello(self) -> None:
+        # La copertina di stampa ripeteva il titolo della testata in un secondo
+        # <h1>: la pagina ha un titolo di primo livello solo.
+        pagina = self._pagina()
+        self.assertEqual(pagina.count("<h1"), 1)
+
+    def test_la_tabella_delle_slide_ha_un_nome_accessibile(self) -> None:
+        # Senza nome i lettori di schermo annunciano solo "tabella": non si
+        # capisce a cosa serve mentre si scorre.
+        pagina = self._pagina()
+        self.assertIn('<table aria-label="Elenco delle slide">', pagina)
+
     def test_titolo_della_pagina_e_escapato(self) -> None:
         pagina = self._pagina(
             pagine_mai_discusse=[

@@ -305,7 +305,10 @@ body {
 .salta { position: absolute; left: 14px; top: -64px; z-index: 20; padding: .55rem 1.1rem;
   border-radius: 999px; background: var(--testo); color: var(--bg);
   font-weight: 720; font-size: .88rem; text-decoration: none; }
-.salta:focus-visible { top: 14px; }
+/* :focus comprende :focus-visible: se il fuoco arriva senza modalita' da
+   tastiera (script, ripristino del browser) il link deve comparire lo stesso,
+   altrimenti la tastiera "sparisce" fuori schermo. */
+.salta:focus { top: 14px; }
 main { max-width: 1060px; margin: 0 auto; padding: 40px 24px 96px; }
 h1 { font: italic 600 clamp(2rem, 4.6vw, 2.9rem)/1.08 ui-serif, "Iowan Old Style",
     "Palatino Linotype", Palatino, Georgia, serif; margin: 0 0 10px; letter-spacing: -.015em; }
@@ -423,7 +426,11 @@ section { margin-top: 24px; }
 section[id] { scroll-margin-top: 96px; }
 .blocco { background: linear-gradient(180deg, var(--pannello-alto), var(--pannello) 96px);
   border: 1px solid var(--bordo); border-radius: var(--raggio);
-  padding: 20px 22px; box-shadow: var(--ombra), inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent); }
+  padding: 20px 22px; box-shadow: var(--ombra), inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent);
+  /* Senza min-width:0 la larghezza minima della tabella delle slide (che
+     scorre dentro .elenco) allarga il blocco e la pagina sborda a destra
+     sugli schermi stretti. */
+  min-width: 0; }
 /* Dashboard: a sinistra il tempo e la misura, a destra cosa guardare e i costi. */
 .griglia { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
   gap: 22px; align-items: start; margin-top: 22px; }
@@ -569,7 +576,11 @@ section[id] { scroll-margin-top: 96px; }
   .stampa { display: block; position: fixed; top: 0; left: 0; right: 0;
     border-bottom: 1px solid #cbd5e1; padding-bottom: 2mm; font-size: 9pt; color: #444; }
   .copertina { display: block; break-after: page; min-height: 60vh; padding-top: 10mm; }
-  .copertina h1 { font-size: 2.5rem; }
+  /* Titolo della copertina stampata: stesso aspetto dell'h1, ma non un secondo
+     titolo di primo livello (la pagina ne ha uno solo, quello della testata). */
+  .copertina-titolo { margin: 0 0 10px; letter-spacing: -.015em;
+    font: italic 600 2.5rem/1.08 ui-serif, "Iowan Old Style", "Palatino Linotype",
+      Palatino, Georgia, serif; }
   main { padding-top: 10mm; max-width: none; }
   .hero { border: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
   .hero::before, .hero::after { display: none; }
@@ -1003,7 +1014,9 @@ def _timeline(
         # le avrebbe viste.
         f'<details class="elenco"{" open" if con_anteprime else ""}>'
         f"<summary>Elenco delle slide ({len(segmenti)})</summary>"
-        '<table><thead><tr><th scope="col">Slide</th>'
+        # Nome accessibile della tabella: i lettori di schermo la annunciano
+        # come "tabella" e basta, senza dire a cosa serve.
+        '<table aria-label="Elenco delle slide"><thead><tr><th scope="col">Slide</th>'
         f"{colonna_anteprima}"
         '<th scope="col">Inizio</th>'
         '<th scope="col">Durata</th><th scope="col">Confine</th></tr></thead><tbody>'
@@ -1611,7 +1624,7 @@ def riepilogo_html(
 <div class="stampa"><span class="marchio" aria-hidden="true"></span>Sync Video · Riepilogo · <span>{titolo}</span></div>
 <section class="copertina">
 <p class="occhiello"><span class="marchio" aria-hidden="true"></span>Sync Video · riepilogo della lezione</p>
-<h1>Riepilogo della lezione</h1>
+<p class="copertina-titolo">Riepilogo della lezione</p>
 <p class="copertina-meta">{meta_html}</p>
 <p class="verdetto">{_esc(verdetto)}</p>
 <p class="sintesi">{sintesi}</p>

@@ -555,14 +555,30 @@ class TestBatchedDecoding(unittest.TestCase):
         model.transcribe.assert_called_once()
 
     def test_words_still_extracted_without_word_timestamps(self):
-        # Ramo di riserva: nessun timestamp per parola, si usa l'inizio del segmento.
+        # Ramo di riserva: nessun timestamp per parola. I token si distribuiscono
+        # DENTRO il segmento: lo stesso inizio per tutti produceva decine di
+        # parole sullo stesso istante (sottotitoli sovrapposti).
         from transcription import _collect_words
 
         seg = mock.MagicMock(text="uno due", words=None)
         seg.start = 3.5
+        seg.end = 4.5
         words = _collect_words([seg])
         self.assertEqual([w["word"] for w in words], ["uno", "due"])
-        self.assertEqual({w["start"] for w in words}, {3.5})
+        self.assertEqual([w["start"] for w in words], [3.5, 4.0])
+
+    def test_senza_word_timestamps_i_tempi_non_sono_tutti_uguali(self):
+        from transcription import _collect_words
+
+        seg = mock.MagicMock(text="alfa beta gamma delta", words=None)
+        seg.start = 720.45
+        seg.end = 723.25
+        words = _collect_words([seg])
+        inizi = [w["start"] for w in words]
+        self.assertEqual(inizi, sorted(inizi))
+        self.assertEqual(len(set(inizi)), len(inizi), inizi)
+        self.assertGreaterEqual(inizi[0], 720.45)
+        self.assertLess(inizi[-1], 723.25)
 
 
 class TestCudaLibsPreflight(unittest.TestCase):

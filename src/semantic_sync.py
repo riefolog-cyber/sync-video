@@ -3216,22 +3216,62 @@ def refine_segment_boundaries(
             )
             continue
         record["guided"] = guided
-        if not guided and delta < needed:
-            _record_refine(
-                key, int(out[i]["slide"]), by_index=by_index, **record, decision="tenuto: margine dentro il rumore"
-            )
-            log.info(
-                "   [Refine] Confine TENUTO a %.1fs: il candidato migliore (%.1fs) "
-                "batte di %.3f, sotto %.3f = %.1fx il rumore locale %.4f (margine %.1fsigma).",
-                t_current,
-                indexed[best_idx][0],
-                delta,
-                needed,
-                stability_sigma,
-                scatter,
-                (delta / scatter) if scatter > 0 else 0.0,
-            )
-            continue
+        if not guided:
+            # Picco sul BORDO della finestra: il candidato migliore e' il primo o
+            # l'ultimo punto guardato, quindi la finestra lo taglia. Non e' un
+            # confine, e' il punteggio che sale verso qualcosa fuori dalla zona
+            # esplorata. Nella run del 27/12 questo sposto' la slide 10 di 29.7s
+            # (bordo sinistro di ±30s). La riparazione guidata non passa di qui:
+            # li' a scegliere il confine sono i frame del video, non il punteggio.
+            if best_idx in (0, len(indexed) - 1):
+                _record_refine(
+                    key, int(out[i]["slide"]), by_index=by_index, **record,
+                    decision="tenuto: il candidato migliore e' al bordo della finestra",
+                )
+                log.info(
+                    "   [Refine] Confine TENUTO a %.1fs: il candidato migliore (%.1fs) "
+                    "e' al bordo della finestra di ricerca (%.1f-%.1fs), quindi il "
+                    "picco puo' essere tagliato.",
+                    t_current,
+                    indexed[best_idx][0],
+                    indexed[0][0],
+                    indexed[-1][0],
+                )
+                continue
+            if delta < needed:
+                _record_refine(
+                    key, int(out[i]["slide"]), by_index=by_index, **record, decision="tenuto: margine dentro il rumore"
+                )
+                log.info(
+                    "   [Refine] Confine TENUTO a %.1fs: il candidato migliore (%.1fs) "
+                    "batte di %.3f, sotto %.3f = %.1fx il rumore locale %.4f (margine %.1fsigma).",
+                    t_current,
+                    indexed[best_idx][0],
+                    delta,
+                    needed,
+                    stability_sigma,
+                    scatter,
+                    (delta / scatter) if scatter > 0 else 0.0,
+                )
+                continue
+            # Il raffinamento libero cerca un confine VICINO a quello attuale:
+            # oltre meta' finestra il candidato non e' piu' una rifinitura, e' un
+            #'altra ipotesi sulla timeline (spesso una pagina mai discussa, dove
+            # il punteggio non ha un picco vero). Nella run del 27/12 lo
+            # spostamento massimo ammesso era quasi tutta la finestra.
+            if abs(indexed[best_idx][0] - t_current) > window_seconds / 2.0:
+                _record_refine(
+                    key, int(out[i]["slide"]), by_index=by_index, **record,
+                    decision="tenuto: sposterebbe oltre meta' finestra",
+                )
+                log.info(
+                    "   [Refine] Confine TENUTO a %.1fs: il candidato migliore (%.1fs) "
+                    "sposterebbe di oltre %.1fs (meta' della finestra di ricerca).",
+                    t_current,
+                    indexed[best_idx][0],
+                    window_seconds / 2.0,
+                )
+                continue
         best_t = indexed[best_idx][0]
         # Vincolo ancore: il nuovo confine non deve violare la monotonia
         # con le ancore esplicita (es. non posizionare slide 4 prima

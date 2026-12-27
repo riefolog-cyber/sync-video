@@ -1812,8 +1812,21 @@ def _collect_words(
                     # file lungo sarebbe fallito).
                     all_words.append({"word": w.word.strip(), "start": inizio})
         else:
-            for token in seg.text.strip().split():
-                inizio = float(seg.start) + offset
+            # Ramo di riserva (il motore non ha dato i timestamp per parola):
+            # i token vengono distribuiti DENTRO il segmento. Prima avevano
+            # tutti lo stesso inizio, e una zona ritrascritta cosi' produceva
+            # decine di parole allo stesso istante (misurato sul materiale
+            # reale: 50 parole a 720.45s, tutte con lo stesso tempo). Un tempo
+            # identico non e' un tempo: sottotitoli sovrapposti e ancore
+            # ambigue nascevano proprio da li'. La distribuzione e' una stima
+            # (il parlato e' uniforme solo in media), ma resta dentro il
+            # segmento e non sposta niente fuori da li'.
+            tokens = seg.text.strip().split()
+            inizio_seg = float(seg.start) + offset
+            fine_seg = offset + float(getattr(seg, "end", 0.0) or 0.0)
+            passo = (fine_seg - inizio_seg) / len(tokens) if tokens and fine_seg > inizio_seg else 0.0
+            for indice, token in enumerate(tokens):
+                inizio = inizio_seg + indice * passo
                 if limite is not None and inizio < limite:
                     continue
                 if _gia_detto(token, inizio) or _doppione_al_taglio(token, inizio):

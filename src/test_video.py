@@ -1084,6 +1084,60 @@ class TestOpenSlideRetry(unittest.TestCase):
             sleep.assert_called_once()
             img.close()
 
+    def test_l_immagine_originale_viene_chiusa(self):
+        # L'handle della slide non deve restare aperto dopo la lettura: su
+        # Windows blocca la cancellazione o sovrascrittura di temp_slides.
+        class FintaImmagine:
+            def __init__(self) -> None:
+                self.chiusa = False
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_exc):
+                self.chiusa = True
+                return False
+
+            def convert(self, _modo: str) -> Image.Image:
+                return Image.new("RGB", (2, 2))
+
+        finta = FintaImmagine()
+        with patch("video.Image.open", return_value=finta):
+            img = _open_slide_retry("qualsiasi.png")
+        self.assertTrue(finta.chiusa)
+        img.close()
+
+    def test_la_sonda_ffmpeg_decodifica_in_utf8(self):
+        # Run del 27/12: un byte non ASCII nel titolo della traccia faceva
+        # fallire la decodifica cp1252 dentro subprocess e la sonda rispondeva
+        # "nessuna traccia audio" su un video con l'audio. La decodifica deve
+        # essere esplicita, con i byte sbagliati sostituiti.
+        with patch.object(video.subprocess, "run") as esegui:
+            esegui.return_value.stderr = "Duration: 00:00:10.00\n  Stream #0:1: Audio: aac"
+            video._info_ffmpeg(Path("a.mp4"))
+        opzioni = esegui.call_args.kwargs
+        self.assertEqual(opzioni.get("encoding"), "utf-8")
+        self.assertEqual(opzioni.get("errors"), "replace")
+
+    def test_la_dimensione_si_legge_una_volta_sola(self):
+        # L'encoder legge la dimensione in due passate (canvas, poi reference):
+        # la seconda non deve riaprire il file.
+        with tempfile.TemporaryDirectory() as tmp:
+            p = self._make_png(Path(tmp))
+            vero_open = Image.open
+            chiamate = {"n": 0}
+
+            def conta(path, *args, **kwargs):
+                chiamate["n"] += 1
+                return vero_open(path, *args, **kwargs)
+
+            with patch("video.Image.open", side_effect=conta):
+                prima = video._slide_header_size(str(p))
+                seconda = video._slide_header_size(str(p))
+            self.assertEqual(prima, seconda)
+            self.assertEqual(prima, (8, 6))
+            self.assertEqual(chiamate["n"], 1)
+
     def test_gives_up_after_attempts(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = self._make_png(Path(tmp))

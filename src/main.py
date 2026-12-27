@@ -1062,10 +1062,22 @@ def _scrivi_file_accessori(
     slide_texts: Sequence[str],
 ) -> None:
     """Scrive ``<video>.srt``, ``<video>.vtt`` e ``<video>.capitoli.txt`` accanto al video."""
-    from sottotitoli import formatta_capitoli, nomi_file_accessori, percorso_vtt
+    from numeri_json import float_sicuro
+    from sottotitoli import (
+        formatta_capitoli,
+        nomi_file_accessori,
+        percorso_vtt,
+        problemi_capitoli_youtube,
+    )
 
     out = Path(output_path)
     capitoli = _capitoli_dal_video(slide_ids, durations, slide_texts)
+    # Diagnosi, non correzione: il formato dei capitoli e' una scelta della
+    # timeline, ma se YouTube non li accettera' l'utente lo deve sapere qui e
+    # non dopo l'upload.
+    durata_video = sum(float_sicuro(d) for d in durations)
+    for problema in problemi_capitoli_youtube(capitoli, durata_video):
+        log.warning("   Capitoli (YouTube): %s", problema)
     percorso_srt, percorso_capitoli = nomi_file_accessori(out)
     try:
         srt = _sottotitoli_dal_video(words, durations)
@@ -1213,6 +1225,12 @@ _DECISION_PHRASES = {
     ),
     "tenuto: violerebbe un'ancora": (
         "spostarla contrasterebbe un annuncio a voce, che è un punto fermo"
+    ),
+    "tenuto: il candidato migliore e' al bordo della finestra": (
+        "il punto migliore sta ai limiti della zona controllata, quindi il confine vero può essere fuori"
+    ),
+    "tenuto: sposterebbe oltre meta' finestra": (
+        "il candidato migliore è troppo lontano per essere una rifinitura"
     ),
 }
 
