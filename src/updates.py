@@ -275,7 +275,7 @@ def _is_newer(latest: str, installed: str) -> bool:
         from packaging.version import InvalidVersion, Version
 
         try:
-            return Version(latest) > Version(installed)
+            return bool(Version(latest) > Version(installed))
         except InvalidVersion:
             return True
     except ImportError:
@@ -679,7 +679,7 @@ def _is_major_jump(installed: str, latest: str) -> bool:
     try:
         from packaging.version import Version
 
-        return Version(latest).major > Version(installed).major
+        return bool(Version(latest).major > Version(installed).major)
     except Exception:  # versioni non parseabili -> cautelativo
         return True
 
