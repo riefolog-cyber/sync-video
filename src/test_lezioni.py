@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import subprocess
 import sys
 import tempfile
@@ -72,6 +73,55 @@ class TestElencoLezioni(unittest.TestCase):
         self.assertIn("prova", testo)
         self.assertIn("2 lezione/i", testo)
         self.assertIn("si", testo)
+
+
+class TestConfrontoNellIndice(unittest.TestCase):
+    """L'indice dice se un confine si e' mosso rispetto alla run precedente."""
+
+    def _indice(self, base: Path, vecchio: dict[str, object] | None) -> str:
+        cartella = base / "lezioni" / "storia"
+        cache = cartella / ".cache"
+        cache.mkdir(parents=True)
+        (cache / "sync_report.json").write_text(
+            json.dumps({"segments": [{"slide": 1, "start": 0.0}, {"slide": 2, "start": 72.0}]}),
+            encoding="utf-8",
+        )
+        if vecchio is not None:
+            (cache / "sync_report_precedente.json").write_text(
+                json.dumps(vecchio), encoding="utf-8"
+            )
+        return lezioni.indice_html(base)
+
+    def test_confine_spostato_col_massimo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pagina = self._indice(
+                Path(tmp),
+                {"segments": [{"slide": 1, "start": 0.0}, {"slide": 2, "start": 60.0}]},
+            )
+        self.assertIn("Rispetto alla run precedente:", pagina)
+        self.assertIn("1 confine spostato (max 12.0s)", pagina)
+
+    def test_confini_invariati_e_slide_in_piu(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pagina = self._indice(
+                Path(tmp), {"segments": [{"slide": 1, "start": 0.0}]}
+            )
+        self.assertIn("confini invariati, slide 1 -&gt; 2", pagina)
+
+    def test_snapshot_di_abort_non_e_un_confronto(self) -> None:
+        casi: list[dict[str, object]] = [
+            {"segments": []},
+            {"motivo_interruzione": "disco"},
+        ]
+        for vecchio in casi:
+            with tempfile.TemporaryDirectory() as tmp:
+                pagina = self._indice(Path(tmp), vecchio)
+            self.assertNotIn("Rispetto alla run precedente", pagina)
+
+    def test_senza_snapshot_nessuna_riga(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pagina = self._indice(Path(tmp), None)
+        self.assertNotIn("Rispetto alla run precedente", pagina)
 
 
 class TestCliElencaLezioni(unittest.TestCase):

@@ -110,7 +110,8 @@ Da quel momento `genera_video.bat`, `aggiornamenti.bat`, `prova.bat`, `controlli
 Per tenere più lezioni separate nella stessa cartella usa `python src/main.py --lezione nome`:
 crea `lezioni/nome/` con gli input copiati, video, riepilogo, sottotitoli, capitoli e cache locale.
 `python src/main.py --elenca-lezioni` mostra le lezioni presenti con video, riepilogo e report;
-`lezioni/index.html` mostra anche l'esito di ogni lezione (`riepilogo.json`: «tutto verificato» o «N da guardare»).
+`lezioni/index.html` mostra anche l'esito di ogni lezione (`riepilogo.json`: «tutto verificato» o «N da guardare»)
+e se un confine si è mosso rispetto alla run precedente della stessa lezione ("1 confine spostato (max 8.5s)").
 `python src/main.py --riepilogo-condivisibile` scrive `riepilogo_condiviso.html` senza percorsi, nomi dei file, titoli delle slide e trascrizione.
 Una run completa scrive anche `video_finale.srt` (sottotitoli), `video_finale.vtt` (gli stessi in WebVTT,
 per i browser) e `video_finale.capitoli.txt` (capitoli)

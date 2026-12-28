@@ -217,6 +217,40 @@ def _letterbox(img: Image.Image, canvas_w: int, canvas_h: int) -> Image.Image:
     return canvas
 
 
+class _CartellaTemporanea(tempfile.TemporaryDirectory):
+    """`TemporaryDirectory` che riprova a cancellare la cartella.
+
+    `TemporaryDirectory` cancella alla chiusura e **ignora** gli errori di
+    permesso: su Windows un handle appena chiuso (ffmpeg, antivirus, indice
+    di ricerca) fa fallire `rmtree` e la cartella resta in giro. Visto sul
+    campo: una `s2v_render_*` per ogni render, con i PNG ancora dentro. Qui
+    si riprova, e se non basta resta un avviso nel log invece del silenzio.
+    """
+
+    _TENTATIVI = 3
+
+    @classmethod
+    def _rmtree(cls, name: str, ignore_errors: bool = False) -> None:
+        for tentativo in range(1, cls._TENTATIVI + 1):
+            try:
+                shutil.rmtree(name)
+            except FileNotFoundError:
+                return
+            except OSError:
+                if tentativo == cls._TENTATIVI:
+                    # `ignore_cleanup_errors=True` chiede di tacere: si tace.
+                    # Col default no: una cartella che resta e' un fatto da dire.
+                    if not ignore_errors:
+                        log.warning(
+                            "   Cartella temporanea non rimossa (handle ancora aperto): %s",
+                            name,
+                        )
+                    return
+                time.sleep(0.2)
+            else:
+                return
+
+
 def _prepare_slides_for_concat(slide_files: Sequence[str], workdir: Path) -> list[Path]:
     """Prepara i PNG delle slide per il concat demuxer di ffmpeg.
 
@@ -405,7 +439,7 @@ def _cartella_audio_compat() -> Path:
     global _AUDIO_COMPAT_DIR
     if _AUDIO_COMPAT_DIR is None or not _AUDIO_COMPAT_DIR.exists():
         _AUDIO_COMPAT_DIR = Path(tempfile.mkdtemp(prefix="sync-video-audio-"))
-        atexit.register(shutil.rmtree, _AUDIO_COMPAT_DIR, True)
+        atexit.register(_CartellaTemporanea._rmtree, str(_AUDIO_COMPAT_DIR), True)
     return _AUDIO_COMPAT_DIR
 
 
@@ -861,7 +895,7 @@ def _build_video_ffmpeg(
         encoder,
     )
 
-    with tempfile.TemporaryDirectory(prefix="s2v_render_") as tmp:
+    with _CartellaTemporanea(prefix="s2v_render_") as tmp:
         workdir = Path(tmp)
         pngs = _prepare_slides_for_concat(slide_files, workdir)
         entries = list(zip(pngs, durate_sane, strict=True))
@@ -1588,7 +1622,7 @@ def frame_consistency_check(
     # la riparazione automatica attiva il confine veniva spostato su rumore,
     # peggio che non verificare. Le reference si ricostruiscono in una cartella
     # temporanea: frames_dir deve contenere solo i frame dell'artefatto.
-    with tempfile.TemporaryDirectory(prefix="syncvideo_ref_") as refdir, tempfile.TemporaryDirectory(
+    with _CartellaTemporanea(prefix="syncvideo_ref_") as refdir, _CartellaTemporanea(
         prefix="syncvideo_fr_"
     ) as framedir:
         unreadable_idx: list[int] = []
@@ -1838,7 +1872,7 @@ def boundary_review_sheet(
     video = Path(video_path)
     if not moments or not video.exists():
         return None
-    with tempfile.TemporaryDirectory(prefix="syncvideo_preview_") as tmp:
+    with _CartellaTemporanea(prefix="syncvideo_preview_") as tmp:
         # Tutti i fotogrammi del foglio con UNA invocazione di ffmpeg: due per
         # dubbio, e un dubbio per confine, erano decine di processi.
         tempi = [float(t) for _, t in moments]

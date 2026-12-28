@@ -18,6 +18,7 @@ from urllib.parse import quote
 import config
 import tema
 import ui
+from numeri_json import numero_finito
 
 
 class LezioneInfo(NamedTuple):
@@ -29,6 +30,9 @@ class LezioneInfo(NamedTuple):
     # Esito della lezione da `riepilogo.json` (``stato:N`` con N voci da
     # guardare), vuoto se il file non c'e' o non si legge.
     esito: str = ""
+    # 'confini invariati' / '1 confine spostato (max 8.5s)': confronto della
+    # timeline con la run precedente della stessa lezione, vuoto se non c'e'.
+    confronto: str = ""
 
 
 def _mtime_sicuro(path: Path) -> float:
@@ -116,6 +120,66 @@ def _badge_esito(esito: str) -> str:
     return f'<span class="badge {classe}">{html.escape(testo)}</span>'
 
 
+def _inizi_report(percorso: Path) -> dict[int, float]:
+    """Slide -> inizio in secondi dal report, o {} se non e' una timeline.
+
+    Un report senza segmenti (o con la lista vuota) e' il marcatore di una run
+    interrotta: non e' un dato con cui confrontarsi.
+    """
+    try:
+        dati = json.loads(percorso.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(dati, dict):
+        return {}
+    segmenti = dati.get("segments")
+    if not isinstance(segmenti, list):
+        return {}
+    inizi: dict[int, float] = {}
+    for voce in segmenti:
+        if not isinstance(voce, dict):
+            continue
+        slide = voce.get("slide")
+        if isinstance(slide, bool) or not isinstance(slide, int):
+            continue
+        inizio = numero_finito(voce.get("start"))
+        if inizio is not None:
+            inizi[slide] = inizio
+    return inizi
+
+
+def _confronto_confini(cartella: Path) -> str:
+    """Confronto della timeline con la run precedente della stessa lezione.
+
+    Stessa soglia del riepilogo (0,5 s): sotto quella differenza e'
+    arrotondamento, non uno spostamento. Serve a vedere dall'indice che una
+    riga della timeline si e' mossa senza aprire ogni riepilogo.
+    """
+    cache = cartella / ".cache"
+    attuali = _inizi_report(cache / "sync_report.json")
+    vecchi = _inizi_report(cache / "sync_report_precedente.json")
+    if not attuali or not vecchi:
+        return ""
+    spostati = 0
+    massimo = 0.0
+    for slide, inizio in attuali.items():
+        if slide not in vecchi:
+            continue
+        scarto = abs(inizio - vecchi[slide])
+        if scarto >= 0.5:
+            spostati += 1
+            massimo = max(massimo, scarto)
+    if spostati == 0:
+        pezzi = ["confini invariati"]
+    elif spostati == 1:
+        pezzi = [f"1 confine spostato (max {massimo:.1f}s)"]
+    else:
+        pezzi = [f"{spostati} confini spostati (max {massimo:.1f}s)"]
+    if len(attuali) != len(vecchi):
+        pezzi.append(f"slide {len(vecchi)} -> {len(attuali)}")
+    return ", ".join(pezzi)
+
+
 def elenca(base_dir: Path) -> list[LezioneInfo]:
     """Le cartelle delle lezioni (escluse quelle nascoste e i collegamenti)."""
     radice = Path(base_dir) / "lezioni"
@@ -140,6 +204,7 @@ def elenca(base_dir: Path) -> list[LezioneInfo]:
                 report=_esiste(voce / ".cache" / "sync_report.json"),
                 data=_data_cartella(voce),
                 esito=_esito_lezione(voce),
+                confronto=_confronto_confini(voce),
             )
         )
     return fuori
@@ -251,6 +316,11 @@ def indice_html(base_dir: Path) -> str:
         )
         riga_link = f'<p class="link">{" · ".join(link)}</p>' if link else ""
         quando = f'<p class="quando">{html.escape(voce.data)}</p>' if voce.data else ""
+        confronto = (
+            f'<p class="quando">Rispetto alla run precedente: {html.escape(voce.confronto)}</p>'
+            if voce.confronto
+            else ""
+        )
         # Verdetto della lezione (da riepilogo.json), prima dei file: chi apre
         # l'indice vuole sapere QUALI lezioni vanno guardate, non solo quali
         # file esistono. Riusa la riga e le classi dei badge dei file.
@@ -264,6 +334,7 @@ def indice_html(base_dir: Path) -> str:
             '<li class="lezione">'
             f"<h2>{nome}</h2>"
             f"{quando}"
+            f"{confronto}"
             f"{riga_esito}"
             f'<p class="stato" aria-label="File presenti nella lezione">{"".join(stato)}</p>'
             f"{riga_link}</li>"
