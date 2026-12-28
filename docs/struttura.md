@@ -68,7 +68,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2614 test)
+# Test (suite completa, unittest - 2619 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Copertura dei test (informativa, senza soglia: dice dove i test non arrivano;

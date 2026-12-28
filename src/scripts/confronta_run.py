@@ -147,9 +147,13 @@ def main(argv: list[str] | None = None) -> int:
     vecchio = _leggi(args.vecchio)
     nuovo = _leggi(args.nuovo)
     for percorso, report in ((args.vecchio, vecchio), (args.nuovo, nuovo)):
-        if not isinstance(report.get("segments"), list):
-            # Un report senza segmenti e' il marcatore di una run interrotta
-            # (`motivo_interruzione`), non una timeline con cui confrontarsi.
+        segmenti = report.get("segments")
+        if not isinstance(segmenti, list) or not segmenti:
+            # Un report senza segmenti (o con la lista vuota) e' il marcatore
+            # di una run interrotta (`motivo_interruzione`), non una timeline
+            # con cui confrontarsi. Senza il controllo sulla lista vuota due
+            # abort si "confrontavano" e lo script diceva che la timeline era
+            # la stessa: una risposta sbagliata, non una risposta mancante.
             raise SystemExit(
                 f"{percorso} non contiene segmenti: e' il marcatore di una run "
                 "interrotta, non un report di timeline."
