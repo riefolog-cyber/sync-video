@@ -432,10 +432,12 @@ def formatta_elenco(base_dir: Path) -> str:
     righe.append(f"   {len(voci)} lezione/i in {radice.name}/.")
     # Solo le lezioni in cui un confine si e' mosso: l'elenco serve a sapere
     # dove guardare, non a ripetere "invariati" per ognuna.
+    # Non basta il prefisso: "confini invariati, slide 13 -> 12" e' un cambio
+    # vero (una slide in meno) e con `startswith` spariva dall'elenco.
     mossi = [
         (voce.nome, voce.confronto)
         for voce in voci
-        if voce.confronto and not voce.confronto.startswith("confini invariati")
+        if voce.confronto and voce.confronto != "confini invariati"
     ]
     for nome, confronto in mossi:
         righe.append(

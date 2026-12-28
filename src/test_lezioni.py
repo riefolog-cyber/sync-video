@@ -130,6 +130,25 @@ class TestConfrontoNellIndice(unittest.TestCase):
         self.assertIn("@media (max-width: 520px)", pagina)
         self.assertIn(".lezioni { grid-template-columns: 1fr; }", pagina)
 
+    def test_cambio_di_numero_slide_compare_in_console(self) -> None:
+        # "confini invariati, slide 2 -> 1": nessun confine si e' mosso ma una
+        # slide e' sparita. Con il filtro sul prefisso la riga non usciva.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            cache = base / "lezioni" / "storia" / ".cache"
+            cache.mkdir(parents=True)
+            (cache / "sync_report.json").write_text(
+                json.dumps({"segments": [{"slide": 1, "start": 0.0}]}), encoding="utf-8"
+            )
+            (cache / "sync_report_precedente.json").write_text(
+                json.dumps(
+                    {"segments": [{"slide": 1, "start": 0.0}, {"slide": 2, "start": 60.0}]}
+                ),
+                encoding="utf-8",
+            )
+            testo = lezioni.formatta_elenco(base)
+        self.assertIn("storia: confini invariati, slide 2 -> 1", testo)
+
     def test_elenco_console_mostra_solo_i_confini_mossi(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
