@@ -268,6 +268,9 @@ a:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; border
 @media (max-width: 520px) {
   body { padding: 24px 14px 44px; }
   .lezione { padding: 14px 15px 13px; }
+  /* `minmax(250px, 1fr)` non scende sotto i 250px: su uno schermo da 240px la
+     scheda sborderebbe di 25px. A questa larghezza la colonna e' una sola. */
+  .lezioni { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
@@ -427,4 +430,15 @@ def formatta_elenco(base_dir: Path) -> str:
         )
     righe.append(ui.colora("╚" + "═" * (ui.LARGHEZZA - 2) + "╝", ui.CIANO))
     righe.append(f"   {len(voci)} lezione/i in {radice.name}/.")
+    # Solo le lezioni in cui un confine si e' mosso: l'elenco serve a sapere
+    # dove guardare, non a ripetere "invariati" per ognuna.
+    mossi = [
+        (voce.nome, voce.confronto)
+        for voce in voci
+        if voce.confronto and not voce.confronto.startswith("confini invariati")
+    ]
+    for nome, confronto in mossi:
+        righe.append(
+            f"   {_nome_breve(nome)}: {confronto}"
+        )
     return "\n".join(righe)

@@ -706,6 +706,18 @@ class TestCssSenzaZavorre(unittest.TestCase):
         )
 
 
+class TestSchermoStretto(unittest.TestCase):
+    """Su 240px la pagina non deve scorrere di lato.
+
+    Visto nel browser: i quattro pulsanti del tema (269px) allargavano la
+    pagina di 48px. Ora vanno a capo dentro la barra.
+    """
+
+    def test_i_pulsanti_del_tema_vanno_a_capo(self) -> None:
+        pagina = riepilogo.riepilogo_html(_report(), "video_finale.mp4")
+        self.assertIn(".tema { flex-wrap: wrap; border-radius: 16px; }", pagina)
+
+
 class TestSuggerimentiEPagine(unittest.TestCase):
     """Ogni dubbio dice cosa fare; le pagine poco parlate o mai discusse si vedono."""
 

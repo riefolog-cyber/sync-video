@@ -123,6 +123,25 @@ class TestConfrontoNellIndice(unittest.TestCase):
             pagina = self._indice(Path(tmp), None)
         self.assertNotIn("Rispetto alla run precedente", pagina)
 
+    def test_a_240px_la_griglia_e_una_colonna(self) -> None:
+        # `minmax(250px, 1fr)` non scende sotto i 250px: a 240px la scheda
+        # sbordava di 25px e la pagina scorreva di lato (visto nel browser).
+        pagina = lezioni.indice_html(Path("."))
+        self.assertIn("@media (max-width: 520px)", pagina)
+        self.assertIn(".lezioni { grid-template-columns: 1fr; }", pagina)
+
+    def test_elenco_console_mostra_solo_i_confini_mossi(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            self._indice(
+                base,
+                {"segments": [{"slide": 1, "start": 0.0}, {"slide": 2, "start": 60.0}]},
+            )
+            (base / "lezioni" / "prova").mkdir()
+            testo = lezioni.formatta_elenco(base)
+        self.assertIn("storia: 1 confine spostato (max 12.0s)", testo)
+        self.assertNotIn("prova:", testo)
+
 
 class TestCliElencaLezioni(unittest.TestCase):
     def test_flag_parser(self) -> None:

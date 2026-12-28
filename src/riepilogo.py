@@ -449,6 +449,9 @@ section[id] { scroll-margin-top: 96px; }
   .striscia { position: static; margin-top: 18px; }
   .nav { flex: 1 1 100%; }
   .tema { margin-left: 0; }
+  /* I quattro pulsanti del tema su uno schermo da 240px non stanno in una
+     riga (269px): senza `flex-wrap` la pagina scorreva di lato. */
+  .tema { flex-wrap: wrap; border-radius: 16px; }
   /* Su iPhone la tabella delle slide e il riquadro non devono allargare
      la pagina: il riquadro stringe i margini, la tabella scorre da sola. */
   .blocco { padding: 18px 16px; }
@@ -1750,6 +1753,7 @@ def scrivi_riepilogo(
                             report,
                             dry_run=dry_run,
                             video_presente=video_presente,
+                            cache_dir=cache_dir,
                         ),
                         ensure_ascii=False,
                         indent=2,
@@ -1863,6 +1867,7 @@ def riepilogo_json(
     *,
     dry_run: bool = False,
     video_presente: bool = True,
+    cache_dir: Path | None = None,
 ) -> dict[str, object]:
     """Il riepilogo dell'ultima run in forma macchina-leggibile.
 
@@ -1959,6 +1964,10 @@ def riepilogo_json(
         },
         "verifica_video": verifica,
         "correzioni_nomi": [str(c) for c in correzioni],
+        # Stessa frase della pagina ("1 confine/i spostato/i..."): stringa
+        # vuota quando non c'e' uno snapshot della run precedente o quando lo
+        # snapshot e' il marcatore di una run interrotta.
+        "confronto_precedente": _confronto_confini(report, cache_dir),
     }
 
 
@@ -1977,7 +1986,9 @@ def rigenera_json(cache_dir: Path, output_path: Path) -> int:
     if report is None:
         return 1
     dry_run = _dry_run_dal_report(report)
-    dati = riepilogo_json(report, dry_run=dry_run, video_presente=output_path.exists())
+    dati = riepilogo_json(
+        report, dry_run=dry_run, video_presente=output_path.exists(), cache_dir=cache_dir
+    )
     destinazione = percorso_riepilogo_json(output_path)
     try:
         atomic_write_text(destinazione, json.dumps(dati, ensure_ascii=False, indent=2))

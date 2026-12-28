@@ -7,7 +7,8 @@ Verifica:
 - `--solo-accessori` riscrive anche `<video>.vtt`, e `.gitignore`/`pulisci.bat`
   conoscono i nuovi file;
 - `riepilogo.riepilogo_json` espone stato, verdetto, numeri, segmenti, voci da
-  guardare (senza HTML), verifica del video e tempi; `rigenera_json` scrive
+  guardare (senza HTML), verifica del video, tempi e il confronto con la run
+  precedente; `rigenera_json` scrive
   `riepilogo.json` e torna 0 (1 senza report);
 - `--riepilogo-json` e' un flag che esce subito, esclusivo come gli altri, e
   `main(["--riepilogo-json", ...])` esce 0 scrivendo il file.
@@ -147,6 +148,21 @@ class TestRiepilogoJson(unittest.TestCase):
         self.assertTrue(dati["da_guardare"])
         for voce in dati["da_guardare"]:
             self.assertNotIn("<", voce["voce"] + voce["suggerimento"])
+
+    def test_confronto_precedente_dallo_snapshot(self) -> None:
+        # Lo stesso dato della pagina, per chi controlla molte lezioni da uno
+        # script: senza `cache_dir` la chiave e' una stringa vuota.
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            (cache / "sync_report_precedente.json").write_text(
+                json.dumps(
+                    {"segments": [{"slide": 1, "start": 0.0}, {"slide": 2, "start": 22.0}]}
+                ),
+                encoding="utf-8",
+            )
+            con_cache = riepilogo.riepilogo_json(_report(), cache_dir=cache)
+        self.assertIn("1 confine/i spostato/i (max 12.0s)", str(con_cache["confronto_precedente"]))
+        self.assertEqual(riepilogo.riepilogo_json(_report())["confronto_precedente"], "")
 
     def test_stati(self) -> None:
         self.assertEqual(
