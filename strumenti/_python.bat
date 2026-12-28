@@ -54,7 +54,9 @@ rem e fanno eseguire i commenti come comandi.
 rem Il percorso del progetto passa alla sonda Python tramite variabile
 rem d'ambiente: interpollarlo dentro una stringa Python (r'...') rompeva
 rem la sonda se la cartella conteneva un apostrofo (O'Brien, D'Angelo).
-set "SYNC_VIDEO_SRC=%~dp0src"
+rem Questo file sta in strumenti/, un livello sotto la radice del progetto:
+rem %~dp0 e' strumenti\, quindi la radice del progetto e' %~dp0..
+set "SYNC_VIDEO_SRC=%~dp0..\src"
 set "_SONDA=import os,platform,sys;sys.path.insert(0,os.environ.get('SYNC_VIDEO_SRC',''));from hardware import PYTHON_MAX as _MAX,PYTHON_MIN as _MIN;sys.exit(0 if _MIN <= sys.version_info[:2] <= _MAX and not (os.environ.get('SYNC_VIDEO_ARCH')=='ARM64' and platform.machine()=='ARM64') else 1)"
 
 rem L'architettura e' un contratto pubblico per i chiamanti (crea_venv.bat
@@ -70,9 +72,9 @@ rem Le virgolette fanno parte del valore di PY_CMD: il percorso del progetto
 rem puo' contenere spazi, e i chiamanti usano %PY_CMD% cosi' com'e'.
 rem Anche la .venv va sondata: una venv creata con Python 3.14/3.15 o con
 rem Python ARM64 nativo faceva saltare tutti i controlli della finestra.
-if exist "%~dp0.venv\Scripts\python.exe" (
-    "%~dp0.venv\Scripts\python.exe" -c "%_SONDA%" >NUL 2>&1 && (
-        set "PY_CMD="%~dp0.venv\Scripts\python.exe""
+if exist "%~dp0..\.venv\Scripts\python.exe" (
+    "%~dp0..\.venv\Scripts\python.exe" -c "%_SONDA%" >NUL 2>&1 && (
+        set "PY_CMD="%~dp0..\.venv\Scripts\python.exe""
         rem Uscire direttamente qui lasciava _SONDA/SYNC_VIDEO_SRC nel
         rem chiamante, violando il contratto di :pulisci_e_esci.
         goto pulisci_e_esci
@@ -157,7 +159,7 @@ rem SOLO il nome esatto: il vecchio wildcard prendeva il primo installer
 rem presente nella cartella, anche di un'altra versione (soprattutto su ARM,
 rem dove serve quello x86-64 e non quello ARM64). La versione e' poi ricontrollata
 rem sui risultati dopo l'installazione.
-if exist "%~dp0python-%_PY_FULL%-amd64.exe" set "_SETUP_EXE=%~dp0python-%_PY_FULL%-amd64.exe"
+if exist "%~dp0..\python-%_PY_FULL%-amd64.exe" set "_SETUP_EXE=%~dp0..\python-%_PY_FULL%-amd64.exe"
 if "%_SETUP_EXE%"=="" goto install_scarica
 echo Trovato installer locale: python-%_PY_FULL%-amd64.exe (senza scaricare nulla).
 goto install_esegui

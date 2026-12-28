@@ -17,7 +17,7 @@ import subprocess
 import sys
 import tempfile
 import uuid
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -641,6 +641,34 @@ def sposta_cache_dir(nuova: Path) -> Path:
         if modulo is not None and hasattr(modulo, "CACHE_DIR"):
             vars(modulo)["CACHE_DIR"] = nuova
     return nuova
+
+
+def cache_dir_per_modulo() -> dict[str, object]:
+    """Fotografia di ``CACHE_DIR`` per ogni modulo che ne ha uno.
+
+    Serve a tornare indietro dopo :func:`sposta_cache_dir`, che cambia la cache
+    di piu' moduli (``main``, ``pipeline_cache``, ``transcription``,
+    ``updates``, ``video_riuso``, ``diagnostica``). Ripristinarne solo alcuni
+    lasciava gli altri puntati a una cartella temporanea: il primo `mkdir` la
+    faceva ricomparire, e la suite lasciava `tmp.../lezioni/NOME/.cache` nel
+    progetto.
+    """
+    foto: dict[str, object] = {}
+    for nome, modulo in list(sys.modules.items()):
+        if modulo is not None and "CACHE_DIR" in vars(modulo):
+            foto[nome] = vars(modulo)["CACHE_DIR"]
+    return foto
+
+
+def ripristina_cache_dir(foto: Mapping[str, object]) -> None:
+    """Rimette i ``CACHE_DIR`` come li ha trovati :func:`cache_dir_per_modulo`.
+
+    I moduli spariti nel frattempo si saltano: non c'e' niente da ripristinare.
+    """
+    for nome, valore in foto.items():
+        modulo = sys.modules.get(nome)
+        if modulo is not None:
+            vars(modulo)["CACHE_DIR"] = valore
 
 # Nome del file con la versione quando il programma gira da ZIP (niente .git):
 # lo scrive la CI impacchettando (data + sha del commit).

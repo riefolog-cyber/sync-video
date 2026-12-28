@@ -115,7 +115,7 @@ class TestFileAccantoAlVideo(unittest.TestCase):
         }
         self.assertIn("*.vtt", righe)
         self.assertIn("riepilogo.json", righe)
-        pulisci = (ROOT / "pulisci.bat").read_text(encoding="utf-8")
+        pulisci = (ROOT / "strumenti" / "pulisci.bat").read_text(encoding="utf-8")
         self.assertIn('"video_finale.vtt"', pulisci)
         self.assertIn('"riepilogo.json"', pulisci)
 

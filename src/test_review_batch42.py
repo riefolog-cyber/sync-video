@@ -183,7 +183,7 @@ class TestOrchestrazione(unittest.TestCase):
 
 class TestScript(unittest.TestCase):
     def test_bat_non_ricostruisce_il_percorso_report(self) -> None:
-        sorgente = (ROOT / "check_embedding_models.bat").read_text(encoding="utf-8")
+        sorgente = (ROOT / "strumenti" / "check_embedding_models.bat").read_text(encoding="utf-8")
         self.assertNotIn("CARTELLA_CACHE", sorgente)
 
     def test_embedding_cache_dir_ha_precedenza_su_cache_dir(self) -> None:

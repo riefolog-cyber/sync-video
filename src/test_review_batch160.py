@@ -30,7 +30,7 @@ _VersionInfo = namedtuple("_VersionInfo", "major minor micro releaselevel serial
 
 
 def _bat() -> str:
-    return (ROOT / "_python.bat").read_text(encoding="utf-8", errors="replace")
+    return (ROOT / "strumenti" / "_python.bat").read_text(encoding="utf-8", errors="replace")
 
 
 class TestFinestra311(unittest.TestCase):

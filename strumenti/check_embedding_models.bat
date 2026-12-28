@@ -2,7 +2,12 @@
 setlocal enabledelayedexpansion
 chcp 65001 > NUL
 title Check Modello Embedding (regola e5)
-cd /d "%~dp0"
+rem Il file sta in strumenti/: la radice del progetto e' %~dp0..
+rem Percorsi fissati PRIMA di shift: `shift` azzera %0, e da quel momento
+rem %~dp0 diventa la cartella corrente.
+set "STRUMENTI=%~dp0"
+set "BASE=%~dp0.."
+cd /d "%BASE%"
 
 echo +============================================================+
 echo.
@@ -15,7 +20,7 @@ echo.
 rem --- Scelta Python: helper condiviso (vedi _python.bat) ---
 rem Se non c'e' nessun Python il helper prova a installarlo con winget ed
 rem esce con 1 se non riesce: ha gia' spiegato cosa fare.
-call "%~dp0_python.bat"
+call "%STRUMENTI%_python.bat"
 if errorlevel 1 (
     echo.
     echo Codice di uscita: 1

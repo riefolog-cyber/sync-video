@@ -30,10 +30,19 @@ test_end_to_end_minimo.py ← La pipeline intera su materiale vero (lento: run n
 test_fixtures/           ← Materiale minimo per il test end-to-end (voce di 33s)
 aiuti_test.py            ← Helper dei test (Tesseract come lo trova il programma)
 src/scripts/             ← Script eseguibili (A/B fastembed, controllo modello, analisi, confronto fra due run)
-controlli.bat            ← Wrapper Windows di controlli.py
-prova.bat                ← Test rapido senza generare il video (dry-run)
-genera_video.bat         ← Launcher 1-click (Windows)
-crea_venv.bat            ← Crea .venv (Windows)
+genera_video.bat         ← Launcher 1-click: l'unico file in radice
+strumenti/               ← Launcher di servizio e script ausiliari (Windows)
+  _python.bat            ← Scelta condivisa dell'interprete Python
+  crea_venv.bat          ← Crea .venv
+  controlli.bat          ← Wrapper Windows di controlli.py
+  prova.bat              ← Test rapido senza generare il video (dry-run)
+  verifica_pc.bat        ← Verifica che il PC possa produrre un video
+  diagnostica.bat        ← Raccoglie un pacchetto di diagnosi
+  pulisci.bat            ← Pulizia sicura di cache e prodotti
+  aggiornamenti.bat      ← Aggiornamento dei pacchetti pip
+  installa_cuda.bat      ← Librerie CUDA per la GPU NVIDIA
+  check_embedding_models.bat ← Controllo periodico del modello embedding
+  confronta-embedding.ps1 ← Confronto A/B degli embedding (PowerShell)
 requirements.txt         ← Dipendenze pip (solo runtime)
 requirements-dev.txt     ← Lint e type-check per chi modifica il codice (ruff, mypy)
 ruff.toml                ← Configurazione lint (guardrail di stile)
@@ -56,9 +65,11 @@ e rompere il `from main import X` su cui i test si appoggiano. Meglio lasciarlo
 com'è e continuare a togliere ciò che è davvero morto (le cinque intestazioni
 vuote tolte nel batch 110).
 
-I `.py` stanno tutti in `src/`, i `.bat` in radice. Non è una scelta estetica:
-ogni `.bat` fa `cd /d "%~dp0"` (la propria cartella), quindi devono per forza
-stare dove l'utente li clicca. I moduli si trovano fra loro perché
+I `.py` stanno tutti in `src/`. In radice resta il solo `genera_video.bat`, il
+file che l'utente deve trovare e cliccare; gli altri `.bat` stanno in
+`strumenti/` e fanno `cd /d "%~dp0.."` (un livello sopra: la radice del
+progetto). Così i comandi relativi (`src\main.py`, `requirements.txt`, `.venv`)
+continuano a funzionare senza cambiare il codice Python. I moduli si trovano fra loro perché
 `python src/main.py` mette `src/` sul `sys.path` — per questo gli import
 restano `from config import ...` e non serve un pacchetto.
 
@@ -68,7 +79,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2635 test)
+# Test (suite completa, unittest - 2645 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Copertura dei test (informativa, senza soglia: dice dove i test non arrivano;
@@ -86,6 +97,14 @@ python -m ruff check .
 # Lint + autofix
 python -m ruff check . --fix
 ```
+
+**Cartella temporanea della suite.** Se la cartella temporanea di sistema non è
+utilizzabile, `tempfile` ripiega sulla cartella di lavoro e i test lasciavano
+`sync_zone_*` e `ripresa_*` nella radice del progetto. Ora `test_00_isolamento_suite.py`
+se ne accorge (`tempfile.gettempdir()` dentro il progetto) e sposta i temporanei
+in `tmp-suite/`, cancellata a fine suite e già coperta da `.gitignore` (`tmp*/`).
+Non si prova la cartella temporanea del profilo: su una macchina con un filtro
+antivirus che la blocca, crearci una cartella resta appeso e la suite non parte.
 
 Il `ruff.toml` esclude le metriche di complessità (PLR09xx, PLC0415) perché
 rappresentano il backlog di refactoring, non guardrail di stile: il check

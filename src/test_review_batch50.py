@@ -241,7 +241,7 @@ class TestStrumenti(unittest.TestCase):
             self.assertFalse(venv_dir.exists())
 
     def test_python_bat_non_cancella_sync_video_arch(self) -> None:
-        testo = (ROOT / "_python.bat").read_text(encoding="utf-8")
+        testo = (ROOT / "strumenti" / "_python.bat").read_text(encoding="utf-8")
         self.assertNotIn('set "SYNC_VIDEO_ARCH="', testo)
 
 

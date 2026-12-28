@@ -354,22 +354,23 @@ class TestScriptEDocumentazione(unittest.TestCase):
     def test_launcher_restituiscono_1_e_non_9009(self) -> None:
         # Tutti i launcher, non solo tre: `set "EXIT=9009"` e' un'altra forma
         # con cui il codice non documentato poteva arrivare all'utente.
-        for nome in (
+        percorsi = [ROOT / "strumenti" / nome for nome in (
             "verifica_pc.bat", "diagnostica.bat", "controlli.bat",
             "aggiornamenti.bat", "crea_venv.bat", "pulisci.bat",
-            "genera_video.bat", "check_embedding_models.bat",
-        ):
-            with self.subTest(nome=nome):
-                sorgente = (ROOT / nome).read_text(encoding="utf-8")
+            "check_embedding_models.bat",
+        )] + [ROOT / "genera_video.bat"]
+        for percorso in percorsi:
+            with self.subTest(nome=percorso.name):
+                sorgente = percorso.read_text(encoding="utf-8")
                 self.assertNotIn("exit /b 9009", sorgente)
                 self.assertNotIn('set "EXIT=9009"', sorgente)
                 self.assertTrue(
                     "exit /b 1" in sorgente or 'set "EXIT=1"' in sorgente,
-                    f"{nome}: nessun percorso di uscita con codice 1",
+                    f"{percorso.name}: nessun percorso di uscita con codice 1",
                 )
 
     def test_controlli_bat_non_dice_suite_completa(self) -> None:
-        sorgente = (ROOT / "controlli.bat").read_text(encoding="utf-8")
+        sorgente = (ROOT / "strumenti" / "controlli.bat").read_text(encoding="utf-8")
         self.assertNotIn("la suite completa", sorgente)
         self.assertIn("suite veloce", sorgente)
 

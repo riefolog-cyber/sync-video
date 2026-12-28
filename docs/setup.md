@@ -108,9 +108,9 @@ Windows **non devi installare niente a mano**. Il programma, in ordine:
    programma.
 
 > **La `.venv` NON viene creata al primo avvio.** I `.bat` (compreso
-> `genera_video.bat`) scelgono l'interprete con `_python.bat`: se esiste già una
+> `genera_video.bat`) scelgono l'interprete con `strumenti\_python.bat`: se esiste già una
 > `.venv` la usano, altrimenti usano il Python di sistema. La venv è un passo
-> **facoltativo e separato**, da fare a mano con `crea_venv.bat` quando vuoi
+> **facoltativo e separato**, da fare a mano con `strumenti\crea_venv.bat` quando vuoi
 > isolare i pacchetti dagli altri programmi del PC (vedi
 > [Ambiente dedicato](../README.md#-ambiente-dedicato-consigliato)). Se non la
 > crei, i pacchetti vanno nel Python globale: la pipeline funziona lo stesso, ma
@@ -185,10 +185,10 @@ installazione: **non** fallisce con un errore incomprensibile.
 > download, si rilancia con `--ignora-spazio` e si torna al comportamento di
 > prima: avviso e si prosegue.
 >
-> ### Prima di iniziare: `verifica_pc.bat`
+> ### Prima di iniziare: `strumenti\verifica_pc.bat`
 >
 > Se non capisci perché il programma non parte, o vuoi sapere se un PC è adatto
-> **prima** di scaricare 2,6 GB, lancia `verifica_pc.bat`. Risponde a una domanda
+> **prima** di scaricare 2,6 GB, lancia `strumenti\verifica_pc.bat`. Risponde a una domanda
 > sola — «su questo computer Sync Video riuscirà a fare un video?» — riga per
 > riga, e dice cosa fare quando la risposta è no.
 >
@@ -197,7 +197,7 @@ installazione: **non** fallisce con un errore incomprensibile.
 > anche su un PC che non ha ancora ricevuto i file. Esce con codice 1 se manca
 > qualcosa di essenziale.
 >
-> Diverso da `controlli.bat`, che è lo strumento di chi sviluppa il codice e a
+> Diverso da `strumenti\controlli.bat`, che è lo strumento di chi sviluppa il codice e a
 > un collega non dice nulla.
 
 > ### Se metti un .pptx senza convertitori
@@ -240,7 +240,7 @@ installazione: **non** fallisce con un errore incomprensibile.
 >
 > Sintomo: `Library cublas64_12.dll is not found or cannot be loaded` a metà
 > trascrizione. La GPU e il driver funzionano; mancano cuBLAS e cuDNN, che il
-> driver NVIDIA non installa. Doppio clic su `installa_cuda.bat`: installa le
+> driver NVIDIA non installa. Doppio clic su `strumenti\installa_cuda.bat`: installa le
 > due librerie nel Python usato dal programma, aggiunge le cartelle al PATH
 > dell'utente e verifica che Windows le carichi. Poi chiudi e riapri
 > `genera_video.bat`.

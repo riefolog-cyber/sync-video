@@ -22,8 +22,6 @@ import config
 import lezioni
 import lezioni_batch
 import main
-import pipeline_cache
-import transcription
 
 
 def _cartella_lezione(base: Path, nome: str, *, video: str | None = "video_finale.mp4") -> Path:
@@ -134,7 +132,8 @@ class TestIndiceAggiornato(unittest.TestCase):
     def test_prepara_lezione_arma_l_indice(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
-            prima = (main.CACHE_DIR, pipeline_cache.CACHE_DIR, transcription.CACHE_DIR)
+            # La lista dei moduli la sa `config`: sono sei, non tre.
+            prima = config.cache_dir_per_modulo()
             try:
                 with mock.patch.object(config, "BASE_DIR", base), mock.patch.object(
                     main, "BASE_DIR", base
@@ -142,9 +141,13 @@ class TestIndiceAggiornato(unittest.TestCase):
                     args = config.parse_args(["--lezione", "storia"])
                     main._prepara_cartella_lezione(args)
                 self.assertEqual(main._STATO_RUN.lezione_base, base)
+                self.assertNotEqual(main.CACHE_DIR, prima["main"])
             finally:
-                main.CACHE_DIR, pipeline_cache.CACHE_DIR, transcription.CACHE_DIR = prima
+                config.ripristina_cache_dir(prima)
                 main._STATO_RUN.lezione_base = None
+            # Nessun modulo deve restare puntato alla cache della lezione:
+            # e' quella che faceva ricomparire la cartella dopo la pulizia.
+            self.assertEqual(config.cache_dir_per_modulo(), prima)
 
 
 if __name__ == "__main__":

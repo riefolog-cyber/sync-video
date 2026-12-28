@@ -287,12 +287,12 @@ class TestConfigEScript(unittest.TestCase):
 
     def test_launcher_non_usano_9009(self) -> None:
         for nome in ("aggiornamenti.bat", "crea_venv.bat", "pulisci.bat"):
-            testo = (ROOT / nome).read_text(encoding="utf-8")
+            testo = (ROOT / "strumenti" / nome).read_text(encoding="utf-8")
             self.assertNotIn("9009", testo)
 
     def test_pulisci_inizializza_pause_prima_della_sonda(self) -> None:
-        testo = (ROOT / "pulisci.bat").read_text(encoding="utf-8")
-        self.assertLess(testo.index('set "PAUSE_IT=1"'), testo.index("call \"%~dp0_python.bat\""))
+        testo = (ROOT / "strumenti" / "pulisci.bat").read_text(encoding="utf-8")
+        self.assertLess(testo.index('set "PAUSE_IT=1"'), testo.index('call "%STRUMENTI%_python.bat"'))
 
 
 if __name__ == "__main__":

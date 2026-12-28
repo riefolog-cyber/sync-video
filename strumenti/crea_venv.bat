@@ -2,7 +2,12 @@
 setlocal enabledelayedexpansion
 chcp 65001 > NUL
 title Sync Video: ambiente dedicato (.venv)
-cd /d "%~dp0"
+rem Il file sta in strumenti/: la radice del progetto e' %~dp0..
+rem Percorsi fissati PRIMA di shift: `shift` azzera %0, e da quel momento
+rem %~dp0 diventa la cartella corrente.
+set "STRUMENTI=%~dp0"
+set "BASE=%~dp0.."
+cd /d "%BASE%"
 
 rem Crea la cartella .venv del progetto: un Python separato, con i pacchetti
 rem del progetto, che nessun altro programma installato sul PC puo' cambiare.
@@ -42,7 +47,7 @@ rem --- Python di sistema, NON quello della venv che stiamo creando ---
 rem _python.bat prova anche a INSTALLARE Python se non c'e' (winget) e
 rem esce con 1 se non e' riuscito. In quel caso ha gia' spiegato cosa fare.
 set "SYNC_VIDEO_NO_VENV=1"
-call "%~dp0_python.bat"
+call "%STRUMENTI%_python.bat"
 if errorlevel 1 (
     set "EXIT=1"
     goto fine
@@ -55,12 +60,12 @@ if %ERRORLEVEL% NEQ 0 (
     goto fine
 )
 
-set "VENV_PY=%~dp0.venv\Scripts\python.exe"
+set "VENV_PY=%BASE%\.venv\Scripts\python.exe"
 
 if exist "%VENV_PY%" if "%RICREA%"=="1" (
     echo Rimozione della .venv esistente...
-    rmdir /s /q "%~dp0.venv"
-    if exist "%~dp0.venv" (
+    rmdir /s /q "%BASE%\.venv"
+    if exist "%BASE%\.venv" (
         echo [ERRORE] Non riesco a rimuovere .venv: chiudi le finestre o gli
         echo editor che la stanno usando, poi riprova.
         set "EXIT=1"
@@ -70,7 +75,7 @@ if exist "%VENV_PY%" if "%RICREA%"=="1" (
 
 if not exist "%VENV_PY%" (
     echo Python di base: !PY_CMD!
-    !PY_CMD! -m venv "%~dp0.venv"
+    !PY_CMD! -m venv "%BASE%\.venv"
     if not exist "%VENV_PY%" (
         echo [ERRORE] Creazione della venv fallita.
         set "EXIT=1"
@@ -88,7 +93,7 @@ if %ERRORLEVEL% NEQ 0 echo [AVVISO] Aggiornamento di pip fallito: proseguo.
 echo Installazione dei pacchetti del progetto...
 rem requirements-dev include requirements.txt (-r) e aggiunge ruff/mypy:
 rem la venv "ufficiale" deve poter eseguire controlli.bat, non solo il programma.
-"%VENV_PY%" -m pip install -r "%~dp0requirements-dev.txt"
+"%VENV_PY%" -m pip install -r "%BASE%\requirements-dev.txt"
 if %ERRORLEVEL% NEQ 0 (
     echo [ERRORE] Installazione dei pacchetti fallita: vedi il messaggio sopra.
     set "EXIT=1"

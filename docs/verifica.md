@@ -26,7 +26,7 @@ esegue la pipeline intera e ne confronta la timeline con il riferimento.
 `--no-auto-setup` e `--no-update-check` ma lascia il motore `auto`. Quindi la
 scelta automatica (CUDA/OpenVINO) e il controllo aggiornamenti non sono
 coperti in modo deterministico: vanno provati a mano (`--force-setup` per il
-motore, `aggiornamenti.bat` per gli aggiornamenti).
+motore, `strumenti\aggiornamenti.bat` per gli aggiornamenti).
 
 ## 🧷 Casi fissi dei confini (`casi_confini.py`)
 

@@ -120,23 +120,23 @@ class TestScriptAusiliari(unittest.TestCase):
 
 class TestBatAvvio(unittest.TestCase):
     def test_percorso_sorgente_non_interpolato_nella_sonda(self) -> None:
-        sorgente = (ROOT / "_python.bat").read_text(encoding="utf-8")
+        sorgente = (ROOT / "strumenti" / "_python.bat").read_text(encoding="utf-8")
         self.assertNotIn("r'%~dp0src'", sorgente)
         self.assertIn("os.environ.get('SYNC_VIDEO_SRC'", sorgente)
 
     def test_venv_sondata_prima_dell_uso(self) -> None:
-        sorgente = (ROOT / "_python.bat").read_text(encoding="utf-8")
-        ramo = sorgente.split('if exist "%~dp0.venv\\Scripts\\python.exe" (', 1)[1].split(")", 1)[0]
+        sorgente = (ROOT / "strumenti" / "_python.bat").read_text(encoding="utf-8")
+        ramo = sorgente.split('if exist "%~dp0..\\.venv\\Scripts\\python.exe" (', 1)[1].split(")", 1)[0]
         self.assertIn("-c \"%_SONDA%\"", ramo)
 
     def test_download_powershell_usa_la_variabile_dambiente(self) -> None:
-        sorgente = (ROOT / "_python.bat").read_text(encoding="utf-8")
+        sorgente = (ROOT / "strumenti" / "_python.bat").read_text(encoding="utf-8")
         riga = next(r for r in sorgente.splitlines() if "Invoke-WebRequest" in r)
         self.assertNotIn("%_SETUP_EXE%", riga)
         self.assertIn("$env:SYNC_SETUP_EXE", riga)
 
     def test_pulisci_controlla_tutti_i_del(self) -> None:
-        righe = (ROOT / "pulisci.bat").read_text(encoding="utf-8").splitlines()
+        righe = (ROOT / "strumenti" / "pulisci.bat").read_text(encoding="utf-8").splitlines()
         for i, riga in enumerate(righe):
             if not riga.strip().lower().startswith("del "):
                 continue

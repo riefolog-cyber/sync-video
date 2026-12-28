@@ -21,6 +21,9 @@ from pathlib import Path
 from hardware import project_root
 
 RADICE = project_root()
+# I launcher di servizio stanno in strumenti/: in radice resta il solo
+# genera_video.bat, il file che l'utente deve trovare e cliccare.
+STRUMENTI = RADICE / "strumenti"
 
 ETICHETTA = re.compile(r"(?m)^:([A-Za-z0-9_]+)")
 GOTO = re.compile(r"(?i)\bgoto\s+:?([A-Za-z0-9_]+)")
@@ -34,7 +37,7 @@ PREDEFINITE = frozenset({"eof"})
 
 
 def _bat() -> list[Path]:
-    return sorted(RADICE.glob("*.bat"))
+    return sorted(RADICE.glob("*.bat")) + sorted(STRUMENTI.glob("*.bat"))
 
 
 def _codice(testo: str) -> str:
@@ -42,6 +45,36 @@ def _codice(testo: str) -> str:
     return "\n".join(
         riga for riga in testo.splitlines() if not RIGA_COMMENTO.match(riga)
     )
+
+
+class TestDisposizione(unittest.TestCase):
+    """In radice resta il solo launcher: il resto dei .bat va in strumenti/."""
+
+    def test_radice_ha_solo_il_launcher(self) -> None:
+        self.assertEqual([p.name for p in RADICE.glob("*.bat")], ["genera_video.bat"])
+
+    def test_launcher_trova_l_helper(self) -> None:
+        launcher = (RADICE / "genera_video.bat").read_text(encoding="utf-8")
+        # Il percorso si fissa in STRUMENTI prima del parsing: dopo uno
+        # `shift` %~dp0 vale la cartella corrente, non quella del .bat.
+        self.assertIn('set "STRUMENTI=%~dp0strumenti\\"', launcher)
+        self.assertIn('call "%STRUMENTI%_python.bat"', launcher)
+        self.assertTrue((STRUMENTI / "_python.bat").exists())
+
+    def test_ogni_launcher_fissa_la_cartella_prima_di_shift(self) -> None:
+        """`shift` azzera %0: senza STRUMENTI la call cerca l'helper nella cwd.
+
+        Difetto vero, non teorico: dopo uno `shift` (lettura di --no-pause)
+        `%~dp0` vale la cartella corrente. I launcher funzionavano solo perche'
+        stavano nella radice, cioe' nella stessa cartella della cwd.
+        """
+        for percorso in sorted(STRUMENTI.glob("*.bat")):
+            if percorso.name == "_python.bat":
+                continue  # helper chiamato, non chiamante: nessuno shift
+            with self.subTest(bat=percorso.name):
+                testo = percorso.read_text(encoding="utf-8")
+                self.assertIn('set "STRUMENTI=%~dp0"', testo)
+                self.assertNotIn('call "%~dp0_python.bat"', testo)
 
 
 class TestBatAscii(unittest.TestCase):
@@ -112,7 +145,7 @@ class TestInstallaCuda(unittest.TestCase):
     """Il rimedio per la GPU deve restare quello che serve davvero."""
 
     def test_installa_le_due_librerie_e_verifica(self) -> None:
-        percorso = RADICE / "installa_cuda.bat"
+        percorso = STRUMENTI / "installa_cuda.bat"
         self.assertTrue(percorso.exists(), "manca installa_cuda.bat")
         testo = percorso.read_text(encoding="utf-8")
         self.assertIn("nvidia-cublas-cu12", testo)
@@ -126,7 +159,7 @@ class TestInstallaCuda(unittest.TestCase):
         # Il rimedio di config.py mostra "py -m pip", ma qui py puo' puntare a
         # un interprete diverso da quello scelto (venv). Tutto deve passare da
         # PY_CMD, e una selezione vuota va fermata.
-        testo = (RADICE / "installa_cuda.bat").read_text(encoding="utf-8")
+        testo = (STRUMENTI / "installa_cuda.bat").read_text(encoding="utf-8")
         self.assertIn("!PY_CMD! -m pip install", testo)
         self.assertNotIn("py -m pip", _codice(testo))
         self.assertIn("if not defined PY_CMD goto senza_python", testo)
@@ -137,7 +170,7 @@ class TestPythonInstaller(unittest.TestCase):
 
     @staticmethod
     def _testo() -> str:
-        return (RADICE / "_python.bat").read_text(encoding="utf-8")
+        return (STRUMENTI / "_python.bat").read_text(encoding="utf-8")
 
     def test_firma_prima_dellesecuzione(self) -> None:
         testo = self._testo()

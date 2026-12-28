@@ -1,7 +1,12 @@
 @echo off
 setlocal enabledelayedexpansion
 chcp 65001 > NUL
-cd /d "%~dp0"
+rem Il file sta in strumenti/: la radice del progetto e' %~dp0..
+rem Percorsi fissati PRIMA di shift: `shift` azzera %0, e da quel momento
+rem %~dp0 diventa la cartella corrente.
+set "STRUMENTI=%~dp0"
+set "BASE=%~dp0.."
+cd /d "%BASE%"
 title Sync Video: librerie CUDA per la GPU
 
 echo +============================================================+
@@ -30,7 +35,7 @@ rem --- Stesso Python che usa genera_video.bat (venv o py -3.x). ---
 rem Tutto, pip incluso, deve girare su QUESTO interprete: il rimedio che
 rem mostra config.py dice "py -m pip", ma qui py potrebbe puntare a un'installazione
 rem diversa da quella scelta dall'helper (soprattutto con la .venv del progetto).
-call "%~dp0_python.bat"
+call "%STRUMENTI%_python.bat"
 if errorlevel 1 goto senza_python
 if not defined PY_CMD goto senza_python
 echo Python scelto: !PY_CMD!

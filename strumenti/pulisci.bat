@@ -36,7 +36,12 @@ rem ============================================================
 setlocal enabledelayedexpansion
 chcp 65001 > NUL
 title Sync Video: Pulizia
-cd /d "%~dp0"
+rem Il file sta in strumenti/: la radice del progetto e' %~dp0..
+rem Percorsi fissati PRIMA di shift: `shift` azzera %0, e da quel momento
+rem %~dp0 diventa la cartella corrente.
+set "STRUMENTI=%~dp0"
+set "BASE=%~dp0.."
+cd /d "%BASE%"
 
 rem Le opzioni si leggono PRIMA di call _python.bat: il ramo di errore del
 rem helper usa PAUSE_IT, e inizializzarlo dopo lasciava la finestra chiudersi
@@ -54,7 +59,7 @@ rem --- Scelta Python: helper condiviso (preferisce .venv, vedi _python.bat) ---
 rem Serve anche per risolvere la cache dal .env: usare il `python` del PATH
 rem faceva fallire la sonda su chi ha SOLO .venv, e la pulizia finiva
 rem sulla .cache sbagliata mentre diceva "Pulizia finita".
-call "%~dp0_python.bat"
+call "%STRUMENTI%_python.bat"
 if errorlevel 1 (
     if "%PAUSE_IT%"=="1" pause
     exit /b 1

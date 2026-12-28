@@ -191,13 +191,13 @@ class TestArtifactEReport(unittest.TestCase):
 
 class TestScriptECI(unittest.TestCase):
     def test_launcher_usano_codice_1(self) -> None:
-        for nome in ("genera_video.bat", "prova.bat"):
-            with self.subTest(nome=nome):
-                testo = (ROOT / nome).read_text(encoding="utf-8")
+        for percorso in (ROOT / "genera_video.bat", ROOT / "strumenti" / "prova.bat"):
+            with self.subTest(nome=percorso.name):
+                testo = percorso.read_text(encoding="utf-8")
                 self.assertNotIn("exit /b 9009", testo)
 
     def test_pulisci_non_usa_call_dinamico(self) -> None:
-        testo = (ROOT / "pulisci.bat").read_text(encoding="utf-8")
+        testo = (ROOT / "strumenti" / "pulisci.bat").read_text(encoding="utf-8")
         self.assertNotIn("call !PY_CMD!", testo)
         self.assertIn("set /p \"CACHE_REALE=\"", testo)
 

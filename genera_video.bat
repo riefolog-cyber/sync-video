@@ -2,6 +2,9 @@
 setlocal enabledelayedexpansion
 chcp 65001 > NUL
 cd /d "%~dp0"
+rem La cartella dei launcher di servizio va fissata ORA: dopo uno `shift`
+rem (lettura di --no-pause) %~dp0 diventa la cartella corrente.
+set "STRUMENTI=%~dp0strumenti\"
 title Sync Video: Slide -^> Audio
 
 set "PAUSE_IT=1"
@@ -118,7 +121,7 @@ exit /b 1
 rem --- Scelta Python: helper condiviso (vedi _python.bat) ---
 rem Se sul PC non c'e' nessun Python, il helper prova a installarlo con
 rem winget; se non riesce esce con 1 e ha gia' spiegato cosa fare.
-call "%~dp0_python.bat"
+call "%STRUMENTI%_python.bat"
 if errorlevel 1 (
     echo.
     if "%PAUSE_IT%"=="1" pause

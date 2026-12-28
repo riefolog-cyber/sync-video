@@ -226,11 +226,11 @@ class TestOrchestrazione(unittest.TestCase):
 
 class TestScript(unittest.TestCase):
     def test_confronta_embedding_esce_1_senza_modelli(self) -> None:
-        testo = (ROOT / "confronta-embedding.ps1").read_text(encoding="utf-8")
+        testo = (ROOT / "strumenti" / "confronta-embedding.ps1").read_text(encoding="utf-8")
         self.assertIn("exit 1", testo)
 
     def test_pulisci_usa_la_cache_risolta(self) -> None:
-        testo = (ROOT / "pulisci.bat").read_text(encoding="utf-8")
+        testo = (ROOT / "strumenti" / "pulisci.bat").read_text(encoding="utf-8")
         self.assertIn("CACHE_REALE", testo)
         self.assertIn("!CACHE_REALE!", testo)
 

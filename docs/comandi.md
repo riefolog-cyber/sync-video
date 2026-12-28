@@ -156,9 +156,9 @@ python -m unittest discover -s src -p "test_*.py"
 | `--version` | — | Stampa la versione del programma (da VERSIONE.txt nello ZIP, altrimenti dal git locale) ed esce senza fare nulla |
 | `--no-update` | — | Al controllo aggiornamenti: notifica senza installare (è il modo in cui `genera_video.bat` fa il controllo di default) |
 | `--no-update-check` | — | Non controllare gli aggiornamenti su PyPI (lo passa `genera_video.bat --no-check-updates`, o con `set CHECK_UPDATES=0`) |
-| `genera_video.bat --check-updates` | — | Nel launcher il controllo aggiornamenti gira già a ogni avvio in sola notifica (`--no-update`); con questo flag compare anche la domanda S/N, come con `aggiornamenti.bat`. È un flag del `.bat`, non di `main.py` |
+| `genera_video.bat --check-updates` | — | Nel launcher il controllo aggiornamenti gira già a ogni avvio in sola notifica (`--no-update`); con questo flag compare anche la domanda S/N, come con `strumenti\aggiornamenti.bat`. È un flag del `.bat`, non di `main.py` |
 | `genera_video.bat --no-check-updates` | — | Salta il controllo aggiornamenti nel launcher (stesso effetto di `set CHECK_UPDATES=0`). È un flag del `.bat`, non di `main.py` |
-| `--frozen-report` | — | Diagnostica i pacchetti **fermi**: per ognuno elenca chi lo vincola (tutti i vincoli dei pacchetti installati), il tetto raggiungibile in questo ambiente e a quali versioni si arriverebbe sciogliendo i vincoli **uno alla volta**. Legge PyPI, non installa nulla e non chiede conferme: stampa il referto ed esce. Stesso interruttore in `aggiornamenti.bat` |
+| `--frozen-report` | — | Diagnostica i pacchetti **fermi**: per ognuno elenca chi lo vincola (tutti i vincoli dei pacchetti installati), il tetto raggiungibile in questo ambiente e a quali versioni si arriverebbe sciogliendo i vincoli **uno alla volta**. Legge PyPI, non installa nulla e non chiede conferme: stampa il referto ed esce. Stesso interruttore in `strumenti\aggiornamenti.bat` |
 | `--semantic-cache-dir` | `.cache/embedding_model` | Cartella dei modelli embedding |
 | `--log-file` | — | Scrivi anche il log su file |
 | `--solo-riepilogo` | — | Riscrive `riepilogo.html` dal report dell'ultima run, senza rifare la pipeline (esce 0 se lo scrive, 1 se il report non c'è) |

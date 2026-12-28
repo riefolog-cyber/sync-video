@@ -208,13 +208,13 @@ class TestTitoliETrascrizione(unittest.TestCase):
 
 class TestScript(unittest.TestCase):
     def test_pulisci_usa_lo_python_del_progetto(self) -> None:
-        testo = (ROOT / "pulisci.bat").read_text(encoding="utf-8")
-        self.assertIn('call "%~dp0_python.bat"', testo)
+        testo = (ROOT / "strumenti" / "pulisci.bat").read_text(encoding="utf-8")
+        self.assertIn('call "%STRUMENTI%_python.bat"', testo)
         self.assertIn("!PY_CMD! -c", testo)
         self.assertNotIn("for /f \"usebackq delims=\" %%P in (`python -c", testo)
 
     def test_confronta_valuta_i_modelli_usabili(self) -> None:
-        testo = (ROOT / "confronta-embedding.ps1").read_text(encoding="utf-8")
+        testo = (ROOT / "strumenti" / "confronta-embedding.ps1").read_text(encoding="utf-8")
         self.assertIn('Anomalie -ne "ERRORE"', testo)
 
 

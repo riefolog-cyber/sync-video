@@ -22,7 +22,12 @@ rem ============================================================
 setlocal enabledelayedexpansion
 chcp 65001 > NUL
 title Sync Video: Diagnostica
-cd /d "%~dp0"
+rem Il file sta in strumenti/: la radice del progetto e' %~dp0..
+rem Percorsi fissati PRIMA di shift: `shift` azzera %0, e da quel momento
+rem %~dp0 diventa la cartella corrente.
+set "STRUMENTI=%~dp0"
+set "BASE=%~dp0.."
+cd /d "%BASE%"
 
 set "PAUSE_IT=1"
 :parse
@@ -42,7 +47,7 @@ rem --- Scelta Python: helper condiviso (vedi _python.bat) ---
 rem Qui non si installa nulla: l'opt-out dice all'helper di limitarsi ad
 rem avvisare se Python manca (vedi _python.bat), poi si esce con 1.
 set "SYNC_VIDEO_NO_PYTHON_INSTALL=1"
-call "%~dp0_python.bat"
+call "%STRUMENTI%_python.bat"
 if errorlevel 1 (
     echo.
     echo [ERRORE] Serve Python per la diagnostica. Vedi il messaggio qui sopra.

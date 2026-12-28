@@ -26,7 +26,7 @@ class TestAccessoriFuoriDalRepo(unittest.TestCase):
         self.assertIn("*.capitoli.txt", righe)
 
     def test_pulisci_rimuove_gli_accessori_del_video_predefinito(self) -> None:
-        testo = (RADICE / "pulisci.bat").read_text(encoding="utf-8")
+        testo = (RADICE / "strumenti" / "pulisci.bat").read_text(encoding="utf-8")
         # Lista chiusa del `for %%F in (...)` che cancella i prodotti della run.
         self.assertIn('"video_finale.srt"', testo)
         self.assertIn('"video_finale.capitoli.txt"', testo)

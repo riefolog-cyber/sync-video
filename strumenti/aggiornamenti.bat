@@ -29,7 +29,12 @@ rem (aggiornamenti.bat > log.txt) l'encoding di default torna cp1252 e lo
 rem script moriva con UnicodeEncodeError prima di stampare il referto.
 set "PYTHONIOENCODING=utf-8"
 title Sync Video: Aggiornamento pacchetti
-cd /d "%~dp0"
+rem Il file sta in strumenti/: la radice del progetto e' %~dp0..
+rem Percorsi fissati PRIMA di shift: `shift` azzera %0, e da quel momento
+rem %~dp0 diventa la cartella corrente.
+set "STRUMENTI=%~dp0"
+set "BASE=%~dp0.."
+cd /d "%BASE%"
 
 set "PAUSE_IT=1"
 set "PA_FLAGS="
@@ -67,7 +72,7 @@ rem esce con 1 se non riesce: ha gia' spiegato cosa fare. La sonda di
 rem _python.bat ha GIA' eseguito PY_CMD ("import sys"), quindi qui non serve
 rem un secondo avvio di Python solo per --version: era un processo in piu' a
 rem ogni lancio per un controllo che il chiamante ha appena fatto.
-call "%~dp0_python.bat"
+call "%STRUMENTI%_python.bat"
 if errorlevel 1 (
     set "EXIT=1"
     goto fine
@@ -76,7 +81,7 @@ echo Python scelto: !PY_CMD!
 
 rem --- Lo script deve esserci: una cartella a meta' (ZIP non scompattato
 rem tutto, file cancellato) darebbe un traceback Python al posto del motivo.
-if exist "%~dp0src\aggiornamenti.py" goto script_ok
+if exist "%BASE%\src\aggiornamenti.py" goto script_ok
 echo [ERRORE] Manca src\aggiornamenti.py: la cartella del programma e' incompleta.
 echo   Ricarica lo ZIP completo e rilancia.
 set "EXIT=1"

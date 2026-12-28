@@ -515,5 +515,5 @@ jobs:
         run: >
           gh release create "$TAG" "sync-video-$TAG.zip"
           --title "Sync Video $TAG (automatica)"
-          --notes "Pacchetto pronto: scarica, estrai, lancia verifica_pc.bat e poi genera_video.bat. Versione dentro VERSIONE.txt e in --version."
+          --notes "Pacchetto pronto: scarica, estrai, lancia genera_video.bat (gli strumenti di servizio sono in strumenti/). Versione dentro VERSIONE.txt e in --version."
 

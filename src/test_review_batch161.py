@@ -80,7 +80,7 @@ class TestSvuotaCache(unittest.TestCase):
 
 class TestPulisciBat(unittest.TestCase):
     def _testo(self) -> str:
-        return (ROOT / "pulisci.bat").read_text(encoding="utf-8")
+        return (ROOT / "strumenti" / "pulisci.bat").read_text(encoding="utf-8")
 
     def test_cache_non_piu_cancellata_a_mano(self) -> None:
         testo = self._testo()
@@ -101,7 +101,7 @@ class TestPulisciBat(unittest.TestCase):
         self.assertIn('if "%MODELLI%"=="1" set "TIENI_MODELLI=0"', testo)
 
     def test_solo_ascii(self) -> None:
-        grezzi = (ROOT / "pulisci.bat").read_bytes()
+        grezzi = (ROOT / "strumenti" / "pulisci.bat").read_bytes()
         self.assertIsNone(next((b for b in grezzi if b > 127), None), "caratteri non ASCII")
 
 

@@ -70,13 +70,31 @@ class TestParseLezione(unittest.TestCase):
 
 
 class TestPreparazioneLezione(unittest.TestCase):
-    def _salva_cache(self) -> dict[object, object]:
-        moduli = (main, pipeline_cache, transcription)
-        return {modulo: modulo.CACHE_DIR for modulo in moduli}
+    def test_la_fotografia_della_cache_copre_tutti_i_moduli(self) -> None:
+        foto = config.cache_dir_per_modulo()
+        for nome in ("main", "pipeline_cache", "transcription", "updates", "video_riuso", "diagnostica"):
+            self.assertIn(nome, foto)
 
-    def _ripristina(self, prima: dict[object, object]) -> None:
-        for modulo, cartella in prima.items():
-            vars(modulo)["CACHE_DIR"] = cartella
+    def test_ripristino_torna_ai_valori_di_prima(self) -> None:
+        foto = config.cache_dir_per_modulo()
+        speduta = Path("cartella-che-non-esiste").resolve()
+        try:
+            config.sposta_cache_dir(speduta)
+            self.assertEqual(main.CACHE_DIR, speduta)
+            self.assertEqual(config.cache_dir_per_modulo()["updates"], speduta)
+        finally:
+            config.ripristina_cache_dir(foto)
+        self.assertEqual(config.cache_dir_per_modulo(), foto)
+
+    def _salva_cache(self) -> dict[str, object]:
+        # La lista dei moduli la sa `config`: sono SEI, non tre. Fermarsi a
+        # main/pipeline_cache/transcription lasciava `updates`, `video_riuso` e
+        # `diagnostica` puntati alla cache della lezione, e un test successivo
+        # ricreava `tmp.../lezioni/storia/.cache` (il rumore noto della suite).
+        return config.cache_dir_per_modulo()
+
+    def _ripristina(self, prima: dict[str, object]) -> None:
+        config.ripristina_cache_dir(prima)
 
     def test_copia_input_e_sposta_la_cache(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -163,7 +181,7 @@ class TestPreparazioneLezione(unittest.TestCase):
                 self.assertIsNone(args.lezione_dir)
                 self.assertEqual(args.output_video, base / "video_finale.mp4")
                 main._prepara_cartella_lezione(args)
-                self.assertEqual(main.CACHE_DIR, prima_cache[main])
+                self.assertEqual(main.CACHE_DIR, prima_cache["main"])
             finally:
                 self._ripristina(prima_cache)
 

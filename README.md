@@ -93,19 +93,19 @@ Il programma funziona anche col Python di sistema, ma quel Python è **condiviso
 
 ```bash
 # Una volta sola: crea la cartella .venv e installa i pacchetti del progetto
-crea_venv.bat          # Windows
+strumenti\crea_venv.bat   # Windows
 ```
 
 > Il progetto è **solo Windows**: non c'è uno script `.sh` equivalente.
 
-Da quel momento `genera_video.bat`, `aggiornamenti.bat`, `prova.bat`, `controlli.bat` e `check_embedding_models.bat` usano `.venv` da soli: non serve cambiare nulla a mano.
+Da quel momento tutti i launcher (anche `strumenti\aggiornamenti.bat`, `strumenti\prova.bat`, `strumenti\controlli.bat` e `strumenti\check_embedding_models.bat`) usano `.venv` da soli: non serve cambiare nulla a mano.
 
 | Comando | Cosa fa |
 |---|---|
-| `crea_venv.bat` | Crea `.venv` (o completa i pacchetti mancanti se esiste) |
-| `crea_venv.bat --ricrea` | Cancella `.venv` e la ricrea da zero |
+| `strumenti\crea_venv.bat` | Crea `.venv` (o completa i pacchetti mancanti se esiste) |
+| `strumenti\crea_venv.bat --ricrea` | Cancella `.venv` e la ricrea da zero |
 | `set SYNC_VIDEO_NO_VENV=1` | Usa il Python di sistema, ignorando `.venv` (Windows) |
-| `pulisci.bat` | Cancella la cache **sicura** (tutto `.cache` tranne i modelli ML: `embedding_model`, `huggingface`, `whisper_openvino_*`), `temp_slides` e i prodotti rigenerabili della run; `pulisci.bat --modelli` rimuove anche i modelli (GB di re-download); non tocca `.venv`, `tessdata` né gli input |
+| `strumenti\pulisci.bat` | Cancella la cache **sicura** (tutto `.cache` tranne i modelli ML: `embedding_model`, `huggingface`, `whisper_openvino_*`), `temp_slides` e i prodotti rigenerabili della run; `pulisci.bat --modelli` rimuove anche i modelli (GB di re-download); non tocca `.venv`, `tessdata` né gli input. Nella riga sopra: `pulisci.bat --modelli` intende `strumenti\pulisci.bat --modelli` |
 
 Per tenere più lezioni separate nella stessa cartella usa `python src/main.py --lezione nome`:
 crea `lezioni/nome/` con gli input copiati, video, riepilogo, sottotitoli, capitoli e cache locale.

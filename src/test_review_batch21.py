@@ -348,15 +348,15 @@ class TestScriptELauncher(unittest.TestCase):
 
     def test_launcher_propagano_errorelevel(self) -> None:
         genera = (ROOT / "genera_video.bat").read_text(encoding="utf-8", errors="replace")
-        prova = (ROOT / "prova.bat").read_text(encoding="utf-8", errors="replace")
-        pulisci = (ROOT / "pulisci.bat").read_text(encoding="utf-8", errors="replace")
+        prova = (ROOT / "strumenti" / "prova.bat").read_text(encoding="utf-8", errors="replace")
+        pulisci = (ROOT / "strumenti" / "pulisci.bat").read_text(encoding="utf-8", errors="replace")
         self.assertIn("endlocal & exit /b %EXIT_CODE%", genera)
         self.assertIn("endlocal & exit /b %EXIT_CODE%", prova)
         self.assertIn("endlocal & exit /b %ERRORI%", pulisci)
         self.assertIn("if errorlevel 1", pulisci)
 
     def test_confronta_embedding_legge_somiglianza_media(self) -> None:
-        testo = (ROOT / "confronta-embedding.ps1").read_text(encoding="utf-8", errors="replace")
+        testo = (ROOT / "strumenti" / "confronta-embedding.ps1").read_text(encoding="utf-8", errors="replace")
         self.assertIn("somiglianza media", testo)
         self.assertIn("punteggio", testo)
         self.assertIn("--no-update-check", testo)
