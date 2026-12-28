@@ -77,12 +77,22 @@ def _pdf_con_numeri(path: Path, pagine: int = PAGINE) -> None:
 def _cartella_embedding_reale() -> str:
     """Il modello embedding della macchina (2 GB): non va riscaricato nel test.
 
-    La cache della run punta a una cartella temporanea, ma i VETTORI del
-    modello no: si passa quella vera con `--semantic-cache-dir`.
-    """
-    from config import DEFAULT_EMBEDDING_CACHE_DIR
+    La cache della run punta a una cartella temporanea
+    (`test_00_isolamento_suite`), ma i VETTORI del modello no: si passa quella
+    vera con `--semantic-cache-dir`.
 
-    return DEFAULT_EMBEDDING_CACHE_DIR
+    "Quella vera" e' `.cache/embedding_model` del progetto (dove la CI salva il
+    modello) oppure la cartella di `EMBEDDING_CACHE_DIR`. Prima si leggeva
+    `config.DEFAULT_EMBEDDING_CACHE_DIR`, che con la suite isolata diventa
+    `<temporanea>/embedding_model`: in CI il modello era considerato assente e
+    il job notturno falliva su tre test (run 52276941229).
+    """
+    override = os.environ.get("EMBEDDING_CACHE_DIR", "").strip()
+    if override:
+        return str(Path(override).expanduser())
+    from config import BASE_DIR
+
+    return str(Path(BASE_DIR) / ".cache" / "embedding_model")
 
 
 def _durata_audio(path: Path) -> float:
