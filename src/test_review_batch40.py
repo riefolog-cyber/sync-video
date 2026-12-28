@@ -316,11 +316,19 @@ class TestAncoreERipresa(unittest.TestCase):
         )
 
     def test_audio_sostituito_non_avvelena_il_parziale(self) -> None:
+        # Lo stato di ripresa vive in un thread-local: se il test fallisce a
+        # meta', le firme resterebbero attaccate al thread e i test seguenti
+        # leggerebbero un "audio aperto" che non esiste.
+        self.addCleanup(transcription.azzera_ripresa)
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             audio = base / "podcast.m4a"
             audio.write_bytes(b"uno")
             firme = iter(["firma-A", "firma-A", "firma-B"])
+            # `percorso_parziale` usa la copia di CACHE_DIR di `transcription`:
+            # la patch va li'. Serve anche dentro la suite, che ha gia' una
+            # cache temporanea: se qualcuno lancia i test con
+            # SYNC_VIDEO_CACHE_DIR sulla cache vera, questo file non ci va.
             with (
                 mock.patch.object(transcription, "CACHE_DIR", base / ".cache"),
                 mock.patch.object(transcription, "_firma_audio", side_effect=lambda p: next(firme)),
