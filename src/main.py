@@ -3849,6 +3849,15 @@ def _prefetch_models(args: Any) -> bool:
                     repo,
                     revision=revisione,
                     cache_dir=str(_cache_hub_huggingface()),
+                    # Un thread solo, non gli 8 di default: huggingface_hub
+                    # verifica il supporto ai link simbolici UNA volta per
+                    # cartella, ma scrive "supportati" PRIMA della prova. Su
+                    # Windows senza Developer Mode due file scaricati insieme
+                    # arrivano alla prova nello stesso istante, il secondo
+                    # legge "si'" e `os.symlink` fallisce con WinError 1314:
+                    # il prefetch diceva "pesi Whisper non pronti" con la
+                    # cache gia' piena. Il download e' una tantum, la corsa no.
+                    max_workers=1,
                 )
                 log.info("   ✅ Pesi Whisper pronti: %s", repo)
         except ImportError:

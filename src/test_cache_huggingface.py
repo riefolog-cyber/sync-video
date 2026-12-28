@@ -222,6 +222,11 @@ class TestCachePassataAlMotore(unittest.TestCase):
             self.assertEqual(
                 scarica.call_args.kwargs.get("cache_dir"), str(cache)
             )
+            # Un thread solo: con il download parallelo huggingface_hub ha una
+            # corsa nel controllo dei link simbolici su Windows senza Developer
+            # Mode (WinError 1314) e il prefetch dichiarava i pesi non pronti
+            # con la cache gia' piena.
+            self.assertEqual(scarica.call_args.kwargs.get("max_workers"), 1)
 
 
 if __name__ == "__main__":
