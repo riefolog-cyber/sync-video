@@ -21,7 +21,7 @@ from hardware import project_root
 
 # `project_root()` trova la radice del progetto (i moduli stanno in src/).
 RADICE = project_root()
-PROMPT = RADICE / "docs" / "PROMPT_PRESENTAZIONE (PREDEFINITO).md"
+PROMPT = RADICE / "PROMPT_PRESENTAZIONE (PREDEFINITO).md"
 README = RADICE / "README.md"
 
 

@@ -368,6 +368,36 @@ class TestConteggiDocumentati(unittest.TestCase):
         self.assertEqual(problemi, [], "\n".join(problemi))
 
 
+class TestComandiRuffDocumentati(unittest.TestCase):
+    """I comandi di lint copiati dalla doc devono girare davvero.
+
+    La config di ruff sta in strumenti/: senza `--config` il comando parte con
+    i default (righe da 88, nessun per-file-ignore) e diventa rosso su tutto
+    il progetto. E' successo davvero spostando il file: la doc diceva ancora
+    `python -m ruff check .`, e chi la copiava trovava centinaia di errori
+    finti su codice verificato.
+    """
+
+    COMANDO = re.compile(r"ruff\s+check")
+    CONFIG = "--config strumenti/ruff.toml"
+
+    def test_ogni_comando_ruff_passa_la_config(self) -> None:
+        problemi: list[str] = []
+        controllati = 0
+        for doc in DOCUMENTI:
+            if not doc.exists():
+                continue
+            for numero, riga in enumerate(doc.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                if not self.COMANDO.search(riga):
+                    continue
+                controllati += 1
+                if self.CONFIG not in riga:
+                    problemi.append(f"{doc.name}:{numero}  manca {self.CONFIG}: {riga.strip()}")
+        if controllati == 0:
+            self.fail("nessun comando di ruff nelle doc: il test non sta guardando niente")
+        self.assertEqual(problemi, [], "\n".join(problemi))
+
+
 class TestProseNonVerificabile(unittest.TestCase):
     """Qui si verifica la parte controllabile: le opzioni chiave nelle doc.
 
@@ -419,6 +449,7 @@ class TestFlagDocumentatiEsistono(unittest.TestCase):
             "--no-check-updates",  # genera_video.bat
             "--no-pause",  # genera_video.bat
             "--modelli",  # pulisci.bat
+            "--forza",  # pulisci.bat (salta la conferma)
             "--ricrea",  # crea_venv.bat
             "--id",  # winget install (troubleshooting)
             "--upgrade",  # pip install (troubleshooting)

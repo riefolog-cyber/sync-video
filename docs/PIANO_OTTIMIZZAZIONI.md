@@ -271,8 +271,8 @@ tutti, i problemi hanno un test che li copre.
 - **Le dipendenze di sviluppo stanno in `requirements-dev.txt`**: chi usa il
   programma non installa più mypy e ruff. `controlli.py` lo dice se mancano.
 
-Come si verificano: `python -m ruff check .`, `python -m mypy src`,
-`python -m unittest discover -s src -p "test_*.py"`.
+Come si verificano: `python -m ruff check --config strumenti/ruff.toml .`,
+`python -m mypy src`, `python -m unittest discover -s src -p "test_*.py"`.
 
 ## Batch 12 — revisione delle revisioni (2026-11)
 
@@ -1771,7 +1771,7 @@ Tutto in un comando, con un solo esito finale: `controlli.bat` (Windows) o
 piattaforme e `_debug_hardware.py`. Se preferisci vederli uno per uno:
 
 ```powershell
-.\.venv\Scripts\python.exe -m ruff check src
+.\.venv\Scripts\python.exe -m ruff check --config strumenti/ruff.toml src
 .\.venv\Scripts\python.exe -m mypy src
 .\.venv\Scripts\python.exe -m unittest discover -s src -p 'test_*.py'
 .\.venv\Scripts\python.exe src\_debug_hardware.py

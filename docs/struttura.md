@@ -30,7 +30,7 @@ test_end_to_end_minimo.py ← La pipeline intera su materiale vero (lento: run n
 test_fixtures/           ← Materiale minimo per il test end-to-end (voce di 33s)
 aiuti_test.py            ← Helper dei test (Tesseract come lo trova il programma)
 src/scripts/             ← Script eseguibili (A/B fastembed, controllo modello, analisi, confronto fra due run)
-genera_video.bat         ← Launcher 1-click: l'unico file in radice
+genera_video.bat         ← Launcher 1-click (in radice perche' si trova e si clicca)
 strumenti/               ← Launcher di servizio e script ausiliari (Windows)
   _python.bat            ← Scelta condivisa dell'interprete Python
   crea_venv.bat          ← Crea .venv
@@ -45,9 +45,11 @@ strumenti/               ← Launcher di servizio e script ausiliari (Windows)
   confronta-embedding.ps1 ← Confronto A/B degli embedding (PowerShell)
 requirements.txt         ← Dipendenze pip (solo runtime); in radice perché è la
                            radice del progetto cercata dal codice
+PROMPT_PRESENTAZIONE (PREDEFINITO).md ← Prompt NotebookLM (presentazione → podcast):
+                           in radice perche' si apre a ogni nuovo podcast
+                           (il test di `src/test_bat.py` fissa i file ammessi)
 tessdata/                ← Modelli lingua Tesseract portatili
 docs/                    ← Documentazione (queste pagine) + diagramma architettura
-  PROMPT_PRESENTAZIONE (PREDEFINITO).md ← Prompt NotebookLM: presentazione → podcast
   promemoria-prima-installazione.md ← Checklist del primo avvio su un PC nuovo
 strumenti/
   requirements-dev.txt   ← Lint e type-check per chi modifica il codice (ruff, mypy)
@@ -82,7 +84,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2644 test)
+# Test (suite completa, unittest - 2650 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Copertura dei test (informativa, senza soglia: dice dove i test non arrivano;

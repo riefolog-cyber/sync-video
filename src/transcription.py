@@ -1973,8 +1973,6 @@ def transcribe_with_whisper(
     Returns:
         (trascrizione compressa, lista parole raw con timestamp)
     """
-    from faster_whisper import WhisperModel
-
     _device_was_explicit = device_explicit
 
     # CTranslate2 carica cuBLAS/cuDNN al primo calcolo, non alla costruzione
@@ -2060,7 +2058,7 @@ def transcribe_with_whisper(
         )
 
     try:
-        model = WhisperModel(
+        model = _apri_modello_whisper(
             model_size,
             device=device,
             compute_type=compute_type,
@@ -2087,7 +2085,7 @@ def transcribe_with_whisper(
         # sapere che i minuti che seguono sono quelli lenti.
         _warn_cpu_transcription(model_size)
         try:
-            model = WhisperModel(
+            model = _apri_modello_whisper(
                 model_size,
                 device=device,
                 compute_type=compute_type,
@@ -2200,6 +2198,29 @@ def transcribe_with_whisper(
     return transcript, all_words
 
 
+def _apri_modello_whisper(model_size: str, **opzioni: Any) -> Any:
+    """Costruisce il WhisperModel, riprovando UNA volta se i link falliscono.
+
+    huggingface_hub controlla il supporto ai link simbolici una volta per
+    cartella, ma segna "supportati" PRIMA della prova: con i download in
+    parallelo due file arrivano insieme, il secondo legge "si'" e `os.symlink`
+    fallisce. I pesi sono gia' scaricati, manca solo il puntatore: il secondo
+    tentativo, nello stesso processo, copia i file e riesce.
+    """
+    from faster_whisper import WhisperModel
+
+    try:
+        return WhisperModel(model_size, **opzioni)
+    except OSError as errore:
+        # 1314 = "Il privilegio richiesto non appartiene al client": Windows
+        # senza Developer Mode nega os.symlink. Ogni altro errore (rete,
+        # permessi sulla cache) non migliora con un ritentativo.
+        if getattr(errore, "winerror", None) != 1314:
+            raise
+        log.warning("   ⚠️  Link simbolici non permessi sui pesi: riprovo copiando i file.")
+        return WhisperModel(model_size, **opzioni)
+
+
 # Modelli delle zone, condivisi dentro la stessa run. La ritrascrizione
 # mirata gira a grappoli (una zona per volta) e ogni chiamata costruiva il
 # modello da zero: ~500 MB di pesi riletti da disco e riportati in memoria per
@@ -2212,12 +2233,10 @@ _ZONE_MODELS: dict[tuple[str, str, str, int], Any] = {}
 
 def _zone_model(model_size: str, device: str, compute_type: str, cpu_threads: int) -> Any:
     """Il modello per le zone, riusato se la configurazione e' la stessa."""
-    from faster_whisper import WhisperModel
-
     chiave = (model_size, device, compute_type, cpu_threads)
     modello = _ZONE_MODELS.get(chiave)
     if modello is None:
-        modello = WhisperModel(
+        modello = _apri_modello_whisper(
             model_size,
             device=device,
             compute_type=compute_type,

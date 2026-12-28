@@ -1881,5 +1881,33 @@ class TestCartellaModelloNonCancellabile(unittest.TestCase):
             self.assertIn('collegamento simbolico', motivo or '')
 
 
+class TestLinkSimboliciNegatiAlDownload(unittest.TestCase):
+    """Su Windows senza Developer Mode il download parallelo dei pesi puo'
+    fallire su os.symlink (WinError 1314). I pesi sono gia' scaricati: un
+    secondo tentativo copia i file. Prima il primo avvio moriva qui."""
+
+    @staticmethod
+    def _errore_1314() -> OSError:
+        errore = OSError('[WinError 1314] Il privilegio richiesto non appartiene al client')
+        errore.winerror = 1314
+        return errore
+
+    def test_riprova_una_volta_se_i_link_sono_negati(self) -> None:
+        finto = object()
+        with mock.patch(
+            'faster_whisper.WhisperModel', side_effect=[self._errore_1314(), finto]
+        ) as modello:
+            self.assertIs(transcription._apri_modello_whisper('small', device='cpu'), finto)
+        self.assertEqual(modello.call_count, 2)
+
+    def test_altri_errori_non_si_riprovano(self) -> None:
+        with (
+            mock.patch('faster_whisper.WhisperModel', side_effect=PermissionError('Accesso negato')) as modello,
+            self.assertRaises(PermissionError),
+        ):
+            transcription._apri_modello_whisper('small', device='cpu')
+        self.assertEqual(modello.call_count, 1)
+
+
 if __name__ == '__main__':
     unittest.main()

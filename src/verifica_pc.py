@@ -443,6 +443,43 @@ def prova_rete(r: Relazione) -> None:
         )
 
 
+def _pesi_whisper_in_cache(repo: str) -> bool:
+    """True se i pesi Whisper di `repo` sono in cache (model.bin presente).
+
+    Stessa forma della cache di huggingface_hub: blobs/ + snapshots/<revisione>/.
+    Un download interrotto lascia la cartella senza model.bin: vale come assente.
+    """
+    from config import _cache_hub_huggingface
+
+    cartella = _cache_hub_huggingface() / ("models--" + repo.replace("/", "--")) / "snapshots"
+    try:
+        return any((snap / "model.bin").is_file() for snap in cartella.iterdir())
+    except OSError:
+        return False
+
+
+def _esito_pesi_whisper() -> Esito:
+    """Riga sui pesi Whisper: stanno in un'altra cache e il referto taceva.
+
+    Diceva "modelli in cache" e la prima run si fermava li' a scaricare i
+    ~464 MB dei pesi. `whisper_repo` da' il repo della taglia scelta; None
+    (peso locale o fuori elenco) = niente da scaricare.
+    """
+    from config import DEFAULT_WHISPER_MODEL, whisper_repo
+
+    repo = whisper_repo(DEFAULT_WHISPER_MODEL)
+    if repo is None:
+        return Esito("Pesi Whisper", OK, f"non da scaricare: {DEFAULT_WHISPER_MODEL}")
+    if _pesi_whisper_in_cache(repo):
+        return Esito("Pesi Whisper", OK, f"{DEFAULT_WHISPER_MODEL} in cache")
+    return Esito(
+        "Pesi Whisper",
+        AVV,
+        f"pesi {DEFAULT_WHISPER_MODEL} non ancora scaricati",
+        "Rilancia genera_video.bat (o src\\main.py --prefetch-models): download ~0,5 GB, una tantum",
+    )
+
+
 def prova_modelli(r: Relazione) -> None:
     from config import DEFAULT_EMBEDDING_CACHE_DIR, _gia_scaricato
 
@@ -460,9 +497,10 @@ def prova_modelli(r: Relazione) -> None:
                 "Rilancia genera_video.bat: lo scarica (download ~2 GB, ~6 GB su disco, una tantum)",
             )
         )
-        return
-    peso = sum(p.stat().st_size for p in cache.rglob("*") if p.is_file()) / GB
-    r.aggiungi(Esito("Modelli", OK, f"modello di sincronizzazione in cache ({peso:.1f} GB)"))
+    else:
+        peso = sum(p.stat().st_size for p in cache.rglob("*") if p.is_file()) / GB
+        r.aggiungi(Esito("Modelli", OK, f"modello di sincronizzazione in cache ({peso:.1f} GB)"))
+    r.aggiungi(_esito_pesi_whisper())
 
 
 def prova_motore(r: Relazione) -> None:

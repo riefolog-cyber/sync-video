@@ -422,6 +422,29 @@ def _annuncia_download_modello(candidate: str, cache_dir: str) -> None:
     )
 
 
+def _crea_embedding(classe: Any, nome: str, cache_dir: str) -> Any:
+    """Costruisce il `TextEmbedding`, riprovando UNA volta se i link falliscono.
+
+    fastembed scarica con huggingface_hub in parallelo: su Windows senza
+    Developer Mode la creazione di un link simbolico puo' essere negata
+    (WinError 1314) mentre la cache viene scritta. I pesi sono gia' li': il
+    secondo tentativo copia i file e riesce. Ogni altro errore (rete,
+    permessi) non migliora ritentando e passa al chiamante.
+    """
+    opzioni: dict[str, Any] = {
+        "model_name": nome,
+        "cache_dir": str(cache_dir),
+        "threads": DEFAULT_EMBED_THREADS,
+    }
+    try:
+        return classe(**opzioni)
+    except OSError as errore:
+        if getattr(errore, "winerror", None) != 1314:
+            raise
+        log.warning("   ⚠️  Link simbolici non permessi sui pesi: riprovo copiando i file.")
+        return classe(**opzioni)
+
+
 def _load_embed_model(
     model_name: str,
     cache_dir: str,
@@ -454,11 +477,7 @@ def _load_embed_model(
                 # threads: il default di fastembed è conservativo (spesso 1-4
                 # thread ONNX); su CPU multi-core usare ~8 quasi raddoppia la
                 # velocità di calcolo. Configurabile con EMBED_THREADS.
-                model = classe(
-                    model_name=candidate,
-                    cache_dir=str(cache_dir),
-                    threads=DEFAULT_EMBED_THREADS,
-                )
+                model = _crea_embedding(classe, candidate, cache_dir)
                 log.debug("   [Semantico] Thread ONNX embedding: %d", DEFAULT_EMBED_THREADS)
                 _MODEL_LOAD_SECONDS += time.perf_counter() - _t0
                 _EMBED_MODEL_CACHE[key] = model

@@ -24,7 +24,16 @@ RADICE = project_root()
 # Gli unici file tracciati ammessi in radice: il launcher, il README che
 # GitHub mostra, le dipendenze che il codice cerca, e i due file di git.
 ALLOWED_ROOT = frozenset(
-    {"genera_video.bat", "README.md", "requirements.txt", ".gitignore", ".gitattributes"}
+    {
+        "genera_video.bat",
+        "README.md",
+        "requirements.txt",
+        ".gitignore",
+        ".gitattributes",
+        # Il prompt NotebookLM: sta in radice perche' si apre a ogni nuovo
+        # podcast (scelta dell'utente), non e' documentazione da consultare.
+        "PROMPT_PRESENTAZIONE (PREDEFINITO).md",
+    }
 )
 # I launcher di servizio stanno in strumenti/: in radice resta il solo
 # genera_video.bat, il file che l'utente deve trovare e cliccare.

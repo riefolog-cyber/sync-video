@@ -14,6 +14,7 @@ Esegui con: python -m unittest test_verifica_pc -v
 from __future__ import annotations
 
 import io
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -152,6 +153,36 @@ class TestPacchettiRotti(unittest.TestCase):
         self.assertEqual(esito.stato, KO)
         self.assertIn("non importabil", esito.dettaglio)
         self.assertIn("RuntimeError", esito.dettaglio)
+
+
+class TestPesiWhisperInCache(unittest.TestCase):
+    """Il referto deve dire se i pesi Whisper ci sono: stanno in un'altra cache.
+
+    Prima "modelli in cache" parlava solo dell'embedding, e la prima run si
+    fermava a scaricare ~464 MB di pesi che nessuna riga nominava.
+    """
+
+    def test_pesi_presenti(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            snap = base / "models--Systran--faster-whisper-small" / "snapshots" / "abc"
+            snap.mkdir(parents=True)
+            (snap / "model.bin").write_bytes(b"pesi")
+            with mock.patch("config._cache_hub_huggingface", return_value=base):
+                self.assertTrue(verifica_pc._pesi_whisper_in_cache("Systran/faster-whisper-small"))
+
+    def test_senza_model_bin_non_conta(self) -> None:
+        """Download interrotto (config.json senza model.bin) e cache assente."""
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            snap = base / "models--Systran--faster-whisper-small" / "snapshots" / "abc"
+            snap.mkdir(parents=True)
+            (snap / "config.json").write_text("{}", encoding="utf-8")
+            for dove in (base, base / "vuota"):
+                with mock.patch("config._cache_hub_huggingface", return_value=dove):
+                    self.assertFalse(
+                        verifica_pc._pesi_whisper_in_cache("Systran/faster-whisper-small")
+                    )
 
 
 class TestConvertitorePptx(unittest.TestCase):

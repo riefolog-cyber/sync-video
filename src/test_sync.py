@@ -4757,6 +4757,30 @@ class TestEmbedModelFallback(unittest.TestCase):
             _load_embed_model("only-model", ".cache", alternate_name="only-model")
         self.assertEqual(called, ["only-model"])
 
+    def test_link_simbolici_negati_si_riprova(self):
+        """Windows senza Developer Mode puo' negare os.symlink durante il
+        download parallelo (WinError 1314). I pesi sono gia' li': si riprova
+        una volta invece di ripiegare su un altro modello da 2 GB."""
+        from semantic_sync import _load_embed_model
+
+        class FakeModel:
+            pass
+
+        errore = OSError("[WinError 1314] Il privilegio richiesto non appartiene al client")
+        errore.winerror = 1314
+        chiamate = []
+
+        def side_effect(model_name, cache_dir, **_kwargs):
+            chiamate.append(model_name)
+            if len(chiamate) == 1:
+                raise errore
+            return FakeModel()
+
+        with self._patch_text_embedding(side_effect):
+            model = _load_embed_model("link-model", ".cache")
+        self.assertIsInstance(model, FakeModel)
+        self.assertEqual(chiamate, ["link-model", "link-model"])
+
     def test_both_fail_returns_none(self):
         def side_effect(model_name, cache_dir, **_kwargs):
             raise RuntimeError("rete assente")
