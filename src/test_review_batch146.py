@@ -3,7 +3,8 @@
 
 - lo snapshot `sync_report_precedente.json` e' per cartella di cache, scritto
   in modo atomico una sola volta per run, e si riarma a ogni `main()`;
-- `_confronto_confini` non conta i segmenti sporchi come slide in piu';
+- `_confronto_confini` non conta i segmenti sporchi come slide in piu' e
+  dichiara quando lo snapshot precedente e' il marcatore di una run interrotta;
 - l'indice delle lezioni porta la CSP come il riepilogo.
 """
 
@@ -160,6 +161,26 @@ class TestConfrontoConfini(unittest.TestCase):
                 ),
                 "",
             )
+
+    def test_snapshot_marcatore_di_abort_lo_dichiara(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            testo = self._confronta(
+                _report_rischio([{"slide": 1, "start": 0.0}]),
+                {"motivo_interruzione": "trascrizione_troncata", "senza_video": True},
+                Path(tmp),
+            )
+        self.assertIn("era interrotta (trascrizione_troncata)", testo)
+        self.assertNotIn("confini invariati", testo)
+
+    def test_snapshot_marcatore_senza_motivo_niente_parentesi_vuote(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            testo = self._confronta(
+                _report_rischio([{"slide": 1, "start": 0.0}]),
+                {"senza_video": True},
+                Path(tmp),
+            )
+        self.assertTrue(testo.startswith("Nessun confronto con la run precedente"))
+        self.assertNotIn("()", testo)
 
 
 class TestIndiceLezioniCsp(unittest.TestCase):

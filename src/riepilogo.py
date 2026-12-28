@@ -1284,6 +1284,16 @@ def _confronto_confini(report: dict[str, object], cache_dir: Path | None) -> str
         return ""
     if not isinstance(precedente, dict):
         return ""
+    # Lo snapshot puo' essere il marcatore di una run interrotta: nessuna
+    # timeline, solo `motivo_interruzione`. Tacere farebbe credere a un
+    # confronto fatto, quindi la pagina dice che il confronto non c'e'.
+    if not _lista_sicura(precedente.get("segments")) and (
+        precedente.get("motivo_interruzione") or precedente.get("senza_video")
+    ):
+        motivo = str(precedente.get("motivo_interruzione") or "").strip()
+        return "Nessun confronto con la run precedente: era interrotta" + (
+            f" ({motivo})." if motivo else "."
+        )
 
     def _mappa(segmenti: list[object]) -> dict[int, float]:
         risultato: dict[int, float] = {}
