@@ -1,7 +1,7 @@
 ## 🎮 Comandi
 
 ```bash
-# Default (cerca presentazione.pdf + podcast.* nella cartella)
+# Default (cerca presentazione.pdf + un audio .mp3/.m4a/.wav/.aac/.ogg/.flac nella cartella)
 python src/main.py
 
 # File personalizzati
@@ -36,7 +36,7 @@ python -m unittest discover -s src -p "test_*.py"
 | Opzione | Default | Descrizione |
 |---|---|---|
 | `--pdf` | `presentazione.pdf` | PDF o PPTX |
-| `--audio` | auto | File audio (mp3/m4a/wav) |
+| `--audio` | auto | File audio: il primo trovato nella cartella fra .mp3, .m4a, .wav, .aac, .ogg, .flac |
 | `--output` | `video_finale.mp4` | File video output |
 | `--lezione` | — | Cartella per lezione in `lezioni/NOME`: copia gli input nella cartella (se mancano) e tiene lì video, riepilogo, sottotitoli, capitoli, slide e cache. I modelli ML restano nella cache condivisa del progetto. A fine run aggiorna `lezioni/index.html` |
 | `--elenca-lezioni` | — | Elenca le cartelle in `lezioni/` con video, riepilogo e report, poi esce senza avviare la pipeline |

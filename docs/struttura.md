@@ -43,13 +43,16 @@ strumenti/               ← Launcher di servizio e script ausiliari (Windows)
   installa_cuda.bat      ← Librerie CUDA per la GPU NVIDIA
   check_embedding_models.bat ← Controllo periodico del modello embedding
   confronta-embedding.ps1 ← Confronto A/B degli embedding (PowerShell)
-requirements.txt         ← Dipendenze pip (solo runtime)
-requirements-dev.txt     ← Lint e type-check per chi modifica il codice (ruff, mypy)
-ruff.toml                ← Configurazione lint (guardrail di stile)
-mypy.ini                 ← Configurazione type-check
-PROMPT_PRESENTAZIONE (PREDEFINITO).md ← Prompt NotebookLM: presentazione → podcast
+requirements.txt         ← Dipendenze pip (solo runtime); in radice perché è la
+                           radice del progetto cercata dal codice
 tessdata/                ← Modelli lingua Tesseract portatili
 docs/                    ← Documentazione (queste pagine) + diagramma architettura
+  PROMPT_PRESENTAZIONE (PREDEFINITO).md ← Prompt NotebookLM: presentazione → podcast
+  promemoria-prima-installazione.md ← Checklist del primo avvio su un PC nuovo
+strumenti/
+  requirements-dev.txt   ← Lint e type-check per chi modifica il codice (ruff, mypy)
+  mypy.ini               ← Configurazione type-check (passata con --config-file)
+  ruff.toml              ← Configurazione lint (passata con --config)
 sync-video-architecture (in docs/) ← Diagramma architettura (generato con archify)
 ```
 
@@ -79,7 +82,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2645 test)
+# Test (suite completa, unittest - 2644 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Copertura dei test (informativa, senza soglia: dice dove i test non arrivano;
@@ -87,15 +90,16 @@ python -m unittest discover -s src -p "test_*.py"
 python -m coverage run --source=src -m unittest discover -s src -p "test_*.py"
 python -m coverage report --show-missing --skip-covered
 
-# Type-check (mypy: codice di produzione e test, tranne la deny-list in mypy.ini;
-# warn_unused_ignores: un `type: ignore` inutile e' un errore, su 3 piattaforme)
-python -m mypy src
+# Type-check (mypy: codice di produzione e test, tranne la deny-list in
+# strumenti/mypy.ini; warn_unused_ignores: un `type: ignore` inutile e' un
+# errore, su 3 piattaforme)
+python -m mypy --config-file strumenti/mypy.ini src
 
-# Lint (ruff — pulito)
-python -m ruff check .
+# Lint (ruff — pulito; la config sta in strumenti/, va passata a mano)
+python -m ruff check --config strumenti/ruff.toml .
 
 # Lint + autofix
-python -m ruff check . --fix
+python -m ruff check --config strumenti/ruff.toml . --fix
 ```
 
 **Cartella temporanea della suite.** Se la cartella temporanea di sistema non è
@@ -106,11 +110,11 @@ in `tmp-suite/`, cancellata a fine suite e già coperta da `.gitignore` (`tmp*/`
 Non si prova la cartella temporanea del profilo: su una macchina con un filtro
 antivirus che la blocca, crearci una cartella resta appeso e la suite non parte.
 
-Il `ruff.toml` esclude le metriche di complessità (PLR09xx, PLC0415) perché
+`strumenti/ruff.toml` esclude le metriche di complessità (PLR09xx, PLC0415) perché
 rappresentano il backlog di refactoring, non guardrail di stile: il check
 default resta verde. I `try/except Exception` difensivi (fallback robusti: rete
 irraggiungibile, cache corrotta, embedding fallito) non vanno "stretti" senza
-motivo: `ruff.toml` li esclude da BLE001 file per file (probe hardware e rete,
+motivo: `strumenti/ruff.toml` li esclude da BLE001 file per file (probe hardware e rete,
 fallback OCR, bootstrap).
 
 `test_codice_morto.py` è il guard-rail che ruff e mypy non coprono: cerca

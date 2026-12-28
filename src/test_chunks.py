@@ -53,7 +53,7 @@ class TestBuildWindows(unittest.TestCase):
                     try:
                         result.append(len(build_windows(_words([("a", 0.0)]), total_duration=40.0, window_seconds=bad)))
                     except BaseException as e:
-                        # BLE001 e' gia' ignorato per i test in ruff.toml: qui
+                        # BLE001 e' gia' ignorato per i test in strumenti/ruff.toml: qui
                         # l'eccezione va catturata per essere riportata
                         # nell'assert, non per essere ignorata.
                         error.append(e)

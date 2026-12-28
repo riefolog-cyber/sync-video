@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 class TestCopertura(unittest.TestCase):
     def test_coverage_in_requirements_dev(self) -> None:
-        testo = (ROOT / "requirements-dev.txt").read_text(encoding="utf-8")
+        testo = (ROOT / "strumenti" / "requirements-dev.txt").read_text(encoding="utf-8")
         self.assertRegex(testo, r"(?m)^coverage>=?[0-9]")
         # Non e' un pacchetto del programma: il bootstrap non lo installa.
         import config

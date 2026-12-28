@@ -8,6 +8,10 @@ controlli che il progetto fa girare a mano:
   2. mypy --platform win32 .          type-check su Windows
   3. mypy --platform linux .          la CI gira su ubuntu-latest: e' IL caso
   4. mypy --platform darwin .         l'altra piattaforma supportata
+
+Le tre righe mypy ricevono anche `--config-file strumenti/mypy.ini`: la config
+sta in strumenti/, quindi va indicata a mano (mypy da solo cercherebbe
+mypy.ini nella cartella di lavoro).
   5. unittest discover -s src -p 'test_*.py' la stessa suite della CI
   6. _debug_hardware.py               encoder reali, ripiego a runtime
 
@@ -25,14 +29,14 @@ Uso:
     python src/controlli.py         ovunque (il file sta in src/)
 
 Esito unico: 0 se TUTTO passa, 1 se almeno un controllo fallisce, 2 se il
-filtro non trova nulla oppure mancano ruff/mypy (requirements-dev.txt). Di un
+filtro non trova nulla oppure mancano ruff/mypy (strumenti/requirements-dev.txt). Di un
 controllo fallito si stampa l'output completo; per quelli che passano basta la
 riga di esito. La suite e' QUELLA VELOCE: i test lenti girano solo in nightly.
 
 Opzionale: passando uno o piu' testi si eseguono solo i controlli il cui nome
 li contiene (es. `python controlli.py mypy`), utile per iterare in fretta.
 
-`--fresh` crea una venv temporanea, installa requirements-dev.txt da zero e ci
+`--fresh` crea una venv temporanea, installa strumenti/requirements-dev.txt da zero e ci
 esegue i controlli: e' l'unico modo di verificare che la venv di chi sviluppa
 non sia piu' vecchia della CI (basta un numpy/mypy diverso per far fallire CI
 un passo che in locale era verde).
@@ -59,6 +63,12 @@ from hardware import project_root
 # (requirements.txt, .github/). Con `__file__.parent` diventerebbe src/ e i
 # percorsi relativi punterebbero a src/src: fallirebbe senza toccare codice.
 RADICE = project_root()
+# La config di mypy sta in strumenti/: mypy da solo cerca mypy.ini nella cartella
+# di lavoro (la radice), quindi il percorso va passato a mano.
+CONFIG_MYPY = str(RADICE / "strumenti" / "mypy.ini")
+# Stessa cosa per ruff: la config sta in strumenti/, quindi `ruff check .` dalla
+# radice userebbe i default (line-length 88, nessun ignore) e fallirebbe.
+CONFIG_RUFF = str(RADICE / "strumenti" / "ruff.toml")
 
 
 @dataclass(frozen=True)
@@ -95,25 +105,25 @@ def _passi(python: str | None = None) -> list[Controllo]:
     return [
         Controllo(
             "ruff",
-            [py, "-m", "ruff", "check", "."],
+            [py, "-m", "ruff", "check", "--config", CONFIG_RUFF, "."],
             "guardrail di stile, come la CI",
             r"All checks passed!",
         ),
         Controllo(
             "mypy win32",
-            [py, "-m", "mypy", "--platform", "win32", "."],
+            [py, "-m", "mypy", "--config-file", CONFIG_MYPY, "--platform", "win32", "."],
             "type-check su Windows",
             r"Success: no issues found",
         ),
         Controllo(
             "mypy linux",
-            [py, "-m", "mypy", "--platform", "linux", "."],
+            [py, "-m", "mypy", "--config-file", CONFIG_MYPY, "--platform", "linux", "."],
             "la CI gira su ubuntu-latest",
             r"Success: no issues found",
         ),
         Controllo(
             "mypy darwin",
-            [py, "-m", "mypy", "--platform", "darwin", "."],
+            [py, "-m", "mypy", "--config-file", CONFIG_MYPY, "--platform", "darwin", "."],
             "l'altra piattaforma supportata",
             r"Success: no issues found",
         ),
@@ -276,7 +286,7 @@ def _seleziona(tutti: list[Controllo], filtri: list[str]) -> list[Controllo]:
 def _moduli_mancanti(necessari: set[str]) -> list[str]:
     """Gli strumenti di sviluppo richiesti dai passi scelti ma non installati.
 
-    ruff e mypy stanno in requirements-dev.txt (non in requirements.txt): chi
+    ruff e mypy stanno in strumenti/requirements-dev.txt (non in requirements.txt): chi
     usa il programma non li ha. Senza questo controllo il passo fallirebbe con
     "No module named ruff", che sembra un guasto del progetto.
     """
@@ -294,12 +304,20 @@ def _venv_fresca() -> tuple[Path, Path] | None:
         radice della venv.
     """
     cartella = Path(tempfile.mkdtemp(prefix="sync-video-controlli-"))
-    print(f"Creo venv fresca in {cartella} e installo requirements-dev.txt...")
+    print(f"Creo venv fresca in {cartella} e installo strumenti/requirements-dev.txt...")
     try:
         venv.EnvBuilder(with_pip=True).create(cartella)
         py = cartella / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
         esito = subprocess.run(
-            [str(py), "-m", "pip", "install", "-q", "-r", str(RADICE / "requirements-dev.txt")],
+            [
+                str(py),
+                "-m",
+                "pip",
+                "install",
+                "-q",
+                "-r",
+                str(RADICE / "strumenti" / "requirements-dev.txt"),
+            ],
             cwd=RADICE,
             capture_output=True,
             text=True,
@@ -341,7 +359,7 @@ def _esegui_controlli(filtri: list[str], py_fresca: Path | None) -> int:
     if mancanti:
         print(
             "Mancano gli strumenti di sviluppo: " + ", ".join(mancanti) + "\n"
-            "Installali con:  pip install -r requirements-dev.txt"
+            "Installali con:  pip install -r strumenti/requirements-dev.txt"
         )
         return 2
 

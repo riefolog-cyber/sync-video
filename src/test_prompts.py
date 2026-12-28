@@ -19,10 +19,9 @@ from pathlib import Path
 
 from hardware import project_root
 
-# I .md che questo test verifica stanno in radice, i moduli in src/:
-# `project_root()` trova la radice, `__file__.parent` darebbe src/.
+# `project_root()` trova la radice del progetto (i moduli stanno in src/).
 RADICE = project_root()
-PROMPT = RADICE / "PROMPT_PRESENTAZIONE (PREDEFINITO).md"
+PROMPT = RADICE / "docs" / "PROMPT_PRESENTAZIONE (PREDEFINITO).md"
 README = RADICE / "README.md"
 
 

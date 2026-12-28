@@ -35,7 +35,9 @@ from hardware import project_root
 # mentre `Path(__file__).parent` punterebbe a src/ e il file non esisterebbe.
 RADICE = project_root()
 WORKFLOW = RADICE / ".github" / "workflows" / "ci.yml"
-MYPY_INI = RADICE / "mypy.ini"
+# La config sta in strumenti/ (fuori dalla radice): va passata con --config-file.
+MYPY_INI = RADICE / "strumenti" / "mypy.ini"
+RUFF_TOML = RADICE / "strumenti" / "ruff.toml"
 
 # I moduli .py, in src/ e in src/scripts/: e' li' che vivono gli ignore.
 SRC = Path(__file__).resolve().parent
@@ -152,16 +154,41 @@ class TestControlliCopronoLaCi(unittest.TestCase):
                 self.assertIn("command -v ffmpeg", passo, "l'installazione va verificata sul binario")
                 self.assertIn("command -v tesseract", passo, "l'installazione va verificata sul binario")
 
+    def test_la_ci_passa_la_config_di_ruff(self) -> None:
+        """La config di ruff sta in strumenti/: va passata con --config.
+
+        Senza, `ruff check .` dalla radice non trova nessun file di config:
+        usa i default (line-length 88, nessun per-file-ignore) e diventa rosso
+        su codice che qui e' volutamente a posto. Il passo va tenuto allineato
+        a `controlli.py`, che la config la passa gia'.
+        """
+        self.assertTrue(RUFF_TOML.exists(), f"{RUFF_TOML} non c'e' piu'")
+        testo_ci = WORKFLOW.read_text(encoding="utf-8", errors="replace")
+        self.assertIn(
+            "--config strumenti/ruff.toml",
+            testo_ci,
+            "la CI deve passare la config di ruff con --config",
+        )
+        passo = next(c for c in controlli._passi() if c.nome == "ruff")
+        self.assertIn(str(RUFF_TOML), passo.argomenti)
+
     def test_il_type_check_copre_le_tre_piattaforme(self) -> None:
         # Prima si guardavano SOLO i passi di controlli.py: togliere darwin
         # dalla CI lasciava il test verde, proprio la divergenza che diceva
         # di impedire. Ora si confrontano le due liste, come promesso.
         testo_ci = WORKFLOW.read_text(encoding="utf-8", errors="replace")
         piattaforme_ci = set(re.findall(r"--platform\s+(\w+)", testo_ci))
-        # `mypy .` gira su ubuntu-latest: li' la piattaforma e' linux,
-        # anche se la parola non compare nella riga.
-        if re.search(r"run:\s*python\s+-m\s+mypy\s+\.", testo_ci):
+        # Un passo mypy SENZA `--platform` gira su ubuntu-latest: li' la
+        # piattaforma e' linux, anche se la parola non compare nella riga.
+        if re.search(r"run:\s*python\s+-m\s+mypy\b(?![^\n]*--platform)", testo_ci):
             piattaforme_ci.add("linux")
+        # La config sta in strumenti/: senza --config-file mypy userebbe i
+        # default e il type-check perderebbe le sue regole in silenzio.
+        self.assertIn(
+            "--config-file strumenti/mypy.ini",
+            testo_ci,
+            "la CI deve passare la config di mypy con --config-file",
+        )
         piattaforme: set[str] = set()
         for controllo in controlli._passi():
             argomenti = controllo.argomenti

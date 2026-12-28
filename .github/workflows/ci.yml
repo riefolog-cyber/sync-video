@@ -76,7 +76,7 @@ jobs:
             hf-${{ runner.os }}-
 
       - name: Installa dipendenze
-        run: pip install -r requirements-dev.txt
+        run: pip install -r strumenti/requirements-dev.txt
 
       - name: Strumenti di sistema (ffmpeg, Tesseract)
         # L'immagine dietro ubuntu-latest cambia nel tempo e non porta
@@ -126,20 +126,22 @@ jobs:
           tesseract --version >/dev/null
 
       - name: Lint (ruff)
-        run: python -m ruff check .
+        # La config sta in strumenti/: senza --config ruff userebbe i default
+        # (line-length 88, nessun ignore) e il passo sarebbe rosso su tutto.
+        run: python -m ruff check --config strumenti/ruff.toml .
 
       - name: Typecheck (mypy)
-        run: python -m mypy .
+        run: python -m mypy --config-file strumenti/mypy.ini .
 
       # `mypy .` su ubuntu copre solo linux: le diramazioni `sys.platform ==
       # "win32"` / `"darwin"` restano non analizzate. Aggiungere le due
       # piattaforme qui, nello stesso job, evita un job extra e tiene
       # allineata la CI a `controlli.py` (che gia' le esegue tutte e tre).
       - name: Typecheck (mypy win32)
-        run: python -m mypy --platform win32 .
+        run: python -m mypy --config-file strumenti/mypy.ini --platform win32 .
 
       - name: Typecheck (mypy darwin)
-        run: python -m mypy --platform darwin .
+        run: python -m mypy --config-file strumenti/mypy.ini --platform darwin .
 
       - name: Test veloci (PR/push; i lenti solo in nightly)
         # I test marcati @slow girano SOLO con SYNC_VIDEO_RUN_SLOW=1 (job
@@ -196,7 +198,7 @@ jobs:
         if: steps.embed-cache.outputs.cache-hit != 'true'
         timeout-minutes: 45  # sotto il tetto del job (60): dice QUALE download e' appeso
         run: |
-          pip install -r requirements-dev.txt
+          pip install -r strumenti/requirements-dev.txt
           python - <<'PY'
           import sys
           sys.path.insert(0, 'src')
@@ -244,7 +246,7 @@ jobs:
             hf-${{ runner.os }}-
 
       - name: Installa dipendenze
-        run: pip install -r requirements-dev.txt
+        run: pip install -r strumenti/requirements-dev.txt
 
       - name: Strumenti di sistema (ffmpeg, Tesseract)
         # L'immagine dietro ubuntu-latest cambia nel tempo e non porta
@@ -380,7 +382,7 @@ jobs:
             pip-${{ runner.os }}-3.13-
 
       - name: Installa dipendenze
-        run: pip install -r requirements-dev.txt
+        run: pip install -r strumenti/requirements-dev.txt
 
       - name: Tesseract (OCR)
         # `choco` esce 0 anche quando il feed non ha installato niente (504):

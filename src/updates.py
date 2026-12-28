@@ -41,7 +41,7 @@ DEFAULT_UPDATE_TTL_HOURS = 6.0  # ri-check di rete ogni N ore
 # dipendenze opzionali del machine setup).
 #
 # mypy e ruff NON sono qui: sono strumenti di sviluppo, non dipendenze di chi
-# usa il programma, e stanno in requirements-dev.txt (test_bootstrap tiene
+# usa il programma, e stanno in strumenti/requirements-dev.txt (test_bootstrap tiene
 # questa lista uguale a requirements.txt).
 _PACKAGES: tuple[str, ...] = (
     "av",

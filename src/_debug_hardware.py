@@ -23,6 +23,8 @@ import hardware as hw
 import machine_setup as ms
 
 GB = 1024**3
+# La config di mypy sta in strumenti/ (vedi src/controlli.py): va passata a mano.
+CONFIG_MYPY = hw.project_root() / "strumenti" / "mypy.ini"
 
 
 class _Args:
@@ -187,7 +189,16 @@ def _mypy_cross_platform() -> bool:
     for piattaforma in ("win32", "linux", "darwin"):
         try:
             esito = subprocess.run(
-                [sys.executable, "-m", "mypy", "--platform", piattaforma, "."],
+                [
+                    sys.executable,
+                    "-m",
+                    "mypy",
+                    "--config-file",
+                    str(CONFIG_MYPY),
+                    "--platform",
+                    piattaforma,
+                    ".",
+                ],
                 capture_output=True,
                 text=True,
                 # Anche qui serve un tetto: senza, un mypy appeso blocca

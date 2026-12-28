@@ -3470,7 +3470,11 @@ Esempi:
     parser.add_argument(
         "--pdf", default=DEFAULT_PDF, help=f"Percorso presentazione PDF, PPT o PPTX (default: {DEFAULT_PDF})"
     )
-    parser.add_argument("--audio", default=None, help="Percorso file audio (default: cerca podcast.mp3/m4a/wav)")
+    parser.add_argument(
+        "--audio",
+        default=None,
+        help="Percorso file audio (default: cerca .mp3/.m4a/.wav/.aac/.ogg/.flac)",
+    )
     parser.add_argument(
         "--output", default=DEFAULT_OUTPUT_VIDEO, help=f"Percorso video output (default: {DEFAULT_OUTPUT_VIDEO})"
     )

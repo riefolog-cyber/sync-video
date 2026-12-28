@@ -21,6 +21,11 @@ from pathlib import Path
 from hardware import project_root
 
 RADICE = project_root()
+# Gli unici file tracciati ammessi in radice: il launcher, il README che
+# GitHub mostra, le dipendenze che il codice cerca, e i due file di git.
+ALLOWED_ROOT = frozenset(
+    {"genera_video.bat", "README.md", "requirements.txt", ".gitignore", ".gitattributes"}
+)
 # I launcher di servizio stanno in strumenti/: in radice resta il solo
 # genera_video.bat, il file che l'utente deve trovare e cliccare.
 STRUMENTI = RADICE / "strumenti"
@@ -52,6 +57,37 @@ class TestDisposizione(unittest.TestCase):
 
     def test_radice_ha_solo_il_launcher(self) -> None:
         self.assertEqual([p.name for p in RADICE.glob("*.bat")], ["genera_video.bat"])
+
+    def test_radice_tracciata_ha_solo_i_file_previsti(self) -> None:
+        """La radice e' del launcher, non un ripostiglio.
+
+        Ci sono gia' finiti mypy.ini, ruff.toml, requirements-dev.txt e due
+        .md: ogni volta spostarli ha richiesto di aggiornare comandi, CI e
+        documentazione. Il test fissa l'elenco attuale, cosi' un file nuovo
+        in radice non passa in silenzio: o lo si mette altrove, o si aggiunge
+        qui con il motivo.
+
+        Si guarda `git ls-files`: i file dell'utente (podcast, PDF, log) non
+        sono tracciati e restano liberi. Su uno ZIP senza .git il test salta.
+        """
+        import subprocess
+
+        try:
+            esito = subprocess.run(
+                ["git", "ls-files", "--cached"],
+                cwd=RADICE,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            self.skipTest("git non disponibile")
+        if esito.returncode != 0:
+            self.skipTest("non e' un checkout git")
+        # git stampa percorsi con `/`: quelli con uno slash stanno in sottocartelle.
+        tracciati = sorted(r for r in esito.stdout.splitlines() if r and "/" not in r)
+        self.assertEqual(tracciati, sorted(ALLOWED_ROOT))
 
     def test_launcher_trova_l_helper(self) -> None:
         launcher = (RADICE / "genera_video.bat").read_text(encoding="utf-8")

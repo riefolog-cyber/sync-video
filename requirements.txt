@@ -71,7 +71,7 @@ av>=12,<19; platform_machine != "ARM64" and platform_machine != "aarch64" and pl
 openvino>=2025.1.0,<2026; platform_machine != "ARM64" and platform_machine != "aarch64" and platform_machine != "arm64"
 openvino-genai>=2025.1.0,<2026; platform_machine != "ARM64" and platform_machine != "aarch64" and platform_machine != "arm64"
 
-# Dipendenze di sviluppo: NON qui. Stanno in requirements-dev.txt, cosi' chi
+# Dipendenze di sviluppo: NON qui. Stanno in strumenti/requirements-dev.txt, cosi' chi
 # usa il programma non installa lint e type-checker (il bootstrap installa
 # solo config._REQUIRED_PACKAGES, che non li contiene). La CI e `controlli.py`
-# installano requirements-dev.txt.
+# installano strumenti/requirements-dev.txt.

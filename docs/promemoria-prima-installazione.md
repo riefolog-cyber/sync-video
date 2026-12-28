@@ -4,7 +4,7 @@ Per provare Sync Video partendo dalla versione funzionante.
 
 Questo è il percorso minimo. Per tutto il resto — cosa viene adattato al
 tuo PC, come cambiare un default, cosa fare quando qualcosa va storto —
-vedi [docs/setup.md](docs/setup.md).
+vedi [setup.md](setup.md).
 
 ## 1. Prerequisiti
 

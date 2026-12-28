@@ -1,12 +1,15 @@
 # Strumenti di SVILUPPO (lint + type-check). Non servono per usare il
 # programma: servono per modificarlo e per i controlli.
 #
-#   pip install -r requirements-dev.txt
+#   pip install -r strumenti/requirements-dev.txt
+#
+# Il file sta in strumenti/ (e' roba di sviluppo): `-r` in fondo punta alla
+# radice del progetto, un livello sopra.
 #
 # Il bootstrap (src/config.py) installa solo i pacchetti runtime, quindi chi
 # scarica lo ZIP e lancia genera_video.bat non si porta dietro mypy e ruff.
 # Questi strumenti servono alla CI e a `controlli.bat` / `controlli.py`.
--r requirements.txt
+-r ../requirements.txt
 mypy>=1.10.0
 ruff>=0.16.0
 # Misura della copertura dei test (report informativo nel job notturno, senza

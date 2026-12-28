@@ -57,7 +57,6 @@ RADICE = project_root()
 DOCUMENTI = [
     *sorted((RADICE / "docs").glob("*.md")),
     RADICE / "README.md",
-    RADICE / "promemoria prima installazione.md",
 ]
 
 # Un valore "semplice": numero puro, o parola senza parentesi né virgole.
@@ -465,7 +464,7 @@ class TestEtichetteRiepilogoPromemoria(unittest.TestCase):
     """
 
     def test_etichette_citate_sono_quelle_del_riepilogo(self) -> None:
-        promemoria = RADICE / "promemoria prima installazione.md"
+        promemoria = RADICE / "docs" / "promemoria-prima-installazione.md"
         testo = promemoria.read_text(encoding="utf-8")
         pezzi = testo.split("## 5. Come capire se è andato bene", 1)
         if len(pezzi) < 2:
