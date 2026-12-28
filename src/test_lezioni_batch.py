@@ -70,6 +70,9 @@ class TestMotivoEFormato(unittest.TestCase):
     def test_formatta_tempo(self) -> None:
         self.assertEqual(lezioni_batch.formatta_tempo(3.24), "3.2s")
         self.assertEqual(lezioni_batch.formatta_tempo(125.0), "2m05s")
+        # Confine con i minuti: 59.96 arrotondava a "60.0s".
+        self.assertEqual(lezioni_batch.formatta_tempo(59.96), "1m00s")
+        self.assertEqual(lezioni_batch.formatta_tempo(59.94), "59.9s")
         self.assertEqual(len(lezioni_batch.formatta_tempo(99999.0)), 8)
 
     def test_motivo_da_log(self) -> None:
@@ -197,7 +200,10 @@ class TestEseguiTutte(unittest.TestCase):
                 codice = lezioni_batch.esegui_tutte(base, [], runner=runner)
         self.assertEqual(codice, 1)
         self.assertIn("interrotto dall'utente", buf.getvalue())
-        self.assertIn("0 riuscite, 1 con errore", buf.getvalue())
+        # Anche la lezione mai partita compare: il riepilogo non puo' dire
+        # "1 lezione/i" dopo aver annunciato "2 da eseguire".
+        self.assertIn("non eseguita (interrotto)", buf.getvalue())
+        self.assertIn("0 riuscite, 2 con errore", buf.getvalue())
 
     def test_runner_predefinito_mostra_e_raccoglie_la_coda(self) -> None:
         uscito: list[str] = []

@@ -47,7 +47,9 @@ def senza_flag_blocco(argv: Sequence[str]) -> list[str]:
 def formatta_tempo(secondi: float) -> str:
     """Durata leggibile in 8 colonne: ``12.3s`` oppure ``2m05s``."""
     s = max(0.0, float(secondi))
-    if s < 60.0:
+    # Il confronto e' sul valore arrotondato: 59.96 stampava "60.0s" invece
+    # di "1m00s", vicino al confine con i minuti.
+    if round(s, 1) < 60.0:
         return f"{s:.1f}s"
     minuti, resto = divmod(round(s), 60)
     return f"{minuti}m{resto:02d}s"
@@ -200,7 +202,7 @@ def esegui_tutte(
     script = Path(__file__).resolve().with_name("main.py")
     esegui = runner or _runner_predefinito
     esiti: list[EsitoLezione] = []
-    for voce in voci:
+    for indice, voce in enumerate(voci):
         if ripresa and voce.video is not None and voce.riepilogo:
             esiti.append(EsitoLezione(voce.nome, "ok", 0.0, "già pronta (saltata)"))
             print()
@@ -222,6 +224,11 @@ def esegui_tutte(
             esiti.append(
                 EsitoLezione(voce.nome, "errore", orologio() - inizio, "interrotto dall'utente")
             )
+            # Le lezioni che non sono partite restano nella tabella: prima il
+            # riepilogo diceva "1 lezione/i" dopo aver annunciato "2 da
+            # eseguire", e la seconda spariva senza una parola.
+            for restante in voci[indice + 1 :]:
+                esiti.append(EsitoLezione(restante.nome, "errore", 0.0, "non eseguita (interrotto)"))
             break
         except OSError as e:
             esiti.append(
