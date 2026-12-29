@@ -340,20 +340,24 @@ class TestPulisciLezioni(unittest.TestCase):
             env["SYNC_VIDEO_NO_VENV"] = "1"
             env["SYNC_VIDEO_NO_PYTHON_INSTALL"] = "1"
             env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
-            esito = subprocess.run(
-                [
-                    "cmd.exe", "/c", str(root / "strumenti" / "pulisci.bat"),
-                    "--forza", "--no-pause",
-                ],
-                cwd=str(root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=120,
-                check=False,
-                env=env,
-            )
+
+            def _pulisci() -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    [
+                        "cmd.exe", "/c", str(root / "strumenti" / "pulisci.bat"),
+                        "--forza", "--no-pause",
+                    ],
+                    cwd=str(root),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=120,
+                    check=False,
+                    env=env,
+                )
+
+            esito = _pulisci()
             self.assertEqual(esito.returncode, 0, esito.stdout + esito.stderr)
             self.assertIn("Pulizia finita", esito.stdout)
             self.assertFalse((lezione / "temp_slides").exists())
@@ -368,6 +372,13 @@ class TestPulisciLezioni(unittest.TestCase):
             for nome in ("embedding_model", "huggingface", "whisper_openvino_small"):
                 self.assertTrue((cache / nome / "pesi.bin").is_file(), nome)
             self.assertFalse((cache / "slides_orfano.json").exists())
+            # Una seconda esecuzione di seguito non deve fallire: non c'e'
+            # piu' nulla da pulire, ma il launcher esce comunque 0.
+            secondo = _pulisci()
+            self.assertEqual(
+                secondo.returncode, 0, secondo.stdout + secondo.stderr
+            )
+            self.assertIn("Pulizia finita", secondo.stdout)
 
     @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
     def test_esecuzione_pulisce_i_tmp_nella_cache_spostata(self) -> None:

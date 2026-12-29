@@ -38,7 +38,7 @@ strumenti/               ← Launcher di servizio e script ausiliari (Windows)
   prova.bat              ← Test rapido senza generare il video (dry-run)
   verifica_pc.bat        ← Verifica che il PC possa produrre un video
   diagnostica.bat        ← Raccoglie un pacchetto di diagnosi
-  pulisci.bat            ← Pulizia sicura di cache e prodotti
+  pulisci.bat            ← Pulizia sicura di cache (progetto e lezioni), temporanei e prodotti
   aggiornamenti.bat      ← Aggiornamento dei pacchetti pip
   installa_cuda.bat      ← Librerie CUDA per la GPU NVIDIA
   check_embedding_models.bat ← Controllo periodico del modello embedding
@@ -84,7 +84,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2707 test)
+# Test (suite completa, unittest - 2708 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Copertura dei test (informativa, senza soglia: dice dove i test non arrivano;

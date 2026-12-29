@@ -75,6 +75,18 @@ class TestTrovaInputCartella(unittest.TestCase):
         self.assertIsNone(audio)
         self.assertEqual(motivo, "la presentazione e il podcast")
 
+    def test_cartella_con_suffisso_audio_viene_ignorata(self) -> None:
+        # Una cartella chiamata come un audio non e' un audio: senza is_file()
+        # la pipeline proverebbe ad aprirla come file.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "presentazione.pdf").write_bytes(b"%PDF finto")
+            (base / "podcast.m4a").mkdir()
+            pdf, audio, motivo = trova_input_cartella(base)
+        self.assertEqual(pdf, base / "presentazione.pdf")
+        self.assertIsNone(audio)
+        self.assertEqual(motivo, "il podcast")
+
     def test_manca_la_presentazione(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
