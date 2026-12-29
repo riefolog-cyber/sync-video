@@ -96,15 +96,19 @@ class TestEsitoNellIndice(unittest.TestCase):
             buona = self._cartella(
                 base, "buona", {"stato": "video_pronto", "da_guardare": [{"voce": "x"}]}
             )
-            self.assertEqual(lezioni._esito_lezione(buona), "video_pronto:1")
+            self.assertEqual(
+                lezioni._esito_e_stato_riepilogo(buona), ("video_pronto:1", "ok")
+            )
             rotta = self._cartella(base, "rotta", "{non json")
-            self.assertEqual(lezioni._esito_lezione(rotta), "")
+            self.assertEqual(lezioni._esito_e_stato_riepilogo(rotta), ("", "rotto"))
             lista = self._cartella(base, "lista", [1, 2])
-            self.assertEqual(lezioni._esito_lezione(lista), "")
+            self.assertEqual(lezioni._esito_e_stato_riepilogo(lista), ("", "rotto"))
             senza = self._cartella(base, "senza", None)
-            self.assertEqual(lezioni._esito_lezione(senza), "")
+            self.assertEqual(lezioni._esito_e_stato_riepilogo(senza), ("", "assente"))
             ignoto = self._cartella(base, "ignoto", {"stato": "boh"})
-            self.assertEqual(lezioni._badge_esito(lezioni._esito_lezione(ignoto)), "")
+            self.assertEqual(
+                lezioni._badge_esito(lezioni._esito_e_stato_riepilogo(ignoto)[0]), ""
+            )
 
     def test_badge_per_stato(self) -> None:
         self.assertEqual(

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -58,6 +59,20 @@ class TestParseTutteLeLezioni(unittest.TestCase):
             args = config.parse_args(["--tutte-le-lezioni", "--dry-run"])
         self.assertTrue(args.tutte_le_lezioni)
         self.assertTrue(args.dry_run)
+
+    def test_ripresa_con_il_blocco_e_accettata(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(config, "BASE_DIR", Path(tmp)),
+        ):
+            args = config.parse_args(["--tutte-le-lezioni", "--ripresa"])
+            self.assertTrue(args.ripresa_lezioni)
+            self.assertTrue(config.parse_args(["--tutte-le-lezioni", "--resume"]).ripresa_lezioni)
+
+    def test_ripresa_da_sola_e_rifiutata(self) -> None:
+        with self.assertRaises(SystemExit) as esito:
+            config.parse_args(["--ripresa"])
+        self.assertEqual(esito.exception.code, 2)
 
     def test_senza_flag_blocco_toglie_solo_il_flag(self) -> None:
         self.assertEqual(
@@ -178,6 +193,81 @@ class TestEseguiTutte(unittest.TestCase):
                 codice = lezioni_batch.esegui_tutte(base, [], runner=runner)
         self.assertEqual(codice, 0)
         self.assertIn("2 riuscite, 0 con errore", buf.getvalue())
+
+    def test_ripresa_salta_solo_le_lezioni_veramente_pronte(self) -> None:
+        chiamate: list[str] = []
+
+        def runner(comando: list[str], cwd: Path, emetti: object) -> tuple[int, list[str]]:
+            chiamate.append(comando[comando.index("--lezione") + 1])
+            return 0, []
+
+        def _lezione(base: Path, nome: str, stato: str) -> None:
+            cartella = base / "lezioni" / nome
+            cartella.mkdir(parents=True)
+            (cartella / "video_finale.mp4").write_bytes(b"video")
+            (cartella / "riepilogo.html").write_text("<html></html>", encoding="utf-8")
+            (cartella / "riepilogo.json").write_text(
+                json.dumps({"stato": stato, "da_guardare": []}), encoding="utf-8"
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = _base_con_lezioni(tmp, ())
+            _lezione(base, "pronta", "video_pronto")
+            _lezione(base, "rotta", "interrotta")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                codice = lezioni_batch.esegui_tutte(
+                    base, ["--tutte-le-lezioni", "--ripresa"], runner=runner
+                )
+        self.assertEqual(codice, 0)
+        # La lezione con video vecchio ma ultimo stato "interrotta" viene
+        # rilanciata: non è pronta.
+        self.assertEqual(chiamate, ["rotta"])
+        self.assertIn("già pronta", buf.getvalue())
+
+    def test_ripresa_con_riepilogo_json_mancante(self) -> None:
+        # Una lezione vecchia senza riepilogo.json non ha esito: se video e
+        # riepilogo HTML ci sono, --ripresa la salta lo stesso.
+        chiamate: list[str] = []
+
+        def runner(comando: list[str], cwd: Path, emetti: object) -> tuple[int, list[str]]:
+            chiamate.append(comando[comando.index("--lezione") + 1])
+            return 0, []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = _base_con_lezioni(tmp, ("vecchia",))
+            cartella = base / "lezioni" / "vecchia"
+            (cartella / "video_finale.mp4").write_bytes(b"video")
+            (cartella / "riepilogo.html").write_text("<html></html>", encoding="utf-8")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                codice = lezioni_batch.esegui_tutte(
+                    base, ["--tutte-le-lezioni", "--ripresa"], runner=runner
+                )
+        self.assertEqual(codice, 0)
+        self.assertEqual(chiamate, [])
+        self.assertIn("già pronta", buf.getvalue())
+
+    def test_ripresa_rilancia_la_lezione_col_riepilogo_json_rotto(self) -> None:
+        # Un JSON illeggibile non e' "pronto": la run successiva lo rigenera.
+        chiamate: list[str] = []
+
+        def runner(comando: list[str], cwd: Path, emetti: object) -> tuple[int, list[str]]:
+            chiamate.append(comando[comando.index("--lezione") + 1])
+            return 0, []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = _base_con_lezioni(tmp, ("rotta",))
+            cartella = base / "lezioni" / "rotta"
+            (cartella / "video_finale.mp4").write_bytes(b"video")
+            (cartella / "riepilogo.html").write_text("<html></html>", encoding="utf-8")
+            (cartella / "riepilogo.json").write_text("{rotto", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                codice = lezioni_batch.esegui_tutte(
+                    base, ["--tutte-le-lezioni", "--ripresa"], runner=runner
+                )
+        self.assertEqual(codice, 0)
+        self.assertEqual(chiamate, ["rotta"])
 
     def test_nessuna_lezione(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

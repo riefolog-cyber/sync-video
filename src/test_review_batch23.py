@@ -55,6 +55,9 @@ class TestRegressioniBatch22(unittest.TestCase):
             audio.write_bytes(b"audio")
             with (
                 mock.patch.object(main, "bootstrap"),
+                # Anche BASE_DIR: la pulizia legge le cache delle lezioni, e con
+                # la radice vera i test dipendevano dal materiale dell'utente.
+                mock.patch.object(main, "BASE_DIR", base),
                 mock.patch.object(
                     main,
                     "convert_presentation_to_pdf",

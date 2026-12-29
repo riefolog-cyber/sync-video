@@ -3530,11 +3530,26 @@ Esempi:
         "restano nella cache condivisa del progetto.",
     )
     parser.add_argument(
+        "--aggiorna-input",
+        dest="aggiorna_input",
+        action="store_true",
+        help="Con --lezione, se il PDF o l'audio del progetto sono diversi dalla "
+        "copia nella lezione, aggiorna quella copia invece di usare la vecchia "
+        "e avvisare. Senza questo flag la copia della lezione resta com'e'.",
+    )
+    parser.add_argument(
         "--elenca-lezioni",
         dest="elenca_lezioni",
         action="store_true",
         help="Elenca le lezioni in lezioni/ con video, riepilogo e report, poi esce "
         "senza avviare la pipeline.",
+    )
+    parser.add_argument(
+        "--indice-lezioni",
+        dest="indice_lezioni",
+        action="store_true",
+        help="Rigenera lezioni/index.html dallo stato attuale delle cartelle e esce "
+        "senza avviare la pipeline (utile dopo aver sistemato i file a mano).",
     )
     parser.add_argument(
         "--pulisci-backup",
@@ -3549,6 +3564,15 @@ Esempi:
         help="Esegue la pipeline su tutte le cartelle di lezioni/ una dopo l'altra: "
         "una lezione che fallisce non ferma le altre; alla fine stampa una tabella "
         "con esito, tempo e motivo.",
+    )
+    parser.add_argument(
+        "--ripresa",
+        "--resume",
+        dest="ripresa_lezioni",
+        action="store_true",
+        help="Con --tutte-le-lezioni, salta le lezioni già pronte (video e riepilogo "
+        "di una run riuscita) e lancia solo le altre. Non riguarda la trascrizione "
+        "interrotta: per quella esiste --no-ripresa.",
     )
 
     # Transcriber (faster-whisper, unico motore)
@@ -3892,7 +3916,7 @@ Esempi:
     parser.add_argument(
         "--cache-du",
         action="store_true",
-        help="Mostra il peso di ogni voce di .cache/ e esci (non genera il video)",
+        help="Mostra il peso di ogni voce di .cache/ e delle cache delle lezioni, poi esci (non genera il video)",
     )
     parser.add_argument(
         "--clean-cache",
@@ -4086,8 +4110,8 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
     uscita_anticipata = (
         "review", "solo_riepilogo", "solo_accessori", "riepilogo_condivisibile",
         "riepilogo_json", "annulla_fix",
-        "elenca_lezioni", "tutte_le_lezioni", "cache_du", "version", "frozen_report",
-        "prefetch_models", "openvino_download",
+        "elenca_lezioni", "indice_lezioni", "tutte_le_lezioni", "cache_du", "version",
+        "frozen_report", "prefetch_models", "openvino_download",
     )
     if args.clean_cache and any(getattr(args, flag, False) for flag in uscita_anticipata):
         log.error(
@@ -4123,8 +4147,8 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
         _una_tantum = (
             "review", "solo_riepilogo", "solo_accessori", "riepilogo_condivisibile",
             "riepilogo_json", "annulla_fix",
-            "elenca_lezioni", "pulisci_backup", "cache_du", "version", "frozen_report",
-            "prefetch_models", "openvino_download", "clean_cache",
+            "elenca_lezioni", "indice_lezioni", "pulisci_backup", "cache_du", "version",
+            "frozen_report", "prefetch_models", "openvino_download", "clean_cache",
         )
         conflitti = [
             "--" + f.replace("_", "-")
@@ -4147,6 +4171,17 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
                 ", ".join(dict.fromkeys(conflitti)),
             )
             sys.exit(2)
+
+    # --ripresa salta le lezioni già pronte del blocco: fuori dal blocco non
+    # ha niente da saltare, e accettarlo in silenzio farebbe credere che la
+    # trascrizione interrotta venga ignorata (quello è --no-ripresa).
+    if getattr(args, "ripresa_lezioni", False) and not getattr(args, "tutte_le_lezioni", False):
+        log.error(
+            "\n❌ --ripresa funziona solo con --tutte-le-lezioni: salta le lezioni "
+            "già pronte del blocco. Per ignorare una trascrizione interrotta usa "
+            "--no-ripresa."
+        )
+        sys.exit(2)
 
     # Post-processing
     # --strict-sync è la modalità "non consegnare un video sospetto": attiva

@@ -164,6 +164,68 @@ def cache_disk_usage(cache_dir: Path) -> list[tuple[str, int]]:
     return righe
 
 
+def lezioni_cache_dirs(base_dir: Path) -> list[tuple[str, Path]]:
+    """Nome e cache di ogni lezione che ne ha una (``lezioni/<nome>/.cache``)."""
+    radice = Path(base_dir) / "lezioni"
+    try:
+        voci = sorted(radice.iterdir(), key=lambda p: p.name)
+    except OSError:
+        return []
+    cache_delle_lezioni: list[tuple[str, Path]] = []
+    for voce in voci:
+        # `is_dir`/`is_symlink` non sollevano: su un errore rispondono False.
+        if voce.is_symlink() or not voce.is_dir():
+            continue
+        cache = voce / ".cache"
+        if cache.is_dir():
+            cache_delle_lezioni.append((voce.name, cache))
+    return cache_delle_lezioni
+
+
+def lezioni_disk_usage(base_dir: Path) -> list[tuple[str, int]]:
+    """Peso della cache di ogni lezione in ``lezioni/<nome>/.cache``.
+
+    ``--cache-du`` misurava solo la cache del progetto: con ``--lezione`` il
+    lavoro di ogni lezione (trascrizione, OCR, parziali) vive in una cache
+    separata e il comando non la mostrava. Una lezione senza cache non
+    compare. Dal più pesante, come ``cache_disk_usage``.
+    """
+    righe = [
+        (nome, _dir_size(cache)) for nome, cache in lezioni_cache_dirs(base_dir)
+    ]
+    righe.sort(key=lambda r: r[1], reverse=True)
+    return righe
+
+
+def spazio_recuperabile(cache_dir: Path) -> int:
+    """Byte che ``--clean-cache`` libera senza rifare lavoro (stima per difetto).
+
+    Conta i frame di verifica e i parziali di trascrizione vecchi. NON conta i
+    JSON orfani (dipendono dai materiali della cartella) ne' i modelli (si
+    rimuovono solo con ``--include-models``), quindi il vero recupero puo'
+    essere maggiore.
+    """
+    def _byte(voce: Path, scadenza: float | None = None) -> int:
+        """Dimensione di un file regolare; 0 per link, cartelle ed errori."""
+        try:
+            st = voce.lstat()
+        except OSError:
+            return 0
+        if not stat.S_ISREG(st.st_mode):
+            return 0
+        if scadenza is not None and st.st_mtime >= scadenza:
+            return 0
+        return st.st_size
+
+    totale = 0
+    with contextlib.suppress(OSError):
+        totale += sum(_byte(f) for f in (cache_dir / "verify_frames").glob("*.png"))
+    scadenza = time.time() - PARZIALI_MAX_GIORNI * 86400
+    with contextlib.suppress(OSError):
+        totale += sum(_byte(f, scadenza) for f in (cache_dir / PARZIALI_DIR).glob("*"))
+    return totale
+
+
 def format_bytes(num: int) -> str:
     """12345678 -> '11.8 MB'."""
     valore = float(num)
@@ -187,11 +249,17 @@ def descrizione_pulizia_cache(esito: Mapping[str, int]) -> str:
         if esito.get("model_bytes", 0)
         else ""
     )
+    # Lo spazio davvero liberato: i conteggi dicono COSA e' stato rimosso,
+    # non quanto pesava. Senza, dopo una pulizia non si sapeva se il disco
+    # avesse guadagnato 2 MB o 2 GB.
+    liberati = (
+        f", {format_bytes(esito['bytes'])} liberati" if esito.get("bytes", 0) else ""
+    )
     return (
         f"Cache pulita: {esito.get('orphan_json', 0)} JSON orfani, "
         f"{esito.get('embed_npz', 0)} embedding oltre il tetto, "
         f"{esito.get('verify_frames', 0)} frame di verifica, "
-        f"{esito.get('parziali', 0)} parziali vecchi{modelli}."
+        f"{esito.get('parziali', 0)} parziali vecchi{modelli}{liberati}."
     )
 
 
@@ -202,6 +270,7 @@ def clean_cache(
     clean_verify_frames: bool = True,
     active_keys: set[str] | None = None,
     extra_model_dirs: Sequence[Path] = (),
+    clean_orphans: bool = True,
 ) -> dict[str, int]:
     """Pulizia sicura. Ritorna conteggi {'orphan_json': n, 'embed_npz': n,
     'verify_frames': n, 'parziali': n, 'model_bytes': b}.
@@ -209,6 +278,11 @@ def clean_cache(
     Non tocca mai: chiavi housekeeping (`pipeline_cache.KEEP_CACHE_STEMS`),
     modelli pesanti (salvo include_models=True), parziali di trascrizione
     recenti (la ripresa li usa).
+
+    ``clean_orphans=False`` salta il passo 1 (JSON orfani). Serve alle cache
+    delle lezioni: li' i materiali non sono nella cartella del progetto, quindi
+    ``active_keys`` sarebbe vuoto e la pulizia cancellerebbe trascrizione e
+    OCR di ogni lezione (minuti da rifare).
     """
     from pipeline_cache import clean_orphan_cache as _clean_orphan_cache
     from pipeline_cache import load_sync_report as _load_sync_report
@@ -221,16 +295,22 @@ def clean_cache(
         "verify_frames": 0,
         "parziali": 0,
         "model_bytes": 0,
+        "bytes": 0,
     }
     if not cache_dir.exists():
         return esito
+    # Peso prima della pulizia: la differenza alla fine e' lo spazio liberato.
+    # Costa una scansione in piu', ma `--clean-cache` e' manutenzione rara e
+    # senza questo il log non diceva quanto si era guadagnato.
+    prima = _dir_size(cache_dir)
     # 1. JSON orfani (slide/trascrizioni di run precedenti): con chiavi attive
     # rimuove solo ciò che non è housekeeping NE' di un input corrente.
     # ``active_keys`` e' il punto: lanciata da sola, la pulizia non conosce i
     # materiali della cartella e senza questo elenco cancellava anche le cache
     # di trascrizione e slide di QUESTA coppia (misurato: la run successiva
     # rifaceva OCR e Whisper da zero, minuti buttati).
-    esito["orphan_json"] = _clean_orphan_cache(set(active_keys or ()), cache_dir=cache_dir)
+    if clean_orphans:
+        esito["orphan_json"] = _clean_orphan_cache(set(active_keys or ()), cache_dir=cache_dir)
     # 2. embedding content-addressed oltre il tetto (300 MB e 30 giorni).
     # La potatura dice quante voci ha rimosso: un secondo glob qui avrebbe
     # potuto guardare una cartella diversa da quella potata (era il difetto).
@@ -339,6 +419,7 @@ def clean_cache(
                 # recuperati pur essendo ancora li'.
                 if not cartella.exists():
                     esito["model_bytes"] += peso
+    esito["bytes"] = max(0, prima - _dir_size(cache_dir))
     return esito
 
 

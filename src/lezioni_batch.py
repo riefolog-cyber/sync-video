@@ -4,7 +4,8 @@
 ``--tutte-le-lezioni`` passa da solo su ogni cartella creata con ``--lezione``:
 lancia la pipeline vera in un processo figlio per lezione (cache, blocco e
 stato restano isolati come in una run normale), salta quelle che falliscono e
-alla fine stampa una tabella con esito, tempo e motivo.
+alla fine stampa una tabella con esito, tempo e motivo. Con ``--ripresa``
+salta le lezioni già pronte (video, riepilogo e ultimo stato ``video_pronto``).
 
 Il codice di uscita e' 0 se tutte le lezioni sono riuscite, 1 se almeno una
 ha fallito (o se il blocco e' stato interrotto).
@@ -188,8 +189,9 @@ def esegui_tutte(
 ) -> int:
     """Una run per ogni cartella di ``lezioni/``, poi la tabella finale."""
     grezzi = list(sys.argv[1:] if argv is None else argv)
-    # Ripresa opzionale: con --ripresa (o --resume) le lezioni che hanno gia'
-    # video e riepilogo vengono saltate invece di essere rilanciate.
+    # Con --ripresa (o --resume) si saltano le lezioni già pronte: video e
+    # riepilogo E l'ultimo stato "video_pronto". Un video vecchio accanto a un
+    # riepilogo che dice "interrotta" non è una lezione pronta.
     ripresa = any(a in ("--ripresa", "--resume") for a in grezzi)
     extra = [a for a in senza_flag_blocco(grezzi) if a not in ("--ripresa", "--resume")]
     base = Path(base_dir)
@@ -203,7 +205,19 @@ def esegui_tutte(
     esegui = runner or _runner_predefinito
     esiti: list[EsitoLezione] = []
     for indice, voce in enumerate(voci):
-        if ripresa and voce.video is not None and voce.riepilogo:
+        # Una lezione vecchia senza `riepilogo.json` non ha esito: se video e
+        # riepilogo HTML ci sono, la si considera pronta lo stesso. Saltarla
+        # solo per un file di stato mancante rifaceva una run intera. Un JSON
+        # ROTTO invece non e' pronta: la run successiva lo rigenera.
+        pronta = (
+            voce.video is not None
+            and voce.riepilogo
+            and (
+                voce.esito.startswith("video_pronto")
+                or (not voce.esito and voce.riepilogo_json == "assente")
+            )
+        )
+        if ripresa and pronta:
             esiti.append(EsitoLezione(voce.nome, "ok", 0.0, "già pronta (saltata)"))
             print()
             print(ui.sezione(f"LEZIONE {voce.nome}"))

@@ -19,6 +19,8 @@ from cache_maintenance import (
     clean_cache,
     descrizione_pulizia_cache,
     format_bytes,
+    lezioni_disk_usage,
+    spazio_recuperabile,
     svuota_cache,
 )
 
@@ -30,6 +32,21 @@ class TestFormatBytes(unittest.TestCase):
         self.assertEqual(format_bytes(2048), "2.0 KB")
         self.assertEqual(format_bytes(3 * 1024 * 1024), "3.0 MB")
         self.assertEqual(format_bytes(2 * 1024**3), "2.0 GB")
+
+
+class TestCacheLezioni(unittest.TestCase):
+    def test_solo_le_lezioni_con_la_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            cache = base / "lezioni" / "con-cache" / ".cache"
+            cache.mkdir(parents=True)
+            (cache / "dato.json").write_bytes(b"x" * 10)
+            (base / "lezioni" / "senza-cache").mkdir()
+            self.assertEqual(lezioni_disk_usage(base), [("con-cache", 10)])
+
+    def test_cartella_lezioni_assente_non_esplode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(lezioni_disk_usage(Path(tmp)), [])
 
 
 class TestDescrizionePulizia(unittest.TestCase):
@@ -61,6 +78,24 @@ class TestCacheDu(unittest.TestCase):
 
     def test_cartella_mancante(self) -> None:
         self.assertEqual(cache_disk_usage(Path(tempfile.gettempdir()) / "non-esiste-xyz"), [])
+
+    def test_spazio_recuperabile_conta_frame_e_parziali_vecchi(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            vf = base / "verify_frames"
+            vf.mkdir()
+            (vf / "a.png").write_bytes(b"x" * 300)
+            parziali = base / "parziali"
+            parziali.mkdir()
+            vecchio = parziali / "vecchio.json"
+            vecchio.write_bytes(b"y" * 200)
+            os.utime(vecchio, (1, 1))
+            recente = parziali / "recente.json"
+            recente.write_bytes(b"z" * 400)
+            self.assertEqual(spazio_recuperabile(base), 500)
+
+    def test_spazio_recuperabile_senza_cache(self) -> None:
+        self.assertEqual(spazio_recuperabile(Path(tempfile.gettempdir()) / "non-esiste-xyz"), 0)
 
 
 class TestCleanCache(unittest.TestCase):
@@ -120,6 +155,32 @@ class TestCleanCache(unittest.TestCase):
             self.assertTrue((base / "slides_abc_300_ita.json").exists())
             self.assertTrue((base / "transcript_abc_ita_small.json").exists())
             self.assertFalse((base / "slides_vecchio_300_ita.json").exists())
+
+    def test_clean_orphans_false_tiene_le_cache_di_contenuto(self) -> None:
+        # Per le cache delle lezioni non ci sono `active_keys`: il passo degli
+        # orfani cancellerebbe trascrizione e OCR di ogni lezione.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "slides_vecchio_300_ita.json").write_text("{}", encoding="utf-8")
+            (base / "verify_frames").mkdir()
+            (base / "verify_frames" / "a.png").write_bytes(b"x")
+
+            esito = clean_cache(base, clean_orphans=False)
+
+            self.assertEqual(esito["orphan_json"], 0)
+            self.assertTrue((base / "slides_vecchio_300_ita.json").exists())
+            self.assertEqual(esito["verify_frames"], 1)
+
+    def test_dichiara_i_byte_liberati(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "slides_vecchio_300_ita.json").write_bytes(b"x" * 1000)
+            vf = base / "verify_frames"
+            vf.mkdir()
+            (vf / "a.png").write_bytes(b"y" * 500)
+            esito = clean_cache(base)
+            self.assertEqual(esito["bytes"], 1500)
+            self.assertIn("1.5 KB liberati", descrizione_pulizia_cache(esito))
 
     def test_svuota_verify_frames(self) -> None:
         import main as m

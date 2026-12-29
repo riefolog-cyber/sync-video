@@ -849,6 +849,117 @@ def _carica_glossario(indicato: str, *, accanto: Path | None = None) -> Glossari
     return glossario
 
 
+def _stessa_copia(sorgente: Path, copia: Path) -> bool:
+    """True se i due file hanno stessa dimensione e mtime (copy2 li conserva).
+
+    Un file illeggibile non e' una differenza da segnalare: si risponde True.
+    """
+    try:
+        a, b = sorgente.stat(), copia.stat()
+    except OSError:
+        return True
+    return a.st_size == b.st_size and a.st_mtime_ns == b.st_mtime_ns
+
+
+def _allinea_la_copia_della_lezione(cartella: Path, scelto: Path, aggiorna: bool) -> bool:
+    """Segnala (o, con ``--aggiorna-input``, sostituisce) la copia della lezione.
+
+    La lezione tiene la SUA copia degli input: usarla e' voluto, ma il silenzio
+    faceva credere che la run avesse usato il file nuovo del progetto. Con
+    ``--aggiorna-input`` la copia vecchia viene sostituita da quella del
+    progetto, cosi' non si deve cancellare il file a mano.
+
+    Ritorna True solo se la copia e' stata davvero sostituita.
+    """
+    if scelto.parent.resolve() != cartella.resolve():
+        return False
+    progetto = BASE_DIR / scelto.name
+    if not progetto.is_file() or _stessa_copia(progetto, scelto):
+        return False
+    if aggiorna:
+        try:
+            shutil.copy2(progetto, scelto)
+        except OSError as e:
+            log.warning(
+                "   [Lezione] %s non aggiornato (%s): uso la copia della lezione.",
+                scelto.name,
+                e,
+            )
+            return False
+        log.info("   [Lezione] Aggiornato %s dalla copia del progetto", scelto.name)
+        return True
+    log.warning(
+        "   [Lezione] %s del progetto e' diverso dalla copia della lezione: "
+        "uso la copia. Per aggiornarlo, usa --aggiorna-input o sostituiscilo in %s.",
+        scelto.name,
+        cartella,
+    )
+    return False
+
+
+def _riusa_cache_del_progetto(cartella: Path, audio: Path | None, pdf: Path | None) -> int:
+    """Copia nella cache della lezione le voci gia' fatte per gli stessi input.
+
+    L'audio e il PDF della lezione sono copie byte per byte di quelli del
+    progetto, e le chiavi di cache contengono l'hash del CONTENUTO: le voci
+    della cache del progetto valgono anche qui. Copia le trascrizioni
+    (circa l'80% del tempo di una run) e l'OCR delle slide. Best-effort: un
+    errore di copia lascia la lezione normale, che rifa' il lavoro come prima.
+    """
+    condivisa = Path(_config.CACHE_DIR)
+    destinazione = cartella / ".cache"
+    try:
+        if not condivisa.is_dir() or condivisa.resolve() == destinazione.resolve():
+            return 0
+        patterns: list[str] = []
+        if audio is not None:
+            hash_audio = _file_hash(audio)[:12]
+            patterns += [f"transcript_{hash_audio}_*.json", f"beamab_*_{hash_audio}*.json"]
+        if pdf is not None:
+            hash_pdf = _file_hash(pdf)[:12]
+            patterns.append(f"slides_{hash_pdf}_*.json")
+        sorgenti = [p for pattern in patterns for p in condivisa.glob(pattern)]
+    except OSError:
+        return 0
+    copiati = 0
+    for sorgente in sorgenti:
+        try:
+            if not sorgente.is_file():
+                continue
+            if (destinazione / sorgente.name).exists():
+                continue
+            destinazione.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(sorgente, destinazione / sorgente.name)
+        except OSError:
+            continue
+        copiati += 1
+    return copiati
+
+
+def _avvisa_vecchie_trascrizioni(cartella: Path, audio: Path) -> None:
+    """Avvisa se l'audio aggiornato lascia in cache trascrizioni del vecchio audio.
+
+    Con ``--aggiorna-input`` l'audio cambia contenuto: le voci del vecchio
+    audio restano nella cache della lezione (la pulizia delle lezioni non
+    rimuove gli orfani) e occupano spazio senza poter essere riusate.
+    """
+    try:
+        nuovo = _file_hash(audio)[:12]
+        vecchie = [
+            p
+            for p in (cartella / ".cache").glob("transcript_*.json")
+            if not p.name.startswith(f"transcript_{nuovo}_")
+        ]
+    except OSError:
+        return
+    if vecchie:
+        log.warning(
+            "   [Lezione] L'audio e' cambiato: restano %d trascrizioni del vecchio "
+            "audio nella cache della lezione. Occupano spazio e non verranno usate.",
+            len(vecchie),
+        )
+
+
 def _prepara_cartella_lezione(args: Any) -> None:
     """Prepara ``lezioni/NOME``: input copiati e cache dedicata della lezione.
 
@@ -862,14 +973,20 @@ def _prepara_cartella_lezione(args: Any) -> None:
         return
     cartella = Path(cartella)
     cartella.mkdir(parents=True, exist_ok=True)
+    aggiorna = bool(getattr(args, "aggiorna_input", False))
 
     def _copia(sorgente: Path) -> Path:
         destinazione = cartella / sorgente.name
         if sorgente.resolve() == destinazione.resolve():
             return sorgente
-        if not destinazione.exists():
+        if destinazione.exists():
+            if not aggiorna or _stessa_copia(sorgente, destinazione):
+                return destinazione
             shutil.copy2(sorgente, destinazione)
-            log.info("   [Lezione] Copiato %s in %s", sorgente.name, cartella.name)
+            log.info("   [Lezione] Aggiornato %s nella lezione", sorgente.name)
+            return destinazione
+        shutil.copy2(sorgente, destinazione)
+        log.info("   [Lezione] Copiato %s in %s", sorgente.name, cartella.name)
         return destinazione
 
     pdf_path = Path(args.pdf_path)
@@ -884,6 +1001,8 @@ def _prepara_cartella_lezione(args: Any) -> None:
             pdf_scelto = _copia(sorgente)
             args.pdf_path = pdf_scelto
             args.pdf = str(pdf_scelto)
+    _allinea_la_copia_della_lezione(cartella, Path(args.pdf_path), aggiorna)
+    pdf_della_lezione = Path(args.pdf_path) if Path(args.pdf_path).is_file() else None
 
     if args.audio:
         audio_sorgente = Path(args.audio)
@@ -897,6 +1016,21 @@ def _prepara_cartella_lezione(args: Any) -> None:
             trovato_audio = find_audio_file(BASE_DIR)
         if trovato_audio is not None:
             args.audio = str(_copia(trovato_audio))
+    if args.audio:
+        aggiornato = _allinea_la_copia_della_lezione(cartella, Path(args.audio), aggiorna)
+        if aggiornato:
+            _avvisa_vecchie_trascrizioni(cartella, Path(args.audio))
+    # Fuori dal blocco audio: anche una lezione senza audio puo' riusare
+    # l'OCR delle stesse slide.
+    riusate = _riusa_cache_del_progetto(
+        cartella, Path(args.audio) if args.audio else None, pdf_della_lezione
+    )
+    if riusate:
+        log.info(
+            "   [Lezione] Riuso %d voci di cache del progetto per gli stessi input "
+            "(trascrizioni e OCR).",
+            riusate,
+        )
 
     CACHE_DIR = _config.sposta_cache_dir(cartella / ".cache")
     # Alla fine della run main() riscrive lezioni/index.html (best-effort).
@@ -4365,14 +4499,56 @@ def _main_impl(argv: list | None = None) -> None:
     # file DERIVATI e idempotenti, non rifa' la pipeline ne' tocca gli input.
     # --clean-cache, che CANCELLA, sta dopo il blocco.
     if args.cache_du:
-        from cache_maintenance import cache_disk_usage, format_bytes
+        from cache_maintenance import (
+            cache_disk_usage,
+            format_bytes,
+            lezioni_cache_dirs,
+            lezioni_disk_usage,
+            spazio_recuperabile,
+        )
 
         righe = cache_disk_usage(CACHE_DIR)
         totale = sum(peso for _, peso in righe)
         log.info("Peso della cache (%s): %s", CACHE_DIR, format_bytes(totale))
         for nome, peso in righe:
             log.info("   %-42s %10s", nome, format_bytes(peso))
+        # Le cache delle lezioni sono separate: senza questa riga `--cache-du`
+        # diceva "cache leggera" mentre `lezioni/` occupava GB.
+        lezioni = lezioni_disk_usage(BASE_DIR)
+        if lezioni:
+            totale_lezioni = sum(peso for _, peso in lezioni)
+            log.info("Peso delle cache delle lezioni: %s", format_bytes(totale_lezioni))
+            for nome, peso in lezioni:
+                log.info("   %-42s %10s", f"lezioni/{nome}/.cache/", format_bytes(peso))
+        # Quanto si libera con --clean-cache senza rifare lavoro: frame di
+        # verifica e parziali vecchi. JSON orfani e modelli dipendono dai
+        # materiali e da --include-models: la stima e' per difetto.
+        recuperabili = spazio_recuperabile(CACHE_DIR)
+        for _, cache_lezione in lezioni_cache_dirs(BASE_DIR):
+            recuperabili += spazio_recuperabile(cache_lezione)
+        if recuperabili:
+            log.info(
+                "Recuperabili con --clean-cache (frame e parziali vecchi): %s",
+                format_bytes(recuperabili),
+            )
         return
+
+    # --- Indice delle lezioni e uscita ---
+    # La pagina la scrivono la fine di --lezione e --tutte-le-lezioni; questo
+    # comando la rigenera dopo che i file sono stati sistemati a mano, senza
+    # rifare la pipeline.
+    if getattr(args, "indice_lezioni", False):
+        from lezioni import scrivi_indice
+
+        pagina = scrivi_indice(BASE_DIR)
+        if pagina is None:
+            log.error(
+                "   Non ho potuto scrivere lezioni/index.html: la cartella lezioni/ "
+                "non c'e' o non e' scrivibile."
+            )
+            sys.exit(1)
+        log.info("   Indice delle lezioni aggiornato: %s", pagina)
+        sys.exit(0)
 
     # --- Pulizia dei backup video e uscita ---
     if getattr(args, "pulisci_backup", False):
@@ -4454,7 +4630,11 @@ def _main_impl(argv: list | None = None) -> None:
     # del blocco solo i comandi che non producono il video (--cache-du,
     # --frozen-report, --review con le sue anteprime derivate).
     if args.clean_cache:
-        from cache_maintenance import clean_cache, descrizione_pulizia_cache
+        from cache_maintenance import (
+            clean_cache,
+            descrizione_pulizia_cache,
+            lezioni_cache_dirs,
+        )
 
         # --clean-cache: i modelli pesanti solo con --include-models + conferma.
         if args.include_models and not args.yes and sys.stdin.isatty():
@@ -4578,6 +4758,16 @@ def _main_impl(argv: list | None = None) -> None:
         log.info("%s", descrizione_pulizia_cache(esito))
         if attive:
             log.info("   Cache dei materiali in questa cartella conservata (%d chiavi).", len(attive))
+        # Anche le cache delle lezioni (lezioni/NOME/.cache): sono separate e
+        # crescono a ogni --lezione. Niente orfani: li' `active_keys` sarebbe
+        # vuoto e la pulizia cancellerebbe trascrizione e OCR di ogni lezione.
+        for nome, cache_lezione in lezioni_cache_dirs(BASE_DIR):
+            esito_lezione = clean_cache(
+                cache_lezione, include_models=False, clean_orphans=False
+            )
+            log.info(
+                "   Lezione %s: %s", nome, descrizione_pulizia_cache(esito_lezione)
+            )
         return
 
     # Bootstrap esplicito: verifica dipendenze prima di tutto

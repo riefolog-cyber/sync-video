@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -155,6 +156,119 @@ class TestPreparazioneLezione(unittest.TestCase):
                     main._prepara_cartella_lezione(args)
                 self.assertEqual((lezione / "presentazione.pdf").read_bytes(), b"locale")
                 self.assertEqual(args.pdf_path, lezione / "presentazione.pdf")
+            finally:
+                self._ripristina(prima_cache)
+
+    def test_copia_diversa_dalla_sorgente_avvisa(self) -> None:
+        # La lezione tiene la sua copia: se quella del progetto cambia, usare
+        # la vecchia e' voluto, ma il silenzio faceva credere il contrario.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "presentazione.pdf").write_bytes(b"nuovo e diverso")
+            lezione = base / "lezioni" / "storia"
+            lezione.mkdir(parents=True)
+            copia = lezione / "presentazione.pdf"
+            copia.write_bytes(b"vecchio")
+            os.utime(copia, (1, 1))
+            prima_cache = self._salva_cache()
+            try:
+                with (
+                    mock.patch.object(config, "BASE_DIR", base),
+                    mock.patch.object(main, "BASE_DIR", base),
+                    self.assertLogs("slide2video", level="WARNING") as logs,
+                ):
+                    args = config.parse_args(["--lezione", "storia"])
+                    main._prepara_cartella_lezione(args)
+                self.assertEqual(copia.read_bytes(), b"vecchio")
+                self.assertIn("diverso dalla copia", "\n".join(logs.output))
+            finally:
+                self._ripristina(prima_cache)
+
+    def test_aggiorna_input_sostituisce_la_copia(self) -> None:
+        # --aggiorna-input: la copia vecchia della lezione viene sostituita
+        # dal file del progetto, senza cancellarla a mano.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "presentazione.pdf").write_bytes(b"nuovo e diverso")
+            lezione = base / "lezioni" / "storia"
+            lezione.mkdir(parents=True)
+            copia = lezione / "presentazione.pdf"
+            copia.write_bytes(b"vecchio")
+            os.utime(copia, (1, 1))
+            prima_cache = self._salva_cache()
+            try:
+                with (
+                    mock.patch.object(config, "BASE_DIR", base),
+                    mock.patch.object(main, "BASE_DIR", base),
+                    self.assertLogs("slide2video", level="INFO") as logs,
+                ):
+                    args = config.parse_args(["--lezione", "storia", "--aggiorna-input"])
+                    main._prepara_cartella_lezione(args)
+                self.assertEqual(copia.read_bytes(), b"nuovo e diverso")
+                self.assertIn("Aggiornato presentazione.pdf", "\n".join(logs.output))
+            finally:
+                self._ripristina(prima_cache)
+
+    def test_riusa_trascrizione_e_ocr_dello_stesso_input(self) -> None:
+        # Audio e PDF della lezione sono copie identiche: le chiavi di cache
+        # usano l'hash del contenuto, quindi le voci del progetto valgono anche
+        # qui. Senza riuso ogni lezione rifaceva Whisper (l'80% del tempo).
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            pdf = base / "presentazione.pdf"
+            pdf.write_bytes(b"%PDF finto")
+            audio = base / "podcast.m4a"
+            audio.write_bytes(b"audio identico")
+            condivisa = base / "cache-progetto"
+            condivisa.mkdir()
+            hash_audio = main._file_hash(audio)[:12]
+            hash_pdf = main._file_hash(pdf)[:12]
+            nome_trascrizione = f"transcript_{hash_audio}_ita_small_auto.json"
+            nome_ocr = f"slides_{hash_pdf}_300_ita.json"
+            (condivisa / nome_trascrizione).write_text("{}", encoding="utf-8")
+            (condivisa / nome_ocr).write_text("{}", encoding="utf-8")
+            prima_cache = self._salva_cache()
+            try:
+                with (
+                    mock.patch.object(config, "BASE_DIR", base),
+                    mock.patch.object(main, "BASE_DIR", base),
+                    mock.patch.object(config, "CACHE_DIR", condivisa),
+                    self.assertLogs("slide2video", level="INFO") as logs,
+                ):
+                    args = config.parse_args(["--lezione", "storia"])
+                    main._prepara_cartella_lezione(args)
+                cache_lezione = base / "lezioni" / "storia" / ".cache"
+                self.assertTrue((cache_lezione / nome_trascrizione).is_file())
+                self.assertTrue((cache_lezione / nome_ocr).is_file())
+                self.assertIn("Riuso 2 voci di cache", "\n".join(logs.output))
+            finally:
+                self._ripristina(prima_cache)
+
+    def test_aggiorna_input_avvisa_delle_vecchie_trascrizioni(self) -> None:
+        # L'audio nuovo non riusa le trascrizioni del vecchio: restano in cache
+        # della lezione e vanno segnalate.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "podcast.m4a").write_bytes(b"audio nuovo")
+            lezione = base / "lezioni" / "storia"
+            cache = lezione / ".cache"
+            cache.mkdir(parents=True)
+            (lezione / "podcast.m4a").write_bytes(b"audio vecchio")
+            os.utime(lezione / "podcast.m4a", (1, 1))
+            (cache / "transcript_vecchioaudio_ita_small_auto.json").write_text(
+                "{}", encoding="utf-8"
+            )
+            prima_cache = self._salva_cache()
+            try:
+                with (
+                    mock.patch.object(config, "BASE_DIR", base),
+                    mock.patch.object(main, "BASE_DIR", base),
+                    self.assertLogs("slide2video", level="WARNING") as logs,
+                ):
+                    args = config.parse_args(["--lezione", "storia", "--aggiorna-input"])
+                    main._prepara_cartella_lezione(args)
+                self.assertEqual((lezione / "podcast.m4a").read_bytes(), b"audio nuovo")
+                self.assertIn("trascrizioni del vecchio audio", "\n".join(logs.output))
             finally:
                 self._ripristina(prima_cache)
 

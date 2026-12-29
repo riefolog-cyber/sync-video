@@ -142,6 +142,9 @@ class TestOrchestrazione(unittest.TestCase):
             alt_ov.mkdir()
             with (
                 mock.patch.object(main, "CACHE_DIR", cache),
+                # Anche BASE_DIR: la pulizia legge le cache delle lezioni, e con
+                # la radice vera i test dipendevano dal materiale dell'utente.
+                mock.patch.object(main, "BASE_DIR", base),
                 # `main()` lascia l'output scelto in uno stato di processo:
                 # senza isolarlo i test successivi che abortiscono scrivevano
                 # `riepilogo.html` nella cartella del progetto.

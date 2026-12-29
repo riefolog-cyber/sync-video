@@ -49,6 +49,8 @@ class TestSalvataggioAPezzi(unittest.TestCase):
         self._patch = mock.patch("transcription.CACHE_DIR", self.base / ".cache")
         self._patch.start()
         self.addCleanup(self._patch.stop)
+        # Lo stato e' thread-local: azzeralo dopo ogni test.
+        self.addCleanup(transcription.azzera_ripresa)
 
     def test_il_percorso_dipende_dall_audio(self) -> None:
         primo = percorso_parziale(self.audio)
@@ -98,6 +100,8 @@ class TestRipresa(unittest.TestCase):
         self._patch = mock.patch("transcription.CACHE_DIR", self.base / ".cache")
         self._patch.start()
         self.addCleanup(self._patch.stop)
+        # Lo stato e' thread-local: azzeralo dopo ogni test.
+        self.addCleanup(transcription.azzera_ripresa)
 
     def _scrivi_parziale(self, **dati: object) -> None:
         path = percorso_parziale(self.audio)

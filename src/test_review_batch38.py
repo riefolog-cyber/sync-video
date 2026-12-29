@@ -189,6 +189,9 @@ class TestTrascrizioneNumeri(unittest.TestCase):
             audio = Path(tmp) / "podcast.m4a"
             audio.write_bytes(b"audio")
             transcription.azzera_ripresa()
+            # Lo stato e' thread-local: senza cleanup il test successivo
+            # eredita un "punto di ripresa" che non esiste.
+            self.addCleanup(transcription.azzera_ripresa)
             transcription._STATO_RIPRESA.coperto_iniziale = 120.0
             seg = SimpleNamespace(
                 words=[SimpleNamespace(word="x", start=1.2)],

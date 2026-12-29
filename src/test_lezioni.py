@@ -75,6 +75,59 @@ class TestElencoLezioni(unittest.TestCase):
         self.assertIn("si", testo)
 
 
+class TestStatoRiepilogoJson(unittest.TestCase):
+    """--ripresa distingue riepilogo.json mancante da illeggibile."""
+
+    def test_assente_rotto_e_ok(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            for nome in ("senza", "rotto", "buono"):
+                (base / "lezioni" / nome).mkdir(parents=True)
+            (base / "lezioni" / "rotto" / "riepilogo.json").write_text(
+                "{non-json", encoding="utf-8"
+            )
+            (base / "lezioni" / "buono" / "riepilogo.json").write_text(
+                json.dumps({"stato": "video_pronto", "da_guardare": []}),
+                encoding="utf-8",
+            )
+            voci = {v.nome: v for v in lezioni.elenca(base)}
+        self.assertEqual(voci["senza"].riepilogo_json, "assente")
+        self.assertEqual(voci["rotto"].riepilogo_json, "rotto")
+        self.assertEqual(voci["buono"].riepilogo_json, "ok")
+
+
+class TestIndiceLezioni(unittest.TestCase):
+    def test_comando_rigenera_la_pagina(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            cartella = base / "lezioni" / "storia"
+            cartella.mkdir(parents=True)
+            (cartella / "video_finale.mp4").write_bytes(b"v")
+            with (
+                mock.patch.object(config, "BASE_DIR", base),
+                mock.patch.object(main, "BASE_DIR", base),
+                mock.patch.object(
+                    main, "bootstrap", side_effect=AssertionError("bootstrap non deve partire")
+                ),
+                self.assertRaises(SystemExit) as esito,
+            ):
+                main.main(["--indice-lezioni"])
+            pagina = (base / "lezioni" / "index.html").read_text(encoding="utf-8")
+        self.assertEqual(esito.exception.code, 0)
+        self.assertIn("storia", pagina)
+
+    def test_senza_cartella_lezioni_esce_uno(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            with (
+                mock.patch.object(config, "BASE_DIR", base),
+                mock.patch.object(main, "BASE_DIR", base),
+                self.assertRaises(SystemExit) as esito,
+            ):
+                main.main(["--indice-lezioni"])
+        self.assertEqual(esito.exception.code, 1)
+
+
 class TestConfrontoNellIndice(unittest.TestCase):
     """L'indice dice se un confine si e' mosso rispetto alla run precedente."""
 

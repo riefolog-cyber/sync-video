@@ -33,6 +33,10 @@ class LezioneInfo(NamedTuple):
     # 'confini invariati' / '1 confine spostato (max 8.5s)': confronto della
     # timeline con la run precedente della stessa lezione, vuoto se non c'e'.
     confronto: str = ""
+    # Stato di `riepilogo.json`: 'ok', 'assente' o 'rotto'. Serve a --ripresa
+    # per distinguere un file mai scritto da uno illeggibile: il primo e' una
+    # lezione vecchia, il secondo va rigenerato con una nuova run.
+    riepilogo_json: str = ""
 
 
 def _mtime_sicuro(path: Path) -> float:
@@ -74,26 +78,34 @@ def _esiste(path: Path) -> bool:
         return False
 
 
-def _esito_lezione(cartella: Path) -> str:
-    """Esito della lezione da ``riepilogo.json``: ``stato:N``, o stringa vuota.
+def _esito_e_stato_riepilogo(cartella: Path) -> tuple[str, str]:
+    """Esito (``stato:N``) e stato del file (``ok``/``assente``/``rotto``).
 
     ``riepilogo.json`` lo scrivono la run e ``--riepilogo-json``: qui si legge
-    solo, e in modo tollerante (file assente, JSON rotto, campi strani -> "");
+    solo, in modo tollerante (file assente, JSON rotto, campi strani -> "");
     l'indice non deve mai cadere per un file di troppo. ``N`` sono le voci in
-    ``da_guardare``.
+    ``da_guardare``. Lo stato serve a --ripresa: un file mai scritto e' una
+    lezione vecchia, un file illeggibile va rigenerato.
     """
+    percorso = cartella / "riepilogo.json"
     try:
-        dati = json.loads((cartella / "riepilogo.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return ""
+        testo = percorso.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return "", "assente"
+    except (OSError, UnicodeError):
+        return "", "rotto"
+    try:
+        dati = json.loads(testo)
+    except ValueError:
+        return "", "rotto"
     if not isinstance(dati, dict):
-        return ""
+        return "", "rotto"
     stato = dati.get("stato")
     if not isinstance(stato, str) or not stato:
-        return ""
+        return "", "ok"
     voci = dati.get("da_guardare")
     numero = len(voci) if isinstance(voci, list) else 0
-    return f"{stato}:{numero}"
+    return f"{stato}:{numero}", "ok"
 
 
 def _badge_esito(esito: str) -> str:
@@ -191,11 +203,10 @@ def elenca(base_dir: Path) -> list[LezioneInfo]:
     for voce in voci:
         if voce.name.startswith("."):
             continue
-        try:
-            if voce.is_symlink() or not voce.is_dir():
-                continue
-        except OSError:
+        # `is_dir`/`is_symlink` non sollevano: su un errore rispondono False.
+        if voce.is_symlink() or not voce.is_dir():
             continue
+        esito, stato_json = _esito_e_stato_riepilogo(voce)
         fuori.append(
             LezioneInfo(
                 nome=voce.name,
@@ -203,8 +214,9 @@ def elenca(base_dir: Path) -> list[LezioneInfo]:
                 riepilogo=_esiste(voce / "riepilogo.html"),
                 report=_esiste(voce / ".cache" / "sync_report.json"),
                 data=_data_cartella(voce),
-                esito=_esito_lezione(voce),
+                esito=esito,
                 confronto=_confronto_confini(voce),
+                riepilogo_json=stato_json,
             )
         )
     return fuori
