@@ -140,13 +140,19 @@ class TestBatAscii(unittest.TestCase):
                         "(cmd.exe lo esegue come comando)"
                     )
 
-    def test_pulisci_ha_righe_crlf(self) -> None:
-        # cmd.exe legge male le righe con il solo LF: pulisci.bat resta CRLF,
+    def test_bat_hanno_righe_crlf(self) -> None:
+        # cmd.exe legge male le righe con il solo LF: i .bat restano CRLF,
         # senza CR isolati ne' doppi.
-        byte = (STRUMENTI / "pulisci.bat").read_bytes()
-        self.assertNotIn(b"\r\r", byte)
-        self.assertEqual(byte.count(b"\r\n"), byte.count(b"\n"), "righe con solo LF")
-        self.assertEqual(byte.count(b"\r\n"), byte.count(b"\r"), "CR isolati")
+        for percorso in _bat():
+            with self.subTest(bat=percorso.name):
+                byte = percorso.read_bytes()
+                self.assertNotIn(b"\r\r", byte)
+                self.assertEqual(
+                    byte.count(b"\r\n"), byte.count(b"\n"), "righe con solo LF"
+                )
+                self.assertEqual(
+                    byte.count(b"\r\n"), byte.count(b"\r"), "CR isolati"
+                )
 
 
 class TestBatEtichette(unittest.TestCase):
@@ -279,6 +285,11 @@ class TestPulisciLezioni(unittest.TestCase):
             'for %%C in ("%%~L\\.cache" "%%~L\\.cache\\ppt_pdf") do (', testo
         )
         self.assertIn('if exist "%%~C\\*.tmp"', testo)
+        self.assertIn(
+            "echo   file .tmp rimasti nella cache del progetto (anche spostata da .env)",
+            testo,
+        )
+        self.assertIn("echo   e in lezioni\\*\\.cache", testo)
 
     @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
     def test_esecuzione_rimuove_gli_artefatti_delle_lezioni_senza_toccare_input_e_modelli(

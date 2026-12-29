@@ -65,6 +65,16 @@ class TestTrovaInputCartella(unittest.TestCase):
         self.assertIsNone(audio)
         self.assertEqual(motivo, "la presentazione e il podcast")
 
+    def test_cartella_inesistente(self) -> None:
+        # Cartella sparita o non leggibile: nessun errore, come se mancassero
+        # entrambi gli input.
+        with tempfile.TemporaryDirectory() as tmp:
+            mancante = Path(tmp) / "non-esiste"
+            pdf, audio, motivo = trova_input_cartella(mancante)
+        self.assertIsNone(pdf)
+        self.assertIsNone(audio)
+        self.assertEqual(motivo, "la presentazione e il podcast")
+
     def test_manca_la_presentazione(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

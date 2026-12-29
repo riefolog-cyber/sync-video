@@ -84,7 +84,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2700 test)
+# Test (suite completa, unittest - 2707 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Copertura dei test (informativa, senza soglia: dice dove i test non arrivano;
@@ -177,6 +177,12 @@ embedding), cambiando `--semantic-model` vengono ricalcolati.
 Con `--lezione` i `parziali/` della trascrizione stanno nella cache della
 lezione (`lezioni/NOME/.cache/parziali/`), non in quella condivisa: sono
 materiale di quella lezione. Modelli e embedding restano nella cache condivisa.
+
+`pulisci.bat` svuota la cache di contenuto del progetto (anche se spostata da
+`.env`) tenendo i modelli ML, e fa lo stesso per le cache di ogni lezione
+(`lezioni/NOME/.cache`). Rimuove poi `temp_slides`, i `verify_frames` delle
+lezioni e i file `.tmp` rimasti nella cache del progetto e in quelle delle
+lezioni (compresa `ppt_pdf`).
 
 ---
 

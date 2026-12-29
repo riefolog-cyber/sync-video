@@ -8,8 +8,9 @@ rem      huggingface, whisper_openvino_*), piu' .mypy_cache, .ruff_cache,
 rem      __pycache__, *.pyc
 rem    - temp_slides (i PNG delle slide estratti durante la run), anche nelle
 rem      cartelle di lezioni/*\temp_slides, i frame di verifica delle lezioni
-rem      (lezioni/*\.cache\verify_frames) e i file .tmp rimasti nelle cache
-rem      delle lezioni (lezioni/*\.cache e lezioni/*\.cache\ppt_pdf)
+rem      (lezioni/*\.cache\verify_frames) e i file .tmp rimasti nella cache del
+rem      progetto (anche spostata da .env) e nelle cache delle lezioni
+rem      (lezioni/*\.cache e lezioni/*\.cache\ppt_pdf)
 rem    - prodotti della run: video_finale.*, riepilogo.html, riepilogo.json, *.log,
 rem      diagnostica-*.zip, .analysis_frames, .analysis_refs
 rem
@@ -80,7 +81,8 @@ echo   contenuto di .cache TRANNE i modelli ML (embedding_model, huggingface,
 echo   whisper_openvino_*), piu' .mypy_cache, .ruff_cache, __pycache__, *.pyc
 echo   PNG delle slide in temp_slides (anche lezioni\*\temp_slides) e
 echo   frame di verifica delle lezioni (lezioni\*\.cache\verify_frames),
-echo   file .tmp rimasti in lezioni\*\.cache
+echo   file .tmp rimasti nella cache del progetto (anche spostata da .env)
+echo   e in lezioni\*\.cache
 echo   video_finale.mp4, video_finale.srt, video_finale.vtt,
 echo   video_finale.capitoli.txt, riepilogo.html, riepilogo.json, *.log,
 echo   diagnostica-* (zip e cartelle rimaste), .analysis_frames, .analysis_refs

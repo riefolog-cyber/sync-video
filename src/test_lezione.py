@@ -526,6 +526,37 @@ class TestPreparazioneLezione(unittest.TestCase):
             finally:
                 self._ripristina(prima_cache)
 
+    def test_clean_cache_lezione_con_un_solo_input_dice_quale_manca(self) -> None:
+        # Lezione con il solo podcast: il log nomina la presentazione mancante
+        # e la cache di contenuto resta intatta.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / ".cache").mkdir()
+            gamma = base / "lezioni" / "gamma"
+            gamma_cache = gamma / ".cache"
+            gamma_cache.mkdir(parents=True)
+            (gamma / "podcast.m4a").write_bytes(b"audio finto")
+            contenuto = gamma_cache / "slides_vecchio_300_ita_v2.json"
+            contenuto.write_text("{}", encoding="utf-8")
+            prima_cache = self._salva_cache()
+            try:
+                with (
+                    mock.patch.object(config, "BASE_DIR", base),
+                    mock.patch.object(main, "BASE_DIR", base),
+                    mock.patch.object(main, "CACHE_DIR", base / ".cache"),
+                    mock.patch.object(config, "CACHE_DIR", base / ".cache"),
+                    self.assertLogs("slide2video", level="INFO") as logs,
+                ):
+                    main.main(["--clean-cache"])
+                self.assertTrue(contenuto.is_file())
+                self.assertIn(
+                    "Lezione gamma: non trovo la presentazione, "
+                    "la sua cache di contenuto resta intatta.",
+                    "\n".join(logs.output),
+                )
+            finally:
+                self._ripristina(prima_cache)
+
     def test_clean_cache_lezione_con_pptx_conserva_l_ocr_convertito(self) -> None:
         # Con .pptx la chiave OCR usa l'hash del PDF convertito: la pulizia
         # degli orfani della lezione deve convertire come la run vera, o
@@ -568,6 +599,92 @@ class TestPreparazioneLezione(unittest.TestCase):
                 )
             finally:
                 self._ripristina(prima_cache)
+
+    def test_motivo_lezione_dice_quale_input_manca(self) -> None:
+        # _chiavi_e_motivo_lezione passa il motivo esatto di
+        # trova_input_cartella: solo presentazione o solo podcast.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            lezione = base / "lezioni" / "alfa"
+            lezione.mkdir(parents=True)
+            (lezione / "podcast.m4a").write_bytes(b"audio finto")
+            args = config.parse_args(["--clean-cache"])
+            chiavi, motivo = main._chiavi_e_motivo_lezione(
+                lezione, lezione / ".cache", args
+            )
+            self.assertEqual(chiavi, set())
+            self.assertEqual(motivo, "la presentazione")
+            (lezione / "podcast.m4a").unlink()
+            (lezione / "presentazione.pdf").write_bytes(b"%PDF finto")
+            chiavi, motivo = main._chiavi_e_motivo_lezione(
+                lezione, lezione / ".cache", args
+            )
+            self.assertEqual(chiavi, set())
+            self.assertEqual(motivo, "il podcast")
+
+    def test_motivo_lezione_su_errore_di_ricerca(self) -> None:
+        # Un errore di lettura della cartella non deve far fallire la pulizia:
+        # chiavi vuote e motivo generico, cosi' la cache resta intatta.
+        with tempfile.TemporaryDirectory() as tmp:
+            lezione = Path(tmp) / "lezioni" / "alfa"
+            lezione.mkdir(parents=True)
+            args = config.parse_args(["--clean-cache"])
+            with mock.patch.object(
+                main, "_trova_input_cartella", side_effect=OSError("disco")
+            ):
+                chiavi, motivo = main._chiavi_e_motivo_lezione(
+                    lezione, lezione / ".cache", args
+                )
+            self.assertEqual(chiavi, set())
+            self.assertEqual(motivo, "i file di input della lezione")
+
+    def test_motivo_lezione_input_sparito_dopo_la_ricerca(self) -> None:
+        # Se un input sparisce fra la ricerca e il controllo, il motivo e'
+        # generico ma la cache di contenuto resta intatta lo stesso.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            lezione = base / "lezioni" / "alfa"
+            lezione.mkdir(parents=True)
+            audio = lezione / "podcast.m4a"
+            audio.write_bytes(b"audio finto")
+            sparito = lezione / "presentazione.pdf"
+            args = config.parse_args(["--clean-cache"])
+            with mock.patch.object(
+                main, "_trova_input_cartella", return_value=(sparito, audio, "")
+            ):
+                chiavi, motivo = main._chiavi_e_motivo_lezione(
+                    lezione, lezione / ".cache", args
+                )
+            self.assertEqual(chiavi, set())
+            self.assertEqual(motivo, "i file di input della lezione")
+
+    def test_ripiego_senza_presentazione_nel_progetto(self) -> None:
+        # Progetto senza presentazione: nessun ripiego e nessun log di debug.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            lezione = base / "lezioni" / "alfa"
+            lezione.mkdir(parents=True)
+            with (
+                mock.patch.object(main, "BASE_DIR", base),
+                mock.patch.object(main.log, "debug") as debug,
+            ):
+                trovato = main._presentazione_di_ripiego(lezione)
+            self.assertIsNone(trovato)
+            debug.assert_not_called()
+
+    def test_ripiego_sul_progetto_non_scrive_debug_sulla_radice(self) -> None:
+        # Se la cartella corrente e' gia' la radice del progetto, il ripiego
+        # non c'e': nessun log di debug.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "presentazione.pdf").write_bytes(b"%PDF finto")
+            with (
+                mock.patch.object(main, "BASE_DIR", base),
+                mock.patch.object(main.log, "debug") as debug,
+            ):
+                trovato = main._presentazione_di_ripiego(base)
+            self.assertEqual(trovato, base / "presentazione.pdf")
+            debug.assert_not_called()
 
     def test_ripiego_sul_progetto_della_presentazione_a_debug(self) -> None:
         # --clean-cache annota a debug quando una lezione non ha la sua

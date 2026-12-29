@@ -53,4 +53,4 @@ echo  Usa genera_video.bat per il video vero.
 echo +--------------------------------------+
 if "%PAUSE_IT%"=="1" pause
 rem Propaga il codice del programma: prima endlocal lo azzerava a 0.
-endlocal & exit /b %EXIT_CODE%
+endlocal & exit /b %EXIT_CODE%
