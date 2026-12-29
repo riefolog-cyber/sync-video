@@ -19,6 +19,7 @@ from cache_maintenance import (
     clean_cache,
     descrizione_pulizia_cache,
     format_bytes,
+    lezioni_cache_dirs,
     lezioni_disk_usage,
     spazio_recuperabile,
     svuota_cache,
@@ -47,6 +48,21 @@ class TestCacheLezioni(unittest.TestCase):
     def test_cartella_lezioni_assente_non_esplode(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(lezioni_disk_usage(Path(tmp)), [])
+
+    def test_nascoste_e_link_esclusi(self) -> None:
+        # Stesse regole di lezioni.elenca: una cartella nascosta o una cache che
+        # e' un collegamento non si misura e non si pulisce.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            for nome in ("vera", ".nascosta", "link"):
+                (base / "lezioni" / nome / ".cache").mkdir(parents=True)
+            (base / "lezioni" / "vera" / ".cache" / "a.json").write_bytes(b"x" * 7)
+            with mock.patch(
+                "cache_maintenance._e_link",
+                side_effect=lambda p: p.parent.name == "link",
+            ):
+                nomi = [nome for nome, _ in lezioni_cache_dirs(base)]
+            self.assertEqual(nomi, ["vera"])
 
 
 class TestDescrizionePulizia(unittest.TestCase):

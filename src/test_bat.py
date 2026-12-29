@@ -14,7 +14,12 @@ Esegui con: python -m unittest test_bat -v
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -135,6 +140,14 @@ class TestBatAscii(unittest.TestCase):
                         "(cmd.exe lo esegue come comando)"
                     )
 
+    def test_pulisci_ha_righe_crlf(self) -> None:
+        # cmd.exe legge male le righe con il solo LF: pulisci.bat resta CRLF,
+        # senza CR isolati ne' doppi.
+        byte = (STRUMENTI / "pulisci.bat").read_bytes()
+        self.assertNotIn(b"\r\r", byte)
+        self.assertEqual(byte.count(b"\r\n"), byte.count(b"\n"), "righe con solo LF")
+        self.assertEqual(byte.count(b"\r\n"), byte.count(b"\r"), "CR isolati")
+
 
 class TestBatEtichette(unittest.TestCase):
     def test_niente_goto_call_dinamici(self) -> None:
@@ -238,6 +251,164 @@ class TestPythonInstaller(unittest.TestCase):
         self.assertNotIn("python-*-amd64.exe", testo)
         self.assertIn('python-%_PY_FULL%-amd64.exe', testo)
         self.assertIn("_PY_VER_INSTALL", testo)
+
+
+class TestPulisciLezioni(unittest.TestCase):
+    """pulisci.bat deve raggiungere gli artefatti rigenerabili delle lezioni.
+
+    `lezioni/NOME/temp_slides` e `lezioni/NOME/.cache/verify_frames` non
+    stanno nella cache del progetto: la pulizia della cache non li toccava.
+    """
+
+    def test_pulisce_temp_slides_e_verify_frames_delle_lezioni(self) -> None:
+        testo = (STRUMENTI / "pulisci.bat").read_text(encoding="utf-8")
+        self.assertIn('if exist "lezioni" for /d %%L in ("lezioni\\*") do (', testo)
+        self.assertIn('"%%~L\\temp_slides"', testo)
+        self.assertIn('"%%~L\\.cache\\verify_frames"', testo)
+        self.assertIn('"%%~L\\.cache" "%%~L\\.cache\\ppt_pdf"', testo)
+
+    def test_sorgente_nomina_i_tmp_di_cache_e_lezioni(self) -> None:
+        # I .tmp della copia atomica stanno sia nella cache del progetto (anche
+        # spostata da .env) sia in quella di ogni lezione: i due cicli devono
+        # restare nel sorgente.
+        testo = (STRUMENTI / "pulisci.bat").read_text(encoding="utf-8")
+        self.assertIn(
+            'for %%C in ("!CACHE_REALE!" "!CACHE_REALE!\\ppt_pdf") do (', testo
+        )
+        self.assertIn(
+            'for %%C in ("%%~L\\.cache" "%%~L\\.cache\\ppt_pdf") do (', testo
+        )
+        self.assertIn('if exist "%%~C\\*.tmp"', testo)
+
+    @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
+    def test_esecuzione_rimuove_gli_artefatti_delle_lezioni_senza_toccare_input_e_modelli(
+        self,
+    ) -> None:
+        """Esegue davvero pulisci.bat in una copia temporanea del progetto."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ignora = shutil.ignore_patterns(
+                "__pycache__", "*.pyc", ".ruff_cache", ".mypy_cache"
+            )
+            shutil.copytree(RADICE / "src", root / "src", ignore=ignora)
+            shutil.copytree(STRUMENTI, root / "strumenti", ignore=ignora)
+            # Segno del progetto: senza, project_root() risale fino al progetto
+            # vero (i temporanei possono stare in tmp-suite/ dentro la radice).
+            (root / "requirements.txt").write_text("", encoding="utf-8")
+            (root / "presentazione.pdf").write_bytes(b"pdf")
+            (root / "podcast.m4a").write_bytes(b"audio")
+            cache = root / ".cache"
+            for nome in ("embedding_model", "huggingface", "whisper_openvino_small"):
+                (cache / nome).mkdir(parents=True)
+                (cache / nome / "pesi.bin").write_bytes(b"x" * 10)
+            (cache / "slides_orfano.json").write_text("{}", encoding="utf-8")
+            lezione = root / "lezioni" / "alfa"
+            (lezione / "temp_slides").mkdir(parents=True)
+            (lezione / "temp_slides" / "slide1.png").write_bytes(b"png")
+            verify = lezione / ".cache" / "verify_frames"
+            verify.mkdir(parents=True)
+            (verify / "frame1.png").write_bytes(b"png")
+            (lezione / ".cache" / ".slides_x.123.456.tmp").write_bytes(b"tronc")
+            ppt_pdf = lezione / ".cache" / "ppt_pdf"
+            ppt_pdf.mkdir()
+            (ppt_pdf / ".presentazione.pdf.123.456.tmp").write_bytes(b"tronc")
+            (lezione / ".cache" / "slides_viva.json").write_text("{}", encoding="utf-8")
+            (lezione / "presentazione.pdf").write_bytes(b"pdf lezione")
+            (lezione / "podcast.m4a").write_bytes(b"audio lezione")
+
+            env = os.environ.copy()
+            # La suite isola la cache con SYNC_VIDEO_CACHE_DIR: qui serve la
+            # cache della cartella temporanea, non quella dei test.
+            env.pop("SYNC_VIDEO_CACHE_DIR", None)
+            # pulisci.bat scrive la sonda in %TEMP%: su alcuni PC quella
+            # cartella non e' scrivibile, quindi ne diamo una temporanea.
+            appoggio = root / "temp"
+            appoggio.mkdir()
+            for variabile in ("TEMP", "TMP", "TMPDIR"):
+                env[variabile] = str(appoggio)
+            env["SYNC_VIDEO_NO_VENV"] = "1"
+            env["SYNC_VIDEO_NO_PYTHON_INSTALL"] = "1"
+            env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
+            esito = subprocess.run(
+                [
+                    "cmd.exe", "/c", str(root / "strumenti" / "pulisci.bat"),
+                    "--forza", "--no-pause",
+                ],
+                cwd=str(root),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=120,
+                check=False,
+                env=env,
+            )
+            self.assertEqual(esito.returncode, 0, esito.stdout + esito.stderr)
+            self.assertIn("Pulizia finita", esito.stdout)
+            self.assertFalse((lezione / "temp_slides").exists())
+            self.assertFalse(verify.exists())
+            self.assertEqual(list((lezione / ".cache").glob("*.tmp")), [])
+            self.assertEqual(list(ppt_pdf.glob("*.tmp")), [])
+            self.assertTrue((lezione / ".cache" / "slides_viva.json").is_file())
+            self.assertEqual((root / "presentazione.pdf").read_bytes(), b"pdf")
+            self.assertEqual((root / "podcast.m4a").read_bytes(), b"audio")
+            self.assertEqual((lezione / "presentazione.pdf").read_bytes(), b"pdf lezione")
+            self.assertEqual((lezione / "podcast.m4a").read_bytes(), b"audio lezione")
+            for nome in ("embedding_model", "huggingface", "whisper_openvino_small"):
+                self.assertTrue((cache / nome / "pesi.bin").is_file(), nome)
+            self.assertFalse((cache / "slides_orfano.json").exists())
+
+    @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
+    def test_esecuzione_pulisce_i_tmp_nella_cache_spostata(self) -> None:
+        """Cache spostata da .env: i .tmp si rimuovono anche li', i modelli no."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ignora = shutil.ignore_patterns(
+                "__pycache__", "*.pyc", ".ruff_cache", ".mypy_cache"
+            )
+            shutil.copytree(RADICE / "src", root / "src", ignore=ignora)
+            shutil.copytree(STRUMENTI, root / "strumenti", ignore=ignora)
+            (root / "requirements.txt").write_text("", encoding="utf-8")
+            (root / "presentazione.pdf").write_bytes(b"pdf")
+            (root / "podcast.m4a").write_bytes(b"audio")
+            spostata = root / "cache-spostata"
+            (spostata / "embedding_model").mkdir(parents=True)
+            (spostata / "embedding_model" / "pesi.bin").write_bytes(b"x" * 10)
+            (spostata / "slides_orfano.json").write_text("{}", encoding="utf-8")
+            (spostata / ".slides_x.1.2.tmp").write_bytes(b"tronc")
+            ppt_pdf = spostata / "ppt_pdf"
+            ppt_pdf.mkdir()
+            (ppt_pdf / ".presentazione.pdf.1.2.tmp").write_bytes(b"tronc")
+
+            env = os.environ.copy()
+            env["SYNC_VIDEO_CACHE_DIR"] = str(spostata)
+            appoggio = root / "temp"
+            appoggio.mkdir()
+            for variabile in ("TEMP", "TMP", "TMPDIR"):
+                env[variabile] = str(appoggio)
+            env["SYNC_VIDEO_NO_VENV"] = "1"
+            env["SYNC_VIDEO_NO_PYTHON_INSTALL"] = "1"
+            env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
+            esito = subprocess.run(
+                [
+                    "cmd.exe", "/c", str(root / "strumenti" / "pulisci.bat"),
+                    "--forza", "--no-pause",
+                ],
+                cwd=str(root),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=120,
+                check=False,
+                env=env,
+            )
+            self.assertEqual(esito.returncode, 0, esito.stdout + esito.stderr)
+            self.assertIn("Pulizia finita", esito.stdout)
+            self.assertEqual(list(spostata.glob("*.tmp")), [])
+            self.assertFalse(ppt_pdf.exists())
+            self.assertFalse((spostata / "slides_orfano.json").exists())
+            self.assertTrue((spostata / "embedding_model" / "pesi.bin").is_file())
 
 
 class TestWingetFFmpeg(unittest.TestCase):

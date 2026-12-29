@@ -213,6 +213,7 @@ from pipeline_inputs import (
     _parse_transcript_raw,
     find_audio_file,
     find_presentation_file,
+    trova_input_cartella,
 )
 from pipeline_report import SCHEMA_REPORT, TempiPerFase
 from pipeline_report import append_timing_history as _append_timing_history
@@ -878,7 +879,7 @@ def _allinea_la_copia_della_lezione(cartella: Path, scelto: Path, aggiorna: bool
         return False
     if aggiorna:
         try:
-            shutil.copy2(progetto, scelto)
+            _copia_file_atomica(progetto, scelto)
         except OSError as e:
             log.warning(
                 "   [Lezione] %s non aggiornato (%s): uso la copia della lezione.",
@@ -897,14 +898,88 @@ def _allinea_la_copia_della_lezione(cartella: Path, scelto: Path, aggiorna: bool
     return False
 
 
-def _riusa_cache_del_progetto(cartella: Path, audio: Path | None, pdf: Path | None) -> int:
+def _copia_file_atomica(sorgente: Path, destinazione: Path) -> None:
+    """Copia un file con temporaneo unico + ``os.replace``.
+
+    Un'interruzione a meta' non lascia un file troncato al posto giusto:
+    o c'e' la copia intera, o resta quella precedente. Solleva ``OSError``:
+    decide il chiamante se e' fatale (input della lezione) o no (cache).
+    """
+    temporaneo = (
+        destinazione.parent
+        / f".{destinazione.name}.{os.getpid()}.{threading.get_ident()}.tmp"
+    )
+    try:
+        destinazione.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(sorgente, temporaneo)
+        os.replace(temporaneo, destinazione)
+    except OSError:
+        with suppress(OSError):
+            temporaneo.unlink()
+        raise
+
+
+def _copia_atomica(sorgente: Path, destinazione: Path) -> bool:
+    """``_copia_file_atomica`` best-effort: True se la copia e' riuscita."""
+    try:
+        _copia_file_atomica(sorgente, destinazione)
+        return True
+    except OSError:
+        return False
+
+
+def _pdf_convertito_da_riusare(
+    pdf: Path, condivisa: Path, destinazione: Path
+) -> tuple[Path | None, int]:
+    """PDF gia' convertito per la stessa presentazione .ppt/.pptx.
+
+    La chiave OCR usa l'hash del PDF CONVERTITO, non del sorgente: senza portare
+    nella lezione anche il PDF convertito (e la sua marca MD5 del sorgente) la
+    cache OCR del progetto non veniva mai trovata. La marca viene riusata dal
+    convertitore della run, quindi la chiave coincidera'.
+    """
+    from ocr import _file_md5
+
+    try:
+        impronta = _file_md5(pdf)
+    except OSError:
+        return None, 0
+    nome_pdf = pdf.stem + ".pdf"
+    nome_marca = pdf.stem + ".src_md5"
+
+    def _cartella_valida(cartella: Path) -> bool:
+        try:
+            marca = (cartella / nome_marca).read_text(encoding="ascii").strip()
+        except (OSError, UnicodeError):
+            return False
+        return (cartella / nome_pdf).is_file() and marca.split("|", 1)[0] == impronta
+
+    destinazione_ppt = destinazione / "ppt_pdf"
+    if _cartella_valida(destinazione_ppt):
+        return destinazione_ppt / nome_pdf, 0
+    sorgente_ppt = condivisa / "ppt_pdf"
+    if not _cartella_valida(sorgente_ppt):
+        return None, 0
+    copiati = sum(
+        _copia_atomica(sorgente_ppt / nome, destinazione_ppt / nome)
+        for nome in (nome_pdf, nome_marca)
+    )
+    if not _cartella_valida(destinazione_ppt):
+        return None, copiati
+    return destinazione_ppt / nome_pdf, copiati
+
+
+def _riusa_cache_del_progetto(
+    cartella: Path, audio: Path | None, pdf: Path | None, args: Any = None
+) -> int:
     """Copia nella cache della lezione le voci gia' fatte per gli stessi input.
 
     L'audio e il PDF della lezione sono copie byte per byte di quelli del
     progetto, e le chiavi di cache contengono l'hash del CONTENUTO: le voci
     della cache del progetto valgono anche qui. Copia le trascrizioni
-    (circa l'80% del tempo di una run) e l'OCR delle slide. Best-effort: un
-    errore di copia lascia la lezione normale, che rifa' il lavoro come prima.
+    (circa l'80% del tempo di una run), l'OCR delle slide e le misure A/B
+    della presentazione corrente. Best-effort: un errore di copia lascia la
+    lezione normale, che rifa' il lavoro come prima.
     """
     condivisa = Path(_config.CACHE_DIR)
     destinazione = cartella / ".cache"
@@ -912,52 +987,200 @@ def _riusa_cache_del_progetto(cartella: Path, audio: Path | None, pdf: Path | No
         if not condivisa.is_dir() or condivisa.resolve() == destinazione.resolve():
             return 0
         patterns: list[str] = []
+        copiati_extra = 0
+        # La chiave A/B dipende anche dalle slide: senza `args` non si sa
+        # quale presentazione sia quella corrente, quindi non si copia nulla
+        # di A/B (meglio rifare la misura che riusarne una di un altro deck).
+        chiave_slide: str | None = None
+        if pdf is not None:
+            pdf_per_hash: Path | None = pdf
+            if pdf.suffix.lower() in PRESENTATION_SUFFIXES:
+                pdf_per_hash, copiati_extra = _pdf_convertito_da_riusare(
+                    pdf, condivisa, destinazione
+                )
+            if pdf_per_hash is not None:
+                hash_pdf = _file_hash(pdf_per_hash)
+                patterns.append(f"slides_{hash_pdf[:12]}_*.json")
+                if args is not None:
+                    try:
+                        chiave_slide = _cache_key_slides(hash_pdf, args.dpi, args.lang)
+                    except (AttributeError, TypeError, ValueError):
+                        chiave_slide = None
         if audio is not None:
             hash_audio = _file_hash(audio)[:12]
-            patterns += [f"transcript_{hash_audio}_*.json", f"beamab_*_{hash_audio}*.json"]
-        if pdf is not None:
-            hash_pdf = _file_hash(pdf)[:12]
-            patterns.append(f"slides_{hash_pdf}_*.json")
+            patterns.append(f"transcript_{hash_audio}_*.json")
+            if chiave_slide is not None:
+                patterns.append(f"beamab_{chiave_slide}_{hash_audio}*.json")
         sorgenti = [p for pattern in patterns for p in condivisa.glob(pattern)]
     except OSError:
         return 0
-    copiati = 0
+    copiati = copiati_extra
     for sorgente in sorgenti:
         try:
             if not sorgente.is_file():
                 continue
             if (destinazione / sorgente.name).exists():
                 continue
-            destinazione.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(sorgente, destinazione / sorgente.name)
         except OSError:
             continue
-        copiati += 1
+        if _copia_atomica(sorgente, destinazione / sorgente.name):
+            copiati += 1
     return copiati
 
 
-def _avvisa_vecchie_trascrizioni(cartella: Path, audio: Path) -> None:
-    """Avvisa se l'audio aggiornato lascia in cache trascrizioni del vecchio audio.
+def _rimuovi_vecchie_trascrizioni(cartella: Path, audio: Path) -> None:
+    """Rimuove dalla cache della lezione le voci del vecchio audio.
 
-    Con ``--aggiorna-input`` l'audio cambia contenuto: le voci del vecchio
-    audio restano nella cache della lezione (la pulizia delle lezioni non
-    rimuove gli orfani) e occupano spazio senza poter essere riusate.
+    Con ``--aggiorna-input`` l'audio cambia contenuto: trascrizioni e misure
+    A/B del vecchio audio occupano spazio e non possono essere riusate. La
+    pulizia delle lezioni non rimuove gli orfani, quindi si cancellano qui.
     """
     try:
         nuovo = _file_hash(audio)[:12]
-        vecchie = [
-            p
-            for p in (cartella / ".cache").glob("transcript_*.json")
-            if not p.name.startswith(f"transcript_{nuovo}_")
-        ]
+        voci = list((cartella / ".cache").glob("*.json"))
     except OSError:
         return
-    if vecchie:
-        log.warning(
-            "   [Lezione] L'audio e' cambiato: restano %d trascrizioni del vecchio "
-            "audio nella cache della lezione. Occupano spazio e non verranno usate.",
-            len(vecchie),
+    vecchie: list[Path] = []
+    for voce in voci:
+        nome = voce.name
+        if nome.startswith("transcript_"):
+            if not nome.startswith(f"transcript_{nuovo}_"):
+                vecchie.append(voce)
+        elif nome.startswith("beamab_"):
+            # Nome: beamab_<chiave slide>_<hash audio>_<altri campi>.json
+            trovati = re.findall(r"_([0-9a-f]{12})(?=[_.])", nome)
+            if not trovati or trovati[-1] != nuovo:
+                vecchie.append(voce)
+    rimosse = 0
+    for voce in vecchie:
+        try:
+            voce.unlink()
+            rimosse += 1
+        except OSError:
+            continue
+    if rimosse:
+        log.info(
+            "   [Lezione] Rimosse %d voci del vecchio audio dalla cache della lezione.",
+            rimosse,
         )
+    fallite = len(vecchie) - rimosse
+    if fallite:
+        log.warning(
+            "   [Lezione] Non ho potuto rimuovere %d voci del vecchio audio "
+            "dalla cache della lezione.",
+            fallite,
+        )
+
+
+def _trova_input_cartella(directory: Path) -> tuple[Path | None, Path | None, str]:
+    """``trova_input_cartella`` con i nomi di main.py (patchabili dai test)."""
+    return trova_input_cartella(
+        directory, presentazione=find_presentation_file, audio=find_audio_file
+    )
+
+
+def _chiavi_cache_attive(
+    pdf_qui: Path, audio_qui: Path, args: Any, cache_dir: Path
+) -> set[str]:
+    """Chiavi di cache VIVE per questa coppia presentazione+audio.
+
+    Usata da ``--clean-cache`` per la cartella corrente e, con gli input di
+    ogni lezione, per ``lezioni/NOME/.cache``: senza queste chiavi la pulizia
+    cancellava trascrizione e OCR come orfani.
+    """
+    if pdf_qui.suffix.lower() in PRESENTATION_SUFFIXES:
+        # La run vera converte PRIMA e fa l'hash del PDF convertito: hashare
+        # il .pptx dava una chiave che non esiste, e la cache OCR viva veniva
+        # cancellata come orfana. La conversione e' gia' in cache, quindi
+        # costa poco.
+        try:
+            pdf_qui = convert_presentation_to_pdf(
+                pdf_qui,
+                cache_dir / "ppt_pdf",
+                fallback_senza_grafica=args.fallback_senza_grafica,
+            )
+        except RuntimeError as e:
+            if "SENZA grafica" not in str(e):
+                raise
+            # --clean-cache non produce un video: serve solo l'hash del PDF
+            # per riconoscere le cache vive. Usare il degradato gia' in cache
+            # non e' una scelta di qualita', e non deve trasformarsi in una
+            # pulizia TOTALE con la scusa "non trovo i materiali".
+            pdf_qui = convert_presentation_to_pdf(
+                pdf_qui, cache_dir / "ppt_pdf", fallback_senza_grafica=True
+            )
+    chiave_slide = _cache_key_slides(_file_hash(pdf_qui), args.dpi, args.lang)
+    hash_audio = _file_hash(audio_qui)
+    # `--clean-cache` torna PRIMA di bootstrap/machine_setup, quindi qui non
+    # si sa ancora quale motore/device la run usera': auto puo' passare da
+    # cpu/int8 a cuda/float16 (o a OpenVINO), e la chiave di trascrizione
+    # cambia di conseguenza. Si conservano tutte le trascrizioni di QUESTO
+    # audio, qualunque sia il decodificatore che le ha prodotte (il prefisso
+    # contiene l'hash del contenuto, non i parametri).
+    return {
+        chiave_slide,
+        *(
+            p.stem
+            for p in cache_dir.glob(f"transcript_{hash_audio[:12]}_*.json")
+        ),
+        _transcript_cache_key(hash_audio, args),
+        # La cache delle zone cieche rilette e' VIVA quanto le altre: senza
+        # questa chiave `--clean-cache` la cancellava e la run dopo
+        # ritrascriveva le zone (~25s l'una) da zero.
+        _transcript_cache_key(hash_audio, args) + "_gap",
+        _transcript_cache_key(hash_audio, args, beam=DEFAULT_WHISPER_BEAM_ACCURATE),
+        _beam_ab_cache_key(chiave_slide, hash_audio, args),
+        # La chiave A/B viene ricalcolata con gli args RAW, prima di
+        # machine_setup: transcriber/device risolti dopo non sono gli stessi.
+        # Senza questo glob `--clean-cache` cancellava la misura A/B della run
+        # vera come "orfana".
+        *(
+            p.stem
+            for p in cache_dir.glob(f"beamab_*_{hash_audio[:12]}*.json")
+        ),
+    }
+
+
+def _presentazione_di_ripiego(cartella_corrente: Path) -> Path | None:
+    """Presentazione dal progetto quando manca nella cartella della lezione.
+
+    Annota il ripiego a debug: e' un caso raro, ma senza riga non si capisce
+    quale presentazione ha scelto ``--clean-cache``.
+    """
+    trovato, _, _ = _trova_input_cartella(BASE_DIR)
+    if trovato is not None and cartella_corrente != BASE_DIR:
+        log.debug(
+            "   Presentazione non trovata in %s: uso quella del progetto (%s).",
+            cartella_corrente,
+            trovato.name,
+        )
+    return trovato
+
+
+def _chiavi_e_motivo_lezione(
+    lezione: Path, cache_lezione: Path, args: Any
+) -> tuple[set[str], str]:
+    """Chiavi vive della lezione e motivo leggibile se non si ricavano."""
+    try:
+        pdf_qui, audio_qui, motivo = _trova_input_cartella(lezione)
+        if pdf_qui is None or audio_qui is None:
+            return set(), motivo
+        if not pdf_qui.exists() or not audio_qui.exists():
+            return set(), "i file di input della lezione"
+        return _chiavi_cache_attive(pdf_qui, audio_qui, args, cache_lezione), ""
+    except (OSError, TypeError, ValueError, AttributeError, RuntimeError):
+        return set(), "i file di input della lezione"
+
+
+def _chiavi_cache_lezione(lezione: Path, cache_lezione: Path, args: Any) -> set[str]:
+    """Chiavi vive di una lezione, ricavate dai SUOI input.
+
+    Set vuoto se gli input mancano o non si leggono: il chiamante torna alla
+    pulizia senza orfani, perche' con chiavi vuote cancellerebbe tutte le
+    cache di contenuto della lezione.
+    """
+    chiavi, _ = _chiavi_e_motivo_lezione(lezione, cache_lezione, args)
+    return chiavi
 
 
 def _prepara_cartella_lezione(args: Any) -> None:
@@ -971,9 +1194,22 @@ def _prepara_cartella_lezione(args: Any) -> None:
     cartella = getattr(args, "lezione_dir", None)
     if cartella is None:
         return
+    # Comandi di sola ispezione o manutenzione globale: non devono creare
+    # cartelle ne' copiare input nella lezione (prima --cache-du e
+    # --indice-lezioni con --lezione creavano lezioni/* e copiavano i file).
+    if any(
+        getattr(args, flag, False)
+        for flag in ("cache_du", "indice_lezioni", "pulisci_backup", "frozen_report", "annulla_fix")
+    ):
+        return
     cartella = Path(cartella)
     cartella.mkdir(parents=True, exist_ok=True)
     aggiorna = bool(getattr(args, "aggiorna_input", False))
+    # Un input scelto esplicitamente (--pdf/--audio) non va confrontato con
+    # l'omonimo del progetto: e' un altro file, e --aggiorna-input non deve
+    # sostituirlo con quello della radice.
+    pdf_esplicito = Path(args.pdf) != cartella / DEFAULT_PDF
+    audio_esplicito = bool(args.audio)
 
     def _copia(sorgente: Path) -> Path:
         destinazione = cartella / sorgente.name
@@ -982,10 +1218,28 @@ def _prepara_cartella_lezione(args: Any) -> None:
         if destinazione.exists():
             if not aggiorna or _stessa_copia(sorgente, destinazione):
                 return destinazione
-            shutil.copy2(sorgente, destinazione)
+            try:
+                _copia_file_atomica(sorgente, destinazione)
+            except OSError as e:
+                log.error(
+                    "   [Lezione] Non posso aggiornare %s in %s: %s",
+                    destinazione.name,
+                    cartella,
+                    e,
+                )
+                raise SystemExit(1) from e
             log.info("   [Lezione] Aggiornato %s nella lezione", sorgente.name)
             return destinazione
-        shutil.copy2(sorgente, destinazione)
+        try:
+            _copia_file_atomica(sorgente, destinazione)
+        except OSError as e:
+            log.error(
+                "   [Lezione] Non posso copiare %s in %s: %s",
+                sorgente.name,
+                cartella,
+                e,
+            )
+            raise SystemExit(1) from e
         log.info("   [Lezione] Copiato %s in %s", sorgente.name, cartella.name)
         return destinazione
 
@@ -994,14 +1248,15 @@ def _prepara_cartella_lezione(args: Any) -> None:
         pdf_scelto = _copia(pdf_path)
         args.pdf_path = pdf_scelto
         args.pdf = str(pdf_scelto)
-    else:
+    elif not pdf_esplicito:
         # Default della lezione mancante: cerca nella cartella del progetto.
         sorgente = find_presentation_file(BASE_DIR)
         if sorgente is not None:
             pdf_scelto = _copia(sorgente)
             args.pdf_path = pdf_scelto
             args.pdf = str(pdf_scelto)
-    _allinea_la_copia_della_lezione(cartella, Path(args.pdf_path), aggiorna)
+    if not pdf_esplicito:
+        _allinea_la_copia_della_lezione(cartella, Path(args.pdf_path), aggiorna)
     pdf_della_lezione = Path(args.pdf_path) if Path(args.pdf_path).is_file() else None
 
     if args.audio:
@@ -1016,14 +1271,14 @@ def _prepara_cartella_lezione(args: Any) -> None:
             trovato_audio = find_audio_file(BASE_DIR)
         if trovato_audio is not None:
             args.audio = str(_copia(trovato_audio))
-    if args.audio:
+    if args.audio and not audio_esplicito:
         aggiornato = _allinea_la_copia_della_lezione(cartella, Path(args.audio), aggiorna)
         if aggiornato:
-            _avvisa_vecchie_trascrizioni(cartella, Path(args.audio))
+            _rimuovi_vecchie_trascrizioni(cartella, Path(args.audio))
     # Fuori dal blocco audio: anche una lezione senza audio puo' riusare
     # l'OCR delle stesse slide.
     riusate = _riusa_cache_del_progetto(
-        cartella, Path(args.audio) if args.audio else None, pdf_della_lezione
+        cartella, Path(args.audio) if args.audio else None, pdf_della_lezione, args
     )
     if riusate:
         log.info(
@@ -4654,6 +4909,7 @@ def _main_impl(argv: list | None = None) -> None:
         # input non si trovano, o non sono leggibili, si torna al comporta-
         # mento di prima (pulizia piena), perche' una pulizia parziale
         # silenziosa e' peggio di una pulizia intera dichiarata.
+        motivo_pulizia = "la presentazione e il podcast"
         attive: set[str] = set()
         try:
             pdf_qui = args.pdf_path
@@ -4665,71 +4921,24 @@ def _main_impl(argv: list | None = None) -> None:
                     pdf_qui.with_suffix(ext) for ext in (".pptx", ".ppt", ".pdf")
                 ]
                 pdf_qui = next((p for p in alternate if p.exists()), pdf_qui)
+            cartella_corrente = getattr(args, "lezione_dir", None) or BASE_DIR
+            pdf_cartella, audio_cartella, motivo_cartella = _trova_input_cartella(
+                cartella_corrente
+            )
             if not pdf_qui.exists() and args.pdf == DEFAULT_PDF:
-                trovato = find_presentation_file(BASE_DIR)
-                if trovato is not None:
-                    pdf_qui = trovato
+                if pdf_cartella is not None:
+                    pdf_qui = pdf_cartella
+                else:
+                    pdf_qui = _presentazione_di_ripiego(cartella_corrente) or pdf_qui
             audio_qui: Path | None = Path(args.audio) if args.audio else None
             if audio_qui is None:
-                audio_qui = find_audio_file(getattr(args, "lezione_dir", None) or BASE_DIR)
+                audio_qui = audio_cartella
             elif not audio_qui.is_absolute():
                 audio_qui = BASE_DIR / audio_qui
             if pdf_qui.exists() and audio_qui is not None and audio_qui.exists():
-                if pdf_qui.suffix.lower() in PRESENTATION_SUFFIXES:
-                    # La run vera converte PRIMA e fa l'hash del PDF convertito:
-                    # hashare il .pptx dava una chiave che non esiste, e la
-                    # cache OCR viva veniva cancellata come orfana. La
-                    # conversione e' gia' in cache, quindi costa poco.
-                    try:
-                        pdf_qui = convert_presentation_to_pdf(
-                            pdf_qui,
-                            CACHE_DIR / "ppt_pdf",
-                            fallback_senza_grafica=args.fallback_senza_grafica,
-                        )
-                    except RuntimeError as e:
-                        if "SENZA grafica" not in str(e):
-                            raise
-                        # --clean-cache non produce un video: serve solo
-                        # l'hash del PDF per riconoscere le cache vive. Usare
-                        # il degradato gia' in cache non e' una scelta di
-                        # qualita', e non deve trasformarsi in una pulizia
-                        # TOTALE con la scusa "non trovo i materiali".
-                        pdf_qui = convert_presentation_to_pdf(
-                            pdf_qui, CACHE_DIR / "ppt_pdf", fallback_senza_grafica=True
-                        )
-                chiave_slide = _cache_key_slides(_file_hash(pdf_qui), args.dpi, args.lang)
-                hash_audio = _file_hash(audio_qui)
-                # `--clean-cache` torna PRIMA di bootstrap/machine_setup, quindi
-                # qui non si sa ancora quale motore/device la run usera': auto
-                # puo' passare da cpu/int8 a cuda/float16 (o a OpenVINO), e la
-                # chiave di trascrizione cambia di conseguenza. Senza questo,
-                # la cache VIVA della run precedente veniva cancellata come
-                # orfana e il messaggio diceva il contrario. Si conservano
-                # tutte le trascrizioni di QUESTO audio, qualunque sia il
-                # decodifice che le ha prodotte (il prefisso contiene l'hash
-                # del contenuto, non i parametri).
-                attive = {
-                    chiave_slide,
-                    *(
-                        p.stem
-                        for p in CACHE_DIR.glob(f"transcript_{hash_audio[:12]}_*.json")
-                    ),
-                    _transcript_cache_key(hash_audio, args),
-                    # La cache delle zone cieche rilette e' VIVA quanto le altre:
-                    # senza questa chiave `--clean-cache` la cancellava e la run
-                    # dopo ritrascriveva le zone (~25s l'una) da zero.
-                    _transcript_cache_key(hash_audio, args) + "_gap",
-                    _transcript_cache_key(hash_audio, args, beam=DEFAULT_WHISPER_BEAM_ACCURATE),
-                    _beam_ab_cache_key(chiave_slide, hash_audio, args),
-                    # La chiave A/B viene ricalcolata con gli args RAW, prima di
-                    # machine_setup: transcriber/device risolti dopo non sono
-                    # gli stessi. Senza questo glob `--clean-cache` cancellava
-                    # la misura A/B della run vera come "orfana".
-                    *(
-                        p.stem
-                        for p in CACHE_DIR.glob(f"beamab_*_{hash_audio[:12]}*.json")
-                    ),
-                }
+                attive = _chiavi_cache_attive(pdf_qui, audio_qui, args, CACHE_DIR)
+            elif motivo_cartella:
+                motivo_pulizia = motivo_cartella
         except (OSError, TypeError, ValueError, AttributeError, RuntimeError):
             # Nessun converter installato: `--clean-cache` non deve morire con
             # un traceback, torna alla pulizia piena come prima del batch 22.
@@ -4739,9 +4948,10 @@ def _main_impl(argv: list | None = None) -> None:
             # pulizia diventa TOTALE. Va detto prima, non scoperto dopo (la run
             # successiva rifa' OCR e Whisper: minuti).
             log.warning(
-                "   Pulizia piena: in questa cartella non trovo la presentazione e il "
-                "podcast, quindi non posso riconoscere le cache di questi materiali. "
-                "Cancello tutte le cache di contenuto (modelli esclusi)."
+                "   Pulizia piena: in questa cartella non trovo %s, quindi non posso "
+                "riconoscere le cache di questi materiali. Cancello tutte le cache "
+                "di contenuto (modelli esclusi).",
+                motivo_pulizia,
             )
         esito = clean_cache(
             CACHE_DIR,
@@ -4759,12 +4969,36 @@ def _main_impl(argv: list | None = None) -> None:
         if attive:
             log.info("   Cache dei materiali in questa cartella conservata (%d chiavi).", len(attive))
         # Anche le cache delle lezioni (lezioni/NOME/.cache): sono separate e
-        # crescono a ogni --lezione. Niente orfani: li' `active_keys` sarebbe
-        # vuoto e la pulizia cancellerebbe trascrizione e OCR di ogni lezione.
+        # crescono a ogni --lezione. Orfani rimossi usando gli input di ogni
+        # lezione; se mancano, si tengono tutte le sue cache di contenuto.
         for nome, cache_lezione in lezioni_cache_dirs(BASE_DIR):
-            esito_lezione = clean_cache(
-                cache_lezione, include_models=False, clean_orphans=False
+            # Con --lezione la cache di QUESTA lezione e' gia' stata pulita
+            # sopra: ripeterla stampava due volte la stessa riga.
+            if cache_lezione.resolve() == Path(CACHE_DIR).resolve():
+                continue
+            # Anche gli orfani, ma con le chiavi vive ricavate dagli input
+            # DELLA lezione: senza chiavi la pulizia cancellerebbe la sua
+            # trascrizione e il suo OCR. Input non trovati -> si torna alla
+            # pulizia senza orfani, come prima.
+            chiavi_lezione, motivo_lezione = _chiavi_e_motivo_lezione(
+                BASE_DIR / "lezioni" / nome, cache_lezione, args
             )
+            if chiavi_lezione:
+                esito_lezione = clean_cache(
+                    cache_lezione, include_models=False, active_keys=chiavi_lezione
+                )
+            else:
+                esito_lezione = clean_cache(
+                    cache_lezione, include_models=False, clean_orphans=False
+                )
+                # Non e' un errore: senza gli input non si distinguono le voci
+                # vive dagli orfani, quindi la cache di contenuto si tiene.
+                log.info(
+                    "   Lezione %s: non trovo %s, la sua cache di contenuto "
+                    "resta intatta.",
+                    nome,
+                    motivo_lezione,
+                )
             log.info(
                 "   Lezione %s: %s", nome, descrizione_pulizia_cache(esito_lezione)
             )

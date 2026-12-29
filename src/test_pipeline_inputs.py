@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pipeline_inputs import _parse_transcript_raw
+from pipeline_inputs import _parse_transcript_raw, trova_input_cartella
 
 
 class TestParseTranscriptRaw(unittest.TestCase):
@@ -53,6 +53,72 @@ class TestParseTranscriptRaw(unittest.TestCase):
             raw = Path(tmp) / "transcript_raw.txt"
             raw.mkdir()
             self.assertIsNone(_parse_transcript_raw(raw))
+
+
+class TestTrovaInputCartella(unittest.TestCase):
+    """Il motivo leggibile quando un input manca (usato da --clean-cache)."""
+
+    def test_mancano_entrambi(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pdf, audio, motivo = trova_input_cartella(Path(tmp))
+        self.assertIsNone(pdf)
+        self.assertIsNone(audio)
+        self.assertEqual(motivo, "la presentazione e il podcast")
+
+    def test_manca_la_presentazione(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "podcast.m4a").write_bytes(b"audio finto")
+            pdf, audio, motivo = trova_input_cartella(base)
+        self.assertIsNone(pdf)
+        self.assertEqual(audio, base / "podcast.m4a")
+        self.assertEqual(motivo, "la presentazione")
+
+    def test_manca_il_podcast(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "presentazione.pdf").write_bytes(b"%PDF finto")
+            pdf, audio, motivo = trova_input_cartella(base)
+        self.assertEqual(pdf, base / "presentazione.pdf")
+        self.assertIsNone(audio)
+        self.assertEqual(motivo, "il podcast")
+
+    def test_entrambi_presenti_senza_motivo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "presentazione.pdf").write_bytes(b"%PDF finto")
+            (base / "podcast.m4a").write_bytes(b"audio finto")
+            pdf, audio, motivo = trova_input_cartella(base)
+        self.assertEqual(pdf, base / "presentazione.pdf")
+        self.assertEqual(audio, base / "podcast.m4a")
+        self.assertEqual(motivo, "")
+
+    def test_callback_personalizzati_sostituiscono_i_ricercatori(self) -> None:
+        # main.py passa i propri riferimenti a find_presentation_file e
+        # find_audio_file, cosi' i mock sui suoi nomi valgono ancora.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            finto_pdf = base / "scelto.pdf"
+            finto_audio = base / "scelto.m4a"
+            (base / "presentazione.pdf").write_bytes(b"%PDF finto")
+            (base / "podcast.m4a").write_bytes(b"audio finto")
+            ricevute: list[Path] = []
+
+            def _pdf(directory: Path) -> Path:
+                ricevute.append(directory)
+                return finto_pdf
+
+            def _audio(directory: Path) -> Path:
+                ricevute.append(directory)
+                return finto_audio
+
+            pdf, audio, motivo = trova_input_cartella(
+                base, presentazione=_pdf, audio=_audio
+            )
+        self.assertEqual(pdf, finto_pdf)
+        self.assertEqual(audio, finto_audio)
+        self.assertEqual(motivo, "")
+        self.assertEqual(ricevute, [base, base])
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ from __future__ import annotations
 import contextlib
 import math
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 from chunks import Word
@@ -92,6 +93,33 @@ def find_presentation_file(directory: Path) -> Path | None:
             if f.name.lower() == nome:
                 return f
     return max(files, key=_mtime_legibile)
+
+
+def trova_input_cartella(
+    directory: Path,
+    *,
+    presentazione: Callable[[Path], Path | None] | None = None,
+    audio: Callable[[Path], Path | None] | None = None,
+) -> tuple[Path | None, Path | None, str]:
+    """Presentazione e audio di una cartella (progetto o lezione).
+
+    Unico punto per la ricerca dei due input: ``--clean-cache`` la usa sia
+    sulla cartella corrente sia su ``lezioni/NOME``. Il terzo valore e' il
+    motivo leggibile quando un input manca (stringa vuota se ci sono
+    entrambi). ``presentazione``/``audio`` permettono a main.py di passare i
+    propri riferimenti, cosi' i mock sui suoi nomi continuano a funzionare.
+    """
+    trova_pdf = presentazione or find_presentation_file
+    trova_audio = audio or find_audio_file
+    pdf_qui = trova_pdf(directory)
+    audio_qui = trova_audio(directory)
+    if pdf_qui is None and audio_qui is None:
+        return None, None, "la presentazione e il podcast"
+    if pdf_qui is None:
+        return None, audio_qui, "la presentazione"
+    if audio_qui is None:
+        return pdf_qui, None, "il podcast"
+    return pdf_qui, audio_qui, ""
 
 
 def _parse_transcript_raw(raw_path: Path) -> list[Word] | None:

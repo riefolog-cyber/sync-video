@@ -6,7 +6,10 @@ rem  Cancella solo cose che il programma ricrea da solo:
 rem    - cache: il contenuto di .cache TRANNE i modelli ML (embedding_model,
 rem      huggingface, whisper_openvino_*), piu' .mypy_cache, .ruff_cache,
 rem      __pycache__, *.pyc
-rem    - temp_slides (i PNG delle slide estratti durante la run)
+rem    - temp_slides (i PNG delle slide estratti durante la run), anche nelle
+rem      cartelle di lezioni/*\temp_slides, i frame di verifica delle lezioni
+rem      (lezioni/*\.cache\verify_frames) e i file .tmp rimasti nelle cache
+rem      delle lezioni (lezioni/*\.cache e lezioni/*\.cache\ppt_pdf)
 rem    - prodotti della run: video_finale.*, riepilogo.html, riepilogo.json, *.log,
 rem      diagnostica-*.zip, .analysis_frames, .analysis_refs
 rem
@@ -75,7 +78,9 @@ echo.
 echo Verranno cancellati, se presenti:
 echo   contenuto di .cache TRANNE i modelli ML (embedding_model, huggingface,
 echo   whisper_openvino_*), piu' .mypy_cache, .ruff_cache, __pycache__, *.pyc
-echo   PNG delle slide in temp_slides
+echo   PNG delle slide in temp_slides (anche lezioni\*\temp_slides) e
+echo   frame di verifica delle lezioni (lezioni\*\.cache\verify_frames),
+echo   file .tmp rimasti in lezioni\*\.cache
 echo   video_finale.mp4, video_finale.srt, video_finale.vtt,
 echo   video_finale.capitoli.txt, riepilogo.html, riepilogo.json, *.log,
 echo   diagnostica-* (zip e cartelle rimaste), .analysis_frames, .analysis_refs
@@ -123,6 +128,20 @@ if errorlevel 1 (
     echo   ERRORE: pulizia della cache non riuscita
     set "ERRORI=1"
 )
+rem Temporanei di copia atomica anche nella cache del progetto, che puo'
+rem essere spostata da .env: se la pulizia Python non li ha tolti, si
+rem cancellano qui.
+for %%C in ("!CACHE_REALE!" "!CACHE_REALE!\ppt_pdf") do (
+    if exist "%%~C\*.tmp" (
+        del /q /f "%%~C\*.tmp" 2>NUL
+        if errorlevel 1 (
+            echo   NON rimossi %%~C\*.tmp
+            set "ERRORI=1"
+        ) else (
+            echo   rimossi %%~C\*.tmp
+        )
+    )
+)
 rem rd /s /q non chiede conferma: la domanda e' gia' stata fatta sopra.
 rem Controllare ERRORLEVEL: un file bloccato lasciava la cartella li'
 rem mentre il messaggio diceva "rimossa", e l'uscita era 0.
@@ -134,6 +153,34 @@ for %%D in (".mypy_cache" ".ruff_cache" "src\.mypy_cache" "__pycache__" "temp_sl
             set "ERRORI=1"
         ) else (
             echo   rimossa %%~D
+        )
+    )
+)
+rem Stesse cartelle dentro ogni lezione: le temp_slides e i frame di verifica
+rem della lezione vivono sotto lezioni\NOME e la pulizia della cache qui sopra
+rem (sulla sola cache del progetto) non li vedeva.
+if exist "lezioni" for /d %%L in ("lezioni\*") do (
+    for %%D in ("%%~L\temp_slides" "%%~L\.cache\verify_frames") do (
+        if exist "%%~D" (
+            rd /s /q "%%~D" 2>NUL
+            if errorlevel 1 (
+                echo   NON rimossa %%~D
+                set "ERRORI=1"
+            ) else (
+                echo   rimossa %%~D
+            )
+        )
+    )
+    rem Temporanei di copia atomica rimasti dopo un'interruzione.
+    for %%C in ("%%~L\.cache" "%%~L\.cache\ppt_pdf") do (
+        if exist "%%~C\*.tmp" (
+            del /q /f "%%~C\*.tmp" 2>NUL
+            if errorlevel 1 (
+                echo   NON rimossi %%~C\*.tmp
+                set "ERRORI=1"
+            ) else (
+                echo   rimossi %%~C\*.tmp
+            )
         )
     )
 )

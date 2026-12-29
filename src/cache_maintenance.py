@@ -168,16 +168,21 @@ def lezioni_cache_dirs(base_dir: Path) -> list[tuple[str, Path]]:
     """Nome e cache di ogni lezione che ne ha una (``lezioni/<nome>/.cache``)."""
     radice = Path(base_dir) / "lezioni"
     try:
-        voci = sorted(radice.iterdir(), key=lambda p: p.name)
+        voci = sorted(radice.iterdir(), key=lambda p: p.name.lower())
     except OSError:
         return []
     cache_delle_lezioni: list[tuple[str, Path]] = []
     for voce in voci:
+        # Stesse regole di `lezioni.elenca`: niente cartelle nascoste ne'
+        # collegamenti. La cache della lezione non deve essere un link (seguirlo
+        # farebbe misurare o pulire una cartella che non e' sua).
+        if voce.name.startswith("."):
+            continue
         # `is_dir`/`is_symlink` non sollevano: su un errore rispondono False.
         if voce.is_symlink() or not voce.is_dir():
             continue
         cache = voce / ".cache"
-        if cache.is_dir():
+        if cache.is_dir() and not _e_link(cache):
             cache_delle_lezioni.append((voce.name, cache))
     return cache_delle_lezioni
 
