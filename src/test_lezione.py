@@ -452,10 +452,6 @@ class TestPreparazioneLezione(unittest.TestCase):
                     self.assertLogs("slide2video", level="INFO"),
                 ):
                     args = config.parse_args(["--lezione", "storia"])
-                    # Nome della chiave A/B corto: su Windows la cartella
-                    # temporanea della CI e' lunga e il nome di default
-                    # supererebbe il limite di 260 caratteri del percorso.
-                    args.openvino_model_dir = ""
                     hash_audio = main._file_hash(audio)
                     chiave_slide = main._cache_key_slides(
                         main._file_hash(pdf), args.dpi, args.lang
@@ -470,7 +466,6 @@ class TestPreparazioneLezione(unittest.TestCase):
                     args_altro = config.parse_args(
                         ["--lezione", "storia", "--semantic-model", "altro-modello"]
                     )
-                    args_altro.openvino_model_dir = ""
                     nome_stesso_deck = (
                         main._beam_ab_cache_key(chiave_slide, hash_audio, args_altro)
                         + ".json"

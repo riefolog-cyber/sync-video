@@ -109,6 +109,51 @@ class TestRiepilogoCondivisibile(unittest.TestCase):
         self.assertIn("sorgenti e nomi dei file omessi", pagina)
         self.assertIn("slide 2: annunciata a 1m00s", pagina)
 
+    def test_omette_percorsi_windows_e_titoli_anche_con_nome_utente(self) -> None:
+        # Percorsi Windows con nome utente, titoli e correzioni non devono
+        # comparire nella copia condivisibile (mentre restano in quella normale).
+        report = _report(
+            sorgenti={
+                "pdf": "C:\\Users\\Mario Rossi\\Desktop\\corso\\presentazione.pdf",
+                "audio": "C:\\Users\\Mario Rossi\\Desktop\\corso\\podcast.m4a",
+            },
+            correzioni_nomi=["Giovanni -> Gianni"],
+            pagine_mai_discusse=[
+                {"slide": 3, "somiglianza": 0.1, "titolo": "Piano riservato 2027"}
+            ],
+            anchors={
+                "transitions": 1,
+                "anchored": 1,
+                "unanchored_slides": [],
+                "mentions_off": [
+                    {
+                        "slide": 2,
+                        "mention": 60.0,
+                        "declared": 75.0,
+                        "preview": "C:\\Users\\Mario Rossi\\.cache\\review\\frame_2.png",
+                    }
+                ],
+            },
+        )
+        condiviso = riepilogo.riepilogo_html(
+            report, "lezione_privata.mp4", condiviso=True
+        )
+        normale = riepilogo.riepilogo_html(report, "lezione_privata.mp4")
+        for privato in (
+            "Mario Rossi",
+            "C:\\Users",
+            "presentazione.pdf",
+            "podcast.m4a",
+            "Giovanni",
+            "Gianni",
+            "Piano riservato 2027",
+            "frame_2.png",
+            "lezione_privata.mp4",
+        ):
+            self.assertNotIn(privato, condiviso)
+        self.assertIn("Mario Rossi", normale)
+        self.assertIn("Piano riservato 2027", normale)
+
     def test_scrive_un_file_separato(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

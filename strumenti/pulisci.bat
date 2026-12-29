@@ -11,8 +11,9 @@ rem      cartelle di lezioni/*\temp_slides, i frame di verifica delle lezioni
 rem      (lezioni/*\.cache\verify_frames) e i file .tmp rimasti nella cache del
 rem      progetto (anche spostata da .env) e nelle cache delle lezioni
 rem      (lezioni/*\.cache e lezioni/*\.cache\ppt_pdf)
-rem    - prodotti della run: video_finale.*, riepilogo.html, riepilogo.json, *.log,
-rem      diagnostica-*.zip, .analysis_frames, .analysis_refs
+rem    - prodotti della run: video_finale.* (anche anteprime.png), riepilogo.html,
+rem      riepilogo_condiviso.html, riepilogo.json, *.log, diagnostica-*.zip,
+rem      .analysis_frames, .analysis_refs
 rem
 rem  NON tocca, per scelta esplicita:
 rem    - i modelli ML in .cache (2,6 GB da riscaricare): si tolgono SOLO con
@@ -30,7 +31,8 @@ rem
 rem  Uso:
 rem    pulisci.bat              mostra cosa cancella e chiede conferma
 rem    pulisci.bat --forza      cancella senza chiedere
-rem    pulisci.bat --modelli    rimuove anche i modelli ML (GB di re-download)
+rem    pulisci.bat --modelli    rimuove anche i modelli ML (GB di re-download);
+rem                            chiede una conferma dedicata [s/N]
 rem    pulisci.bat --no-pause   non fermarsi alla fine (automazione)
 rem
 rem  NOTA: mantenere questo file in SOLO ASCII. I caratteri accentati
@@ -84,7 +86,8 @@ echo   frame di verifica delle lezioni (lezioni\*\.cache\verify_frames),
 echo   file .tmp rimasti nella cache del progetto (anche spostata da .env)
 echo   e in lezioni\*\.cache
 echo   video_finale.mp4, video_finale.srt, video_finale.vtt,
-echo   video_finale.capitoli.txt, riepilogo.html, riepilogo.json, *.log,
+echo   video_finale.capitoli.txt, video_finale.anteprime.png,
+echo   riepilogo.html, riepilogo_condiviso.html, riepilogo.json, *.log,
 echo   diagnostica-* (zip e cartelle rimaste), .analysis_frames, .analysis_refs
 echo.
 if "%MODELLI%"=="1" echo ATTENZIONE: con --modelli si rimuovono anche i modelli ML.
@@ -93,9 +96,20 @@ echo NON verranno toccati: .venv, tessdata, gli input.
 echo.
 
 if "%FORZA%"=="1" goto cancella
+rem Con --modelli si rimuovono GB di modelli: la domanda e' dedicata e
+rem serve un si' esplicito (default: no, niente cancellazione).
+if "%MODELLI%"=="1" goto chiedi_modelli
 set "RISPOSTA="
 set /p "RISPOSTA=Procedi? [S/n] "
 if /i "%RISPOSTA%"=="n" goto annulla
+goto cancella
+
+:chiedi_modelli
+set "RISPOSTA="
+set /p "RISPOSTA=Confermi la rimozione dei modelli ML? (GB da riscaricare) [s/N] "
+if /i "%RISPOSTA%"=="s" goto cancella
+if /i "%RISPOSTA%"=="si" goto cancella
+goto annulla
 
 :cancella
 set "ERRORI=0"
@@ -216,7 +230,7 @@ rem piu' nessuno, ma una cartella aggiornata puo' averne ancora uno: si
 rem cancellano come prima, senza pubblicizzarli fra i prodotti della run.
 rem Sottotitoli e capitoli del video predefinito sono prodotti della run:
 rem con --output il nome segue il video scelto e resta accanto a lui.
-for %%F in ("video_finale.mp4" "video_finale.srt" "video_finale.vtt" "video_finale.capitoli.txt" "riepilogo.html" "riepilogo.json" "riepilogo.md" "transcript_raw.txt" "temp_vosk_audio.wav") do (
+for %%F in ("video_finale.mp4" "video_finale.srt" "video_finale.vtt" "video_finale.capitoli.txt" "video_finale.anteprime.png" "riepilogo.html" "riepilogo_condiviso.html" "riepilogo.json" "riepilogo.md" "transcript_raw.txt" "temp_vosk_audio.wav") do (
     if exist "%%~F" (
         del /q /f "%%~F" 2>NUL
         if errorlevel 1 (
@@ -263,8 +277,10 @@ if "!ERRORI!"=="1" (
 ) else (
     echo Pulizia finita.
 )
-echo Non toccati: .venv, tessdata, podcast.m4a, presentazione.pdf, i modelli ML
-echo    I modelli ML si rimuovono solo con --modelli.
+if "%MODELLI%"=="1" echo Non toccati: .venv, tessdata, podcast.m4a, presentazione.pdf
+if "%MODELLI%"=="1" echo    I modelli ML sono stati rimossi con --modelli.
+if "%MODELLI%"=="0" echo Non toccati: .venv, tessdata, podcast.m4a, presentazione.pdf, i modelli ML
+if "%MODELLI%"=="0" echo    I modelli ML si rimuovono solo con --modelli.
 if "%PAUSE_IT%"=="1" pause
 endlocal & exit /b %ERRORI%
 

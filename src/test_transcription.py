@@ -1285,6 +1285,122 @@ class TestBeamChoice(unittest.TestCase):
         self.assertNotEqual(base, m._beam_ab_cache_key("slides_xyz_300_ita", "a" * 32, args))
         self.assertNotEqual(base, m._beam_ab_cache_key("slides_abc_300_ita", "b" * 32, args))
 
+    def test_cache_key_is_short_with_long_model_path(self) -> None:
+        # Il file di cache sta sotto la cartella del progetto: una chiave di
+        # ~195 caratteri superava il limite di 260 di Windows con percorsi
+        # profondi (OneDrive, nome utente lungo). I campi restano nell'impronta,
+        # il nome resta corto e tiene l'hash dell'audio al posto giusto.
+        import main as m
+
+        args = mock.MagicMock(
+            semantic_model="intfloat/multilingual-e5-large",
+            semantic_window=4.0,
+            semantic_min_duration=3.0,
+            semantic_temperature=0.15,
+            openvino_model_dir="C:/Users/Mario Rossi/" + "cartella lunga/" * 12,
+        )
+        chiave = m._beam_ab_cache_key(
+            "slides_abcdef123456_300_ita_v2", "a" * 32, args
+        )
+        self.assertLess(len(chiave) + len(".json"), 80)
+        self.assertTrue(
+            chiave.startswith("beamab_slides_abcdef123456_300_ita_v2_aaaaaaaaaaaa_")
+        )
+        self.assertRegex(chiave, r"_[0-9a-f]{16}$")
+
+    def test_transcript_cache_key_has_no_path_separators(self) -> None:
+        # Un repo HuggingFace ("Systran/faster-whisper-small") o un percorso
+        # locale non devono mettere una barra nel nome del file di cache:
+        # finirebbe in una sottocartella inesistente e la cache fallirebbe.
+        import main as m
+
+        base = dict(
+            transcriber="whisper",
+            openvino_model_dir="",
+            openvino_device="CPU",
+            whisper_device="cpu",
+            whisper_compute_type="int8",
+            whisper_beam=1,
+            whisper_batch=8,
+            lang="ita",
+        )
+        for modello in (
+            "Systran/faster-whisper-small",
+            "C:\\modelli\\faster-whisper-large",
+            "small",
+        ):
+            with self.subTest(modello=modello):
+                args = mock.MagicMock(**base, whisper_model=modello)
+                chiave = m._transcript_cache_key("a" * 32, args)
+                for cattivo in ("/", "\\", ":"):
+                    self.assertNotIn(cattivo, chiave)
+                self.assertLess(len(chiave) + len(".json"), 140)
+        # I nomi standard restano quelli di prima (cache gia' scritta riusata).
+        self.assertTrue(
+            m._transcript_cache_key(
+                "a" * 32, mock.MagicMock(**base, whisper_model="small")
+            ).startswith("transcript_aaaaaaaaaaaa_ita_small_")
+        )
+
+    def test_all_cache_keys_stay_short_with_long_options(self) -> None:
+        # Guardia per il limite di 260 caratteri di Windows: le chiavi che
+        # diventano nomi di file devono restare corte anche con opzioni lunghe.
+        import main as m
+
+        args = mock.MagicMock(
+            semantic_model="sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
+            semantic_window=4.0,
+            semantic_min_duration=3.0,
+            semantic_temperature=0.15,
+            transcriber="whisper",
+            openvino_model_dir="C:/Users/Mario Rossi/" + "cartella lunga/" * 10,
+            openvino_device="CPU",
+            whisper_device="cpu",
+            whisper_compute_type="int8",
+            whisper_beam=1,
+            whisper_batch=8,
+            lang="ita",
+            whisper_model="mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+            dpi=300,
+        )
+        slides = m._cache_key_slides("a" * 64, args.dpi, args.lang)
+        chiavi = (
+            slides,
+            m._transcript_cache_key("a" * 32, args),
+            m._beam_ab_cache_key(slides, "a" * 32, args),
+        )
+        for chiave in chiavi:
+            with self.subTest(chiave=chiave):
+                self.assertLess(len(chiave) + len(".json"), 140)
+                self.assertNotIn("/", chiave)
+                self.assertNotIn("\\", chiave)
+
+    def test_old_long_ab_key_is_cleaned_as_orphan(self) -> None:
+        # Le misure A/B scritte con il vecchio nome lungo non sono piu' vive:
+        # la pulizia all'avvio le rimuove come orfane e la misura si rifa'.
+        import main as m
+        from pipeline_cache import clean_orphan_cache
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            vecchia = cache / (
+                "beamab_slides_abc_300_ita_v2_aaaaaaaaaaaa_e5_w4.0_d3.0_t0.15"
+                "_trwhisper_msmall_dvcpu_ctint8_bm1.json"
+            )
+            vecchia.write_text("{}", encoding="utf-8")
+            args = mock.MagicMock(
+                semantic_model="e5", semantic_window=4.0,
+                semantic_min_duration=3.0, semantic_temperature=0.15,
+                transcriber="whisper", openvino_model_dir="",
+                openvino_device="CPU", whisper_device="cpu",
+                whisper_compute_type="int8", whisper_beam=1, whisper_batch=8,
+                lang="ita", whisper_model="small",
+            )
+            nuova = m._beam_ab_cache_key("slides_abc_300_ita_v2", "a" * 32, args)
+            self.assertNotEqual(vecchia.stem, nuova)
+            self.assertEqual(clean_orphan_cache({nuova}, cache), 1)
+            self.assertFalse(vecchia.exists())
+
 
 class TestDecideTranscriber(unittest.TestCase):
     """Ripiego automatico GPU -> CPU: marker dei crash + gate sulla RAM libera.

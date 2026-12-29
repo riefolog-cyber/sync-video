@@ -308,6 +308,10 @@ class TestPulisciLezioni(unittest.TestCase):
             (root / "requirements.txt").write_text("", encoding="utf-8")
             (root / "presentazione.pdf").write_bytes(b"pdf")
             (root / "podcast.m4a").write_bytes(b"audio")
+            (root / "riepilogo_condiviso.html").write_text(
+                "<html></html>", encoding="utf-8"
+            )
+            (root / "video_finale.anteprime.png").write_bytes(b"png")
             cache = root / ".cache"
             for nome in ("embedding_model", "huggingface", "whisper_openvino_small"):
                 (cache / nome).mkdir(parents=True)
@@ -326,6 +330,11 @@ class TestPulisciLezioni(unittest.TestCase):
             (lezione / ".cache" / "slides_viva.json").write_text("{}", encoding="utf-8")
             (lezione / "presentazione.pdf").write_bytes(b"pdf lezione")
             (lezione / "podcast.m4a").write_bytes(b"audio lezione")
+            # Input con nomi diversi da quelli predefiniti: la pulizia non usa
+            # wildcard sugli input, quindi restano anche questi.
+            (root / "registrazione.mp3").write_bytes(b"mp3 root")
+            (lezione / "registrazione.mp3").write_bytes(b"mp3 lezione")
+            (lezione / "slides.pdf").write_bytes(b"pdf altro")
 
             env = os.environ.copy()
             # La suite isola la cache con SYNC_VIDEO_CACHE_DIR: qui serve la
@@ -360,6 +369,9 @@ class TestPulisciLezioni(unittest.TestCase):
             esito = _pulisci()
             self.assertEqual(esito.returncode, 0, esito.stdout + esito.stderr)
             self.assertIn("Pulizia finita", esito.stdout)
+            # Senza --modelli il banner finale lo dice.
+            self.assertIn("i modelli ML", esito.stdout)
+            self.assertIn("si rimuovono solo con --modelli", esito.stdout)
             self.assertFalse((lezione / "temp_slides").exists())
             self.assertFalse(verify.exists())
             self.assertEqual(list((lezione / ".cache").glob("*.tmp")), [])
@@ -369,6 +381,14 @@ class TestPulisciLezioni(unittest.TestCase):
             self.assertEqual((root / "podcast.m4a").read_bytes(), b"audio")
             self.assertEqual((lezione / "presentazione.pdf").read_bytes(), b"pdf lezione")
             self.assertEqual((lezione / "podcast.m4a").read_bytes(), b"audio lezione")
+            self.assertEqual((root / "registrazione.mp3").read_bytes(), b"mp3 root")
+            self.assertEqual(
+                (lezione / "registrazione.mp3").read_bytes(), b"mp3 lezione"
+            )
+            self.assertEqual((lezione / "slides.pdf").read_bytes(), b"pdf altro")
+            # Prodotti rigenerabili che prima restavano sul disco.
+            self.assertFalse((root / "riepilogo_condiviso.html").exists())
+            self.assertFalse((root / "video_finale.anteprime.png").exists())
             for nome in ("embedding_model", "huggingface", "whisper_openvino_small"):
                 self.assertTrue((cache / nome / "pesi.bin").is_file(), nome)
             self.assertFalse((cache / "slides_orfano.json").exists())
@@ -473,8 +493,167 @@ class TestPulisciLezioni(unittest.TestCase):
             )
             self.assertEqual(esito.returncode, 0, esito.stdout + esito.stderr)
             self.assertIn("Pulizia finita", esito.stdout)
+            # Il banner finale NON deve dire che i modelli sono intatti.
+            self.assertIn(
+                "I modelli ML sono stati rimossi con --modelli.", esito.stdout
+            )
+            self.assertNotIn("si rimuovono solo con --modelli", esito.stdout)
             self.assertFalse((cache / "embedding_model").exists())
             self.assertFalse((cache / "huggingface").exists())
+
+    @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
+    def test_esecuzione_in_cartella_con_spazi_e_accenti(self) -> None:
+        """Il percorso del progetto puo' avere spazi e lettere accentate."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "Sync Video \u00e0\u00e8"
+            ignora = shutil.ignore_patterns(
+                "__pycache__", "*.pyc", ".ruff_cache", ".mypy_cache"
+            )
+            shutil.copytree(RADICE / "src", root / "src", ignore=ignora)
+            shutil.copytree(STRUMENTI, root / "strumenti", ignore=ignora)
+            (root / "requirements.txt").write_text("", encoding="utf-8")
+            (root / "presentazione.pdf").write_bytes(b"pdf")
+            (root / "podcast.m4a").write_bytes(b"audio")
+            cache = root / ".cache"
+            cache.mkdir()
+            (cache / "embedding_model").mkdir()
+            (cache / "embedding_model" / "pesi.bin").write_bytes(b"x" * 10)
+            (cache / "slides_orfano.json").write_text("{}", encoding="utf-8")
+            (root / "temp_slides").mkdir()
+            (root / "temp_slides" / "slide1.png").write_bytes(b"png")
+
+            env = os.environ.copy()
+            env.pop("SYNC_VIDEO_CACHE_DIR", None)
+            appoggio = Path(tmp) / "temp"
+            appoggio.mkdir()
+            for variabile in ("TEMP", "TMP", "TMPDIR"):
+                env[variabile] = str(appoggio)
+            env["SYNC_VIDEO_NO_VENV"] = "1"
+            env["SYNC_VIDEO_NO_PYTHON_INSTALL"] = "1"
+            env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
+            esito = subprocess.run(
+                [
+                    "cmd.exe", "/c", str(root / "strumenti" / "pulisci.bat"),
+                    "--forza", "--no-pause",
+                ],
+                cwd=str(root),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=120,
+                check=False,
+                env=env,
+            )
+            self.assertEqual(esito.returncode, 0, esito.stdout + esito.stderr)
+            self.assertIn("Pulizia finita", esito.stdout)
+            self.assertFalse((root / "temp_slides").exists())
+            self.assertFalse((cache / "slides_orfano.json").exists())
+            self.assertTrue((cache / "embedding_model" / "pesi.bin").is_file())
+            self.assertEqual((root / "presentazione.pdf").read_bytes(), b"pdf")
+            self.assertEqual((root / "podcast.m4a").read_bytes(), b"audio")
+
+    @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
+    def test_modelli_senza_forza_chiede_conferma(self) -> None:
+        """--modelli senza --forza non cancella nulla finche' non dici si'."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ignora = shutil.ignore_patterns(
+                "__pycache__", "*.pyc", ".ruff_cache", ".mypy_cache"
+            )
+            shutil.copytree(RADICE / "src", root / "src", ignore=ignora)
+            shutil.copytree(STRUMENTI, root / "strumenti", ignore=ignora)
+            (root / "requirements.txt").write_text("", encoding="utf-8")
+            cache = root / ".cache"
+            (cache / "embedding_model").mkdir(parents=True)
+            (cache / "embedding_model" / "pesi.bin").write_bytes(b"x" * 10)
+            (cache / "slides_orfano.json").write_text("{}", encoding="utf-8")
+
+            env = os.environ.copy()
+            env.pop("SYNC_VIDEO_CACHE_DIR", None)
+            appoggio = root / "temp"
+            appoggio.mkdir()
+            for variabile in ("TEMP", "TMP", "TMPDIR"):
+                env[variabile] = str(appoggio)
+            env["SYNC_VIDEO_NO_VENV"] = "1"
+            env["SYNC_VIDEO_NO_PYTHON_INSTALL"] = "1"
+            env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
+
+            def _esegui(risposta: str) -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    [
+                        "cmd.exe", "/c", str(root / "strumenti" / "pulisci.bat"),
+                        "--modelli", "--no-pause",
+                    ],
+                    cwd=str(root),
+                    input=risposta,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=120,
+                    check=False,
+                    env=env,
+                )
+
+            no = _esegui("n\n")
+            self.assertEqual(no.returncode, 0, no.stdout + no.stderr)
+            self.assertIn("Confermi la rimozione dei modelli ML", no.stdout)
+            self.assertIn("Pulizia annullata", no.stdout)
+            self.assertTrue((cache / "embedding_model" / "pesi.bin").is_file())
+            self.assertTrue((cache / "slides_orfano.json").is_file())
+
+            si = _esegui("s\n")
+            self.assertEqual(si.returncode, 0, si.stdout + si.stderr)
+            self.assertIn("Pulizia finita", si.stdout)
+            self.assertFalse((cache / "embedding_model").exists())
+            self.assertFalse((cache / "slides_orfano.json").exists())
+
+    @unittest.skipUnless(os.name == "nt", "i .bat sono launcher Windows")
+    def test_genera_video_e_prova_in_cartella_con_spazi_e_accenti(self) -> None:
+        """I due launcher principali partono anche con spazi e accenti nel percorso."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "Sync Video \u00e0\u00e8"
+            ignora = shutil.ignore_patterns(
+                "__pycache__", "*.pyc", ".ruff_cache", ".mypy_cache"
+            )
+            shutil.copytree(RADICE / "src", root / "src", ignore=ignora)
+            shutil.copytree(STRUMENTI, root / "strumenti", ignore=ignora)
+            shutil.copy2(RADICE / "genera_video.bat", root / "genera_video.bat")
+            (root / "requirements.txt").write_text("", encoding="utf-8")
+            appoggio = Path(tmp) / "temp"
+            appoggio.mkdir()
+            # genera_video.bat controlla solo che `where ffmpeg` lo trovi:
+            # un file vuoto basta a non far partire winget.
+            (appoggio / "ffmpeg.exe").write_bytes(b"")
+            env = os.environ.copy()
+            env.pop("SYNC_VIDEO_CACHE_DIR", None)
+            for variabile in ("TEMP", "TMP", "TMPDIR"):
+                env[variabile] = str(appoggio)
+            env["SYNC_VIDEO_NO_VENV"] = "1"
+            env["SYNC_VIDEO_NO_PYTHON_INSTALL"] = "1"
+            env["CHECK_UPDATES"] = "0"
+            env["VERIFY_VIDEO"] = "0"
+            env["PATH"] = os.pathsep.join(
+                [str(Path(sys.executable).parent), str(appoggio), env.get("PATH", "")]
+            )
+            for comando in (
+                [str(root / "genera_video.bat"), "--no-pause", "--version"],
+                [str(root / "strumenti" / "prova.bat"), "--no-pause", "--version"],
+            ):
+                with self.subTest(launcher=Path(comando[0]).name):
+                    esito = subprocess.run(
+                        ["cmd.exe", "/c", *comando],
+                        cwd=str(root),
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=120,
+                        check=False,
+                        env=env,
+                    )
+                    self.assertEqual(esito.returncode, 0, esito.stdout + esito.stderr)
 
 
 class TestWingetFFmpeg(unittest.TestCase):

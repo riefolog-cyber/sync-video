@@ -3213,7 +3213,12 @@ def _transcript_cache_key(audio_hash: str, args: Any, beam: int | None = None) -
     # `_trascrizione_equivalente` puo' far riusare il testo del modello
     # precedente con la chiave nuova.
     engine, engine_params = _transcript_engine_params(args, beam)
-    parts = ["transcript", audio_hash[:12], args.lang, args.whisper_model, engine, *engine_params]
+    # Il modello puo' essere un repo HuggingFace ("Systran/faster-whisper-small")
+    # o un percorso locale: la barra o i due punti diventerebbero separatori di
+    # cartella e il file di cache finirebbe in una sottocartella inesistente.
+    # I nomi standard restano identici ("small", "large-v3", "small.en").
+    modello = re.sub(r"[^A-Za-z0-9._-]+", "-", str(args.whisper_model)).strip("-") or "modello"
+    parts = ["transcript", audio_hash[:12], args.lang, modello, engine, *engine_params]
     return "_".join(str(p) for p in parts)
 
 
@@ -3406,6 +3411,13 @@ def _beam_ab_cache_key(slides_key: str, audio_hash: str, args: Any) -> str:
     l'audio, il modello di embedding e i parametri dell'allineamento. NON
     contiene ``AUTO_BEAM_AB_MARGIN``: la misura è un dato, la decisione si
     riapplica a ogni run, quindi cambiare soglia non invalida nulla.
+
+    Il nome è CORTO: ``beamab_<slide>_<audio12>_<impronta16>``. Tutti i campi
+    entrano nell'impronta (sha256 dei campi uniti), ma non nel nome del file.
+    Un nome lungo ~195 caratteri, dentro una cartella progetto profonda
+    (OneDrive, nome utente lungo), superava il limite di 260 caratteri di
+    Windows. L'hash dell'audio resta nel nome perché i glob di pulizia e copia
+    (``beamab_*_<audio12>*.json``) lo cercano lì.
     """
     model_tag = re.sub(r"[^A-Za-z0-9]+", "-", args.semantic_model.rsplit("/", 1)[-1]).strip("-")
 
@@ -3418,34 +3430,33 @@ def _beam_ab_cache_key(slides_key: str, audio_hash: str, args: Any) -> str:
             return default
         return re.sub(r"[^A-Za-z0-9]+", "-", str(valore)).strip("-")
 
-    return "_".join(
-        [
-            "beamab",
-            slides_key,
-            audio_hash[:12],
-            model_tag,
-            f"w{args.semantic_window}",
-            f"d{args.semantic_min_duration}",
-            f"t{args.semantic_temperature}",
-            # La misura A/B confronta DUE TRASCRIZIONI: se cambia il motore o
-            # il modello, il `delta_avg_z` misurato prima non descrive piu'
-            # queste parole e la scelta del beam sarebbe inventata.
-            f"tr{campo('transcriber', 'auto')}",
-            f"m{campo('whisper_model')}",
-            f"dv{campo('whisper_device')}",
-            f"ct{campo('whisper_compute_type')}",
-            f"bm{campo('whisper_beam')}",
-            # La trascrizione "accurata" usa QUESTO beam: cambiarlo produce
-            # parole diverse ma la chiave A/B restava identica e riusava una
-            # misura fatta su un'altra decodifica.
-            f"abm{DEFAULT_WHISPER_BEAM_ACCURATE}",
-            f"ba{campo('whisper_batch')}",
-            f"lg{campo('lang')}",
-            f"ov{campo('openvino_model_dir')}",
-            f"ovd{campo('openvino_device')}",
-            f"ovm{re.sub(r'[^A-Za-z0-9]+', '-', str(_openvino_model_fingerprint(args))).strip('-')}",
-        ]
-    )
+    campi = [
+        slides_key,
+        audio_hash[:12],
+        model_tag,
+        f"w{args.semantic_window}",
+        f"d{args.semantic_min_duration}",
+        f"t{args.semantic_temperature}",
+        # La misura A/B confronta DUE TRASCRIZIONI: se cambia il motore o
+        # il modello, il `delta_avg_z` misurato prima non descrive piu'
+        # queste parole e la scelta del beam sarebbe inventata.
+        f"tr{campo('transcriber', 'auto')}",
+        f"m{campo('whisper_model')}",
+        f"dv{campo('whisper_device')}",
+        f"ct{campo('whisper_compute_type')}",
+        f"bm{campo('whisper_beam')}",
+        # La trascrizione "accurata" usa QUESTO beam: cambiarlo produce
+        # parole diverse ma la chiave A/B restava identica e riusava una
+        # misura fatta su un'altra decodifica.
+        f"abm{DEFAULT_WHISPER_BEAM_ACCURATE}",
+        f"ba{campo('whisper_batch')}",
+        f"lg{campo('lang')}",
+        f"ov{campo('openvino_model_dir')}",
+        f"ovd{campo('openvino_device')}",
+        f"ovm{re.sub(r'[^A-Za-z0-9]+', '-', str(_openvino_model_fingerprint(args))).strip('-')}",
+    ]
+    impronta = hashlib.sha256("_".join(campi).encode("utf-8")).hexdigest()[:16]
+    return f"beamab_{slides_key}_{audio_hash[:12]}_{impronta}"
 
 
 def _ab_confusability(ab: dict[str, object]) -> float | None:
