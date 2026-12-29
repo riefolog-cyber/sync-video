@@ -520,7 +520,10 @@ def prova_motore(r: Relazione) -> None:
     # materiale parte su CPU da sola. Si segnala qui perche' spiega un giro
     # lento che altrimenti sembrerebbe un regresso inspiegabile.
     try:
-        from config import CACHE_DIR
+        # La copia di CACHE_DIR di transcription, non config.CACHE_DIR: il
+        # segnale lo scrive quel modulo con la SUA cache (che --lezione e le
+        # patch dei test spostano), e leggere l'altra cercava nel posto sbagliato.
+        from transcription import CACHE_DIR
 
         segnale = CACHE_DIR / _OPENVINO_ATTEMPT_FILENAME
         incompiuto = segnale.exists()

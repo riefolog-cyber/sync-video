@@ -153,6 +153,10 @@ class TestRiepilogoEStato(unittest.TestCase):
         self.assertFalse(hasattr(main, "_BLOCCO_ATTIVO"))
 
     def test_parziale_di_altro_audio_scartato(self) -> None:
+        # Lo stato di ripresa e' thread-local: senza azzerarlo un test lascia
+        # firme attaccate al thread e il successivo legge un audio "aperto".
+        transcription.azzera_ripresa()
+        self.addCleanup(transcription.azzera_ripresa)
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             a = base / "lezione.m4a"
@@ -171,6 +175,8 @@ class TestRiepilogoEStato(unittest.TestCase):
             self.assertEqual(iniziali, [])
 
     def test_parziale_timestamp_sporco_scartato(self) -> None:
+        transcription.azzera_ripresa()
+        self.addCleanup(transcription.azzera_ripresa)
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             audio = base / "podcast.m4a"

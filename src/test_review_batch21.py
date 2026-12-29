@@ -239,7 +239,7 @@ class TestSetupEDiagnostica(unittest.TestCase):
         relazione = verifica_pc.Relazione()
         with (
             tempfile.TemporaryDirectory() as tmp,
-            mock.patch.object(config, "CACHE_DIR", Path(tmp)),
+            mock.patch.object(transcription, "CACHE_DIR", Path(tmp)),
             mock.patch.object(config, "DEFAULT_TRANSCRIBER", "whisper"),
             mock.patch("transcription.resolved_transcriber", side_effect=lambda m, _d: m),
             mock.patch("transcription.openvino_usable", return_value=False),
@@ -261,7 +261,7 @@ class TestSetupEDiagnostica(unittest.TestCase):
             segnale.write_text(json.dumps({"audio": "podcast.m4a"}), encoding="utf-8")
             relazione = verifica_pc.Relazione()
             with (
-                mock.patch.object(config, "CACHE_DIR", Path(tmp)),
+                mock.patch.object(transcription, "CACHE_DIR", Path(tmp)),
                 mock.patch("transcription.resolved_transcriber", return_value="openvino"),
                 mock.patch("transcription.openvino_usable", return_value=True),
             ):

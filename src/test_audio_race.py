@@ -30,8 +30,6 @@ from chunks import Word
 
 class TestAudioCambiato(unittest.TestCase):
     def test_firma_cambiata_a_meta_trascrizione_non_riprende(self) -> None:
-        import config
-
         with tempfile.TemporaryDirectory() as tmp:
             cache = Path(tmp)
             audio = cache / "podcast.m4a"
@@ -42,7 +40,6 @@ class TestAudioCambiato(unittest.TestCase):
                 return next(firme)
 
             with (
-                mock.patch.object(config, "CACHE_DIR", cache),
                 mock.patch.object(transcription, "CACHE_DIR", cache),
                 mock.patch.object(transcription, "_firma_audio", side_effect=firma),
                 mock.patch.object(transcription, "_taglia_audio", return_value=cache / "coda.flac"),
@@ -180,8 +177,6 @@ class TestHashUnaSolaVolta(unittest.TestCase):
 
 class TestParzialeContenuto(unittest.TestCase):
     def test_parziale_di_altra_versione_stesso_nome_dimensione_e_mtime(self) -> None:
-        import config
-
         with tempfile.TemporaryDirectory() as tmp:
             cache = Path(tmp)
             audio = cache / "podcast.m4a"
@@ -190,7 +185,6 @@ class TestParzialeContenuto(unittest.TestCase):
             audio.write_bytes(originale)
             stat = audio.stat()
             with (
-                mock.patch.object(config, "CACHE_DIR", cache),
                 mock.patch.object(transcription, "CACHE_DIR", cache),
                 mock.patch.object(transcription, "_taglia_audio", return_value=cache / "coda.flac"),
                 mock.patch.object(

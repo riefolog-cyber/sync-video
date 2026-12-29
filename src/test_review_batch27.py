@@ -108,6 +108,8 @@ class TestStatoEParziali(unittest.TestCase):
 
     def test_parziale_coperto_nan_scartato(self) -> None:
         transcription.azzera_ripresa()
+        # Anche all'uscita: lo stato e' thread-local e lo vedono i test dopo.
+        self.addCleanup(transcription.azzera_ripresa)
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             audio = base / "podcast.m4a"
