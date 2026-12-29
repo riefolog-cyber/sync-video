@@ -84,7 +84,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2719 test)
+# Test (suite completa, unittest - 2723 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Copertura dei test (informativa, senza soglia: dice dove i test non arrivano;
@@ -181,8 +181,11 @@ materiale di quella lezione. Modelli e embedding restano nella cache condivisa.
 `pulisci.bat` svuota la cache di contenuto del progetto (anche se spostata da
 `.env`) tenendo i modelli ML, e fa lo stesso per le cache di ogni lezione
 (`lezioni/NOME/.cache`). Rimuove poi `temp_slides`, i `verify_frames` delle
-lezioni e i file `.tmp` rimasti nella cache del progetto e in quelle delle
-lezioni (compresa `ppt_pdf`).
+lezioni, i video temporanei `*.tmp.mp4` rimasti da un'encoding interrotto
+(radice e `lezioni/*`) e i file `.tmp` rimasti nella cache del progetto e in
+quelle delle lezioni (compresa `ppt_pdf`). Nelle cartelle dei modelli tenute
+elimina anche i download incompiuti (`.part`, `.incomplete`, `.download`,
+`.tmp`) senza toccare i pesi.
 
 ---
 

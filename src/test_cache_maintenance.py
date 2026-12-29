@@ -21,6 +21,7 @@ from cache_maintenance import (
     format_bytes,
     lezioni_cache_dirs,
     lezioni_disk_usage,
+    riepilogo_svuotamento,
     spazio_recuperabile,
     svuota_cache,
 )
@@ -392,6 +393,47 @@ class TestCacheNonLeggibile(unittest.TestCase):
             mock.patch.object(Path, "glob", side_effect=OSError("ACL")),
         ):
             self.assertEqual(clean_orphan_cache(set(), cache_dir=Path(tmp)), 0)
+
+
+class TestParzialiModelli(unittest.TestCase):
+    """I download di modello incompiuti si tolgono anche se i pesi restano."""
+
+    def test_svuota_cache_toglie_i_pezzi_incompleti_ma_tiene_i_pesi(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            hub = base / "huggingface" / "hub" / "modello"
+            hub.mkdir(parents=True)
+            (hub / "pesi.safetensors").write_bytes(b"x" * 10)
+            (hub / "pesi.safetensors.incomplete").write_bytes(b"x" * 5)
+            (hub / "download.part").write_bytes(b"x" * 5)
+            ov = base / "whisper_openvino_small"
+            ov.mkdir()
+            (ov / "modello.bin").write_bytes(b"x" * 10)
+            (ov / "modello.bin.tmp").write_bytes(b"x" * 5)
+            (ov / "altro.download").write_bytes(b"x" * 5)
+
+            esito = svuota_cache(base)
+
+            self.assertEqual(esito["tenuti"], 2)
+            self.assertEqual(esito["parziali"], 4)
+            self.assertEqual(esito["errori"], 0)
+            self.assertTrue((hub / "pesi.safetensors").is_file())
+            self.assertTrue((ov / "modello.bin").is_file())
+            self.assertEqual(list(base.rglob("*.incomplete")), [])
+            self.assertEqual(list(base.rglob("*.part")), [])
+            self.assertEqual(list(base.rglob("*.tmp")), [])
+            self.assertEqual(list(base.rglob("*.download")), [])
+            riga = riepilogo_svuotamento(esito)
+            self.assertIn("4 file di modello incompleti rimossi", riga)
+
+    def test_senza_parziali_non_compare_la_voce(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "embedding_model").mkdir()
+            (base / "embedding_model" / "pesi.onnx").write_bytes(b"x" * 10)
+            esito = svuota_cache(base)
+            self.assertNotIn("parziali", esito)
+            self.assertNotIn("incompleti", riepilogo_svuotamento(esito))
 
 
 if __name__ == "__main__":

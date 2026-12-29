@@ -291,6 +291,14 @@ class TestPulisciLezioni(unittest.TestCase):
         )
         self.assertIn("echo   e in lezioni\\*\\.cache", testo)
 
+    def test_pulisce_i_video_temporanei(self) -> None:
+        # Un encoding interrotto lascia video_finale.<id>.tmp.mp4: il nome e'
+        # unico, video.py lo toglie solo dopo 24 ore, pulisci.bat subito.
+        testo = (STRUMENTI / "pulisci.bat").read_text(encoding="utf-8")
+        self.assertIn('if exist "*.tmp.mp4"', testo)
+        self.assertIn('if exist "%%~L\\*.tmp.mp4"', testo)
+        self.assertIn("*.tmp.mp4", testo.split("Procedi?", 1)[0])
+
     @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
     def test_esecuzione_rimuove_gli_artefatti_delle_lezioni_senza_toccare_input_e_modelli(
         self,
@@ -312,6 +320,7 @@ class TestPulisciLezioni(unittest.TestCase):
                 "<html></html>", encoding="utf-8"
             )
             (root / "video_finale.anteprime.png").write_bytes(b"png")
+            (root / "video_finale.123.456.tmp.mp4").write_bytes(b"tmp video")
             cache = root / ".cache"
             for nome in ("embedding_model", "huggingface", "whisper_openvino_small"):
                 (cache / nome).mkdir(parents=True)
@@ -328,6 +337,7 @@ class TestPulisciLezioni(unittest.TestCase):
             ppt_pdf.mkdir()
             (ppt_pdf / ".presentazione.pdf.123.456.tmp").write_bytes(b"tronc")
             (lezione / ".cache" / "slides_viva.json").write_text("{}", encoding="utf-8")
+            (lezione / "video_finale.789.1.tmp.mp4").write_bytes(b"tmp video lezione")
             (lezione / "presentazione.pdf").write_bytes(b"pdf lezione")
             (lezione / "podcast.m4a").write_bytes(b"audio lezione")
             # Input con nomi diversi da quelli predefiniti: la pulizia non usa
@@ -389,6 +399,8 @@ class TestPulisciLezioni(unittest.TestCase):
             # Prodotti rigenerabili che prima restavano sul disco.
             self.assertFalse((root / "riepilogo_condiviso.html").exists())
             self.assertFalse((root / "video_finale.anteprime.png").exists())
+            self.assertFalse((root / "video_finale.123.456.tmp.mp4").exists())
+            self.assertFalse((lezione / "video_finale.789.1.tmp.mp4").exists())
             for nome in ("embedding_model", "huggingface", "whisper_openvino_small"):
                 self.assertTrue((cache / nome / "pesi.bin").is_file(), nome)
             self.assertFalse((cache / "slides_orfano.json").exists())
@@ -493,6 +505,8 @@ class TestPulisciLezioni(unittest.TestCase):
             )
             self.assertEqual(esito.returncode, 0, esito.stdout + esito.stderr)
             self.assertIn("Pulizia finita", esito.stdout)
+            # --forza salta la domanda dedicata sui modelli.
+            self.assertNotIn("Confermi la rimozione dei modelli ML", esito.stdout)
             # Il banner finale NON deve dire che i modelli sono intatti.
             self.assertIn(
                 "I modelli ML sono stati rimossi con --modelli.", esito.stdout
@@ -603,6 +617,12 @@ class TestPulisciLezioni(unittest.TestCase):
             self.assertTrue((cache / "embedding_model" / "pesi.bin").is_file())
             self.assertTrue((cache / "slides_orfano.json").is_file())
 
+            # Invio vuoto: il default di [s/N] e' no, quindi si annulla.
+            vuoto = _esegui("\n")
+            self.assertEqual(vuoto.returncode, 0, vuoto.stdout + vuoto.stderr)
+            self.assertIn("Pulizia annullata", vuoto.stdout)
+            self.assertTrue((cache / "embedding_model" / "pesi.bin").is_file())
+
             si = _esegui("s\n")
             self.assertEqual(si.returncode, 0, si.stdout + si.stderr)
             self.assertIn("Pulizia finita", si.stdout)
@@ -611,7 +631,7 @@ class TestPulisciLezioni(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "i .bat sono launcher Windows")
     def test_genera_video_e_prova_in_cartella_con_spazi_e_accenti(self) -> None:
-        """I due launcher principali partono anche con spazi e accenti nel percorso."""
+        """I launcher partono anche con spazi e accenti nel percorso."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "Sync Video \u00e0\u00e8"
             ignora = shutil.ignore_patterns(
@@ -621,6 +641,13 @@ class TestPulisciLezioni(unittest.TestCase):
             shutil.copytree(STRUMENTI, root / "strumenti", ignore=ignora)
             shutil.copy2(RADICE / "genera_video.bat", root / "genera_video.bat")
             (root / "requirements.txt").write_text("", encoding="utf-8")
+            # diagnostica.py vero esegue la verifica del PC (rete, hardware):
+            # qui interessa solo che il launcher arrivi al Python giusto con
+            # spazi e accenti nel percorso, quindi si usa uno stub.
+            (root / "src" / "diagnostica.py").write_text(
+                "import sys\nprint('diagnostica di prova')\nsys.exit(0)\n",
+                encoding="utf-8",
+            )
             appoggio = Path(tmp) / "temp"
             appoggio.mkdir()
             # genera_video.bat controlla solo che `where ffmpeg` lo trovi:
@@ -637,9 +664,19 @@ class TestPulisciLezioni(unittest.TestCase):
             env["PATH"] = os.pathsep.join(
                 [str(Path(sys.executable).parent), str(appoggio), env.get("PATH", "")]
             )
-            for comando in (
-                [str(root / "genera_video.bat"), "--no-pause", "--version"],
-                [str(root / "strumenti" / "prova.bat"), "--no-pause", "--version"],
+            for comando, atteso in (
+                ([str(root / "genera_video.bat"), "--no-pause", "--version"], 0),
+                ([str(root / "strumenti" / "prova.bat"), "--no-pause", "--version"], 0),
+                # Filtro inesistente: controlli.py esce 2 senza lanciare nulla.
+                (
+                    [
+                        str(root / "strumenti" / "controlli.bat"),
+                        "--no-pause",
+                        "filtro-inesistente",
+                    ],
+                    2,
+                ),
+                ([str(root / "strumenti" / "diagnostica.bat"), "--no-pause"], 0),
             ):
                 with self.subTest(launcher=Path(comando[0]).name):
                     esito = subprocess.run(
@@ -653,7 +690,7 @@ class TestPulisciLezioni(unittest.TestCase):
                         check=False,
                         env=env,
                     )
-                    self.assertEqual(esito.returncode, 0, esito.stdout + esito.stderr)
+                    self.assertEqual(esito.returncode, atteso, esito.stdout + esito.stderr)
 
 
 class TestWingetFFmpeg(unittest.TestCase):

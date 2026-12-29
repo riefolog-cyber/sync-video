@@ -48,9 +48,54 @@ PARZIALI_MAX_GIORNI = 7
 # comandi cose diverse proprio su huggingface.
 _MODELLI_TENUTI = frozenset({"embedding_model", "huggingface"})
 
+# Suffissi dei download incompiuti (stessa lista di config._DOWNLOAD_INCOMPLETI):
+# Hugging Face e i downloader lasciano questi file quando il download muore a
+# meta'. Tenere la cartella dei pesi per non riscaricare i GB non deve voler
+# dire tenere anche questi residui.
+PARZIALI_MODELLO = (".incomplete", ".part", ".tmp", ".download")
+
 
 def _voce_e_modello(nome: str) -> bool:
     return nome in _MODELLI_TENUTI or nome.startswith(OPENVINO_MODEL_PREFIX)
+
+
+def _rimuovi_parziali_modello(cartella: Path) -> tuple[int, int]:
+    """Elimina i file di download incompiuti sotto ``cartella``.
+
+    Non segue symlink ne' giunzioni. Ritorna ``(rimossi, errori)``.
+    """
+    rimossi = errori = 0
+    pila = [cartella]
+    while pila:
+        corrente = pila.pop()
+        try:
+            with os.scandir(corrente) as voci:
+                figli = list(voci)
+        except OSError:
+            errori += 1
+            continue
+        for voce in figli:
+            percorso = Path(voce.path)
+            try:
+                if voce.is_symlink() or (
+                    os.name == "nt"
+                    and voce.is_dir(follow_symlinks=False)
+                    and _e_link(percorso)
+                ):
+                    continue
+                if voce.is_dir(follow_symlinks=False):
+                    pila.append(percorso)
+                elif voce.is_file(follow_symlinks=False) and voce.name.lower().endswith(
+                    PARZIALI_MODELLO
+                ):
+                    try:
+                        percorso.unlink()
+                        rimossi += 1
+                    except OSError:
+                        errori += 1
+            except OSError:
+                errori += 1
+    return rimossi, errori
 
 
 def _e_link(voce: Path) -> bool:
@@ -442,6 +487,7 @@ def svuota_cache(cache_dir: Path, *, tieni_modelli: bool = True) -> dict[str, in
     lasciato eliminare (ACL, file aperto, antivirus).
     """
     esito = {"rimossi": 0, "tenuti": 0, "errori": 0}
+    parziali_totali = 0
     if not cache_dir.is_dir():
         return esito
     try:
@@ -459,6 +505,9 @@ def svuota_cache(cache_dir: Path, *, tieni_modelli: bool = True) -> dict[str, in
             and _voce_e_modello(voce.name)
         ):
             esito["tenuti"] += 1
+            rimossi_parziali, errori_parziali = _rimuovi_parziali_modello(voce)
+            parziali_totali += rimossi_parziali
+            esito["errori"] += errori_parziali
             continue
         try:
             if _e_link(voce):
@@ -471,6 +520,8 @@ def svuota_cache(cache_dir: Path, *, tieni_modelli: bool = True) -> dict[str, in
             esito["errori"] += 1
             continue
         esito["rimossi"] += 1
+    if parziali_totali:
+        esito["parziali"] = parziali_totali
     return esito
 
 
@@ -483,4 +534,7 @@ def riepilogo_svuotamento(esito: Mapping[str, int]) -> str:
     tenuti = int(esito.get("tenuti", 0))
     if tenuti:
         testo += f", {tenuti} modelli ML tenuti (si rimuovono con --modelli)"
+    parziali = int(esito.get("parziali", 0))
+    if parziali:
+        testo += f", {parziali} file di modello incompleti rimossi"
     return testo

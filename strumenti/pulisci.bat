@@ -13,7 +13,8 @@ rem      progetto (anche spostata da .env) e nelle cache delle lezioni
 rem      (lezioni/*\.cache e lezioni/*\.cache\ppt_pdf)
 rem    - prodotti della run: video_finale.* (anche anteprime.png), riepilogo.html,
 rem      riepilogo_condiviso.html, riepilogo.json, *.log, diagnostica-*.zip,
-rem      .analysis_frames, .analysis_refs
+rem      .analysis_frames, .analysis_refs, video *.tmp.mp4 rimasti da un'encoding
+rem      interrotto (radice e lezioni\*)
 rem
 rem  NON tocca, per scelta esplicita:
 rem    - i modelli ML in .cache (2,6 GB da riscaricare): si tolgono SOLO con
@@ -88,7 +89,8 @@ echo   e in lezioni\*\.cache
 echo   video_finale.mp4, video_finale.srt, video_finale.vtt,
 echo   video_finale.capitoli.txt, video_finale.anteprime.png,
 echo   riepilogo.html, riepilogo_condiviso.html, riepilogo.json, *.log,
-echo   diagnostica-* (zip e cartelle rimaste), .analysis_frames, .analysis_refs
+echo   diagnostica-* (zip e cartelle rimaste), .analysis_frames, .analysis_refs,
+echo   video *.tmp.mp4 rimasti da un'encoding interrotto (radice e lezioni\*)
 echo.
 if "%MODELLI%"=="1" echo ATTENZIONE: con --modelli si rimuovono anche i modelli ML.
 if "%MODELLI%"=="0" echo I modelli ML NON verranno toccati (per rimuoverli: --modelli).
@@ -187,6 +189,15 @@ if exist "lezioni" for /d %%L in ("lezioni\*") do (
             )
         )
     )
+    if exist "%%~L\*.tmp.mp4" (
+        del /q /f "%%~L\*.tmp.mp4" 2>NUL
+        if errorlevel 1 (
+            echo   NON rimossi %%~L\*.tmp.mp4
+            set "ERRORI=1"
+        ) else (
+            echo   rimossi %%~L\*.tmp.mp4
+        )
+    )
     rem Temporanei di copia atomica rimasti dopo un'interruzione.
     for %%C in ("%%~L\.cache" "%%~L\.cache\ppt_pdf") do (
         if exist "%%~C\*.tmp" (
@@ -239,6 +250,18 @@ for %%F in ("video_finale.mp4" "video_finale.srt" "video_finale.vtt" "video_fina
         ) else (
             echo   rimosso %%~F
         )
+    )
+)
+rem Un'encoding interrotto (crash, spegnimento) lascia video_finale.<id>.tmp.mp4
+rem accanto al video: il nome e' unico, quindi non viene mai riusato. video.py
+rem lo toglie solo dopo 24 ore al prossimo encoding; qui si fa subito.
+if exist "*.tmp.mp4" (
+    del /q /f "*.tmp.mp4" 2>NUL
+    if errorlevel 1 (
+        echo   NON rimossi *.tmp.mp4
+        set "ERRORI=1"
+    ) else (
+        echo   rimossi *.tmp.mp4
     )
 )
 if exist "*.log" (

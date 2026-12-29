@@ -525,5 +525,35 @@ class TestEtichetteRiepilogoPromemoria(unittest.TestCase):
         )
 
 
+class TestProdottiPulisciDocumentati(unittest.TestCase):
+    """Ogni prodotto che pulisci.bat cancella deve risultare nelle doc.
+
+    La lista chiusa del `for %%F in (...)` e' la verita': se un prodotto nuovo
+    entra li' e sparisce da docs/struttura.md, chi legge non sa cosa perde.
+    I nomi storici restano nel launcher per le cartelle aggiornate ma non sono
+    piu' prodotti della run: per loro l'esenzione e' esplicita.
+    """
+
+    STORICI = frozenset({"riepilogo.md", "transcript_raw.txt", "temp_vosk_audio.wav"})
+
+    def test_ogni_prodotto_cancellato_e_documentato(self) -> None:
+        testo = (RADICE / "strumenti" / "pulisci.bat").read_text(encoding="utf-8")
+        righe = [
+            r for r in testo.splitlines() if r.lstrip().startswith("for %%F in (")
+        ]
+        self.assertEqual(len(righe), 1, "lista chiusa dei prodotti non trovata")
+        prodotti = re.findall(r'"([^"]+)"', righe[0])
+        self.assertTrue(prodotti, "nessun prodotto nella lista di pulisci.bat")
+        struttura = (RADICE / "docs" / "struttura.md").read_text(encoding="utf-8")
+        mancanti = [
+            p for p in prodotti if p not in self.STORICI and p not in struttura
+        ]
+        self.assertEqual(
+            mancanti,
+            [],
+            "prodotti cancellati ma assenti da docs/struttura.md: " + ", ".join(mancanti),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
