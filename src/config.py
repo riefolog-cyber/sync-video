@@ -5,6 +5,7 @@ Costanti, argparse, logging e setup automatico dipendenze.
 """
 
 import argparse
+import atexit
 import contextlib
 import json
 import logging
@@ -612,10 +613,48 @@ _NOMI_RISERVATI_WINDOWS = frozenset(
     | {f"com{i}" for i in range(1, 10)}
     | {f"lpt{i}" for i in range(1, 10)}
 )
-# SYNC_VIDEO_CACHE_DIR: cartella cache alternativa. La usa il test
-# end-to-end per non scrivere nella cache della macchina (referto, timeline
-# finale) e per girare in una cartella temporanea.
-CACHE_DIR = Path(os.environ.get("SYNC_VIDEO_CACHE_DIR") or (BASE_DIR / ".cache")).expanduser()
+def _cache_della_run() -> Path:
+    """Cartella cache all'avvio del processo.
+
+    ``SYNC_VIDEO_CACHE_DIR`` vince sempre: la usano il test end-to-end e la CI
+    per non toccare la cache della macchina.
+
+    Senza quella variabile, se il processo e' una suite di test (`unittest`
+    gia' caricato) si usa una cartella temporanea, poi cancellata. Serve anche
+    a una suite PARZIALE (`python -m unittest test_qualcosa`): li'
+    `test_00_isolamento_suite` non viene importato, e senza questo un test che
+    scrive nella cache finiva in quella vera dell'utente.
+    """
+    richiesta = os.environ.get("SYNC_VIDEO_CACHE_DIR", "").strip()
+    if richiesta:
+        return Path(richiesta).expanduser()
+    if "unittest" not in sys.modules:
+        return BASE_DIR / ".cache"
+    # Se la cartella temporanea di sistema non e' utilizzabile, `tempfile`
+    # ripiega sulla cartella di lavoro (che qui e' `src/`): si usa `tmp-suite/`
+    # in radice, gia' ignorata da git, invece di lasciare cartelle in `src/`.
+    madre = Path(tempfile.gettempdir()).resolve()
+    if madre.is_relative_to(BASE_DIR):
+        madre = BASE_DIR / "tmp-suite"
+        madre.mkdir(exist_ok=True)
+    temporanea = Path(tempfile.mkdtemp(prefix="sync-video-suite-cache-", dir=madre))
+    # I test che lanciano `src/main.py` come sottoprocesso devono trovare la
+    # STESSA cartella: l'ambiente e' il canale che passa ai figli.
+    os.environ["SYNC_VIDEO_CACHE_DIR"] = str(temporanea)
+    atexit.register(shutil.rmtree, str(temporanea), ignore_errors=True)
+    return temporanea
+
+
+CACHE_DIR = _cache_della_run()
+
+# `hardware` e' importato piu' sopra e tiene una sua copia di CACHE_DIR (non
+# puo' importare questo modulo: ciclo). Se la cache e' stata deviata (suite di
+# test), va deviata anche la sua: senza, `hardware.json` restava nella cache
+# vera mentre il resto della suite scriveva in quella temporanea.
+_hardware = sys.modules.get("hardware")
+if _hardware is not None and getattr(_hardware, "CACHE_DIR", None) != CACHE_DIR:
+    vars(_hardware)["CACHE_DIR"] = CACHE_DIR
+    vars(_hardware)["HARDWARE_CACHE"] = CACHE_DIR / "hardware.json"
 
 
 def sposta_cache_dir(nuova: Path) -> Path:

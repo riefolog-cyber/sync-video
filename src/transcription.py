@@ -1402,9 +1402,12 @@ def percorso_parziale(audio_path: Path, firma: str | None = None) -> Path:
 
     `firma` e' opzionale: chi ha gia' letto l'intero file la passa, così non
     lo rilegge a ogni checkpoint.
-    """
-    from config import CACHE_DIR
 
+    Si usa la copia di ``CACHE_DIR`` di questo modulo, non ``config.CACHE_DIR``
+    con un import locale: ``sposta_cache_dir`` aggiorna le copie dei moduli, e
+    con l'import locale i parziali restavano nella cache condivisa anche con
+    ``--lezione`` (la cache della lezione non li vedeva, la ripresa si perdeva).
+    """
     return CACHE_DIR / "parziali" / f"{firma or _firma_audio(audio_path)}.json"
 
 

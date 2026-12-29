@@ -248,7 +248,7 @@ class TestPipelineCompleta(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory(prefix="e2e_ripresa_") as tmp:
             base, _pdf, cache = self._prepara(tmp)
-            with mock.patch("config.CACHE_DIR", cache):
+            with mock.patch("transcription.CACHE_DIR", cache):
                 _salva_parziale(
                     AUDIO, [{"word": "ciao", "start": 0.5}], coperto_fino=6.0, params=parametri
                 )
@@ -288,7 +288,7 @@ class TestPipelineCompleta(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory(prefix="e2e_noripresa_") as tmp:
             base, _pdf, cache = self._prepara(tmp)
-            with mock.patch("config.CACHE_DIR", cache):
+            with mock.patch("transcription.CACHE_DIR", cache):
                 _salva_parziale(
                     AUDIO, [{"word": "ciao", "start": 0.5}], coperto_fino=6.0, params=parametri
                 )

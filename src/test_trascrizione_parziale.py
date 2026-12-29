@@ -46,7 +46,7 @@ class TestSalvataggioAPezzi(unittest.TestCase):
         self.base = Path(self._tmp.name)
         self.audio = self.base / "podcast.m4a"
         self.audio.write_bytes(b"audio fittizio")
-        self._patch = mock.patch("config.CACHE_DIR", self.base / ".cache")
+        self._patch = mock.patch("transcription.CACHE_DIR", self.base / ".cache")
         self._patch.start()
         self.addCleanup(self._patch.stop)
 
@@ -95,7 +95,7 @@ class TestRipresa(unittest.TestCase):
         self.base = Path(self._tmp.name)
         self.audio = self.base / "podcast.m4a"
         self.audio.write_bytes(b"audio fittizio")
-        self._patch = mock.patch("config.CACHE_DIR", self.base / ".cache")
+        self._patch = mock.patch("transcription.CACHE_DIR", self.base / ".cache")
         self._patch.start()
         self.addCleanup(self._patch.stop)
 

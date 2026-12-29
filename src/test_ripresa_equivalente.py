@@ -75,7 +75,9 @@ class TestRipresaEquivalente(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
         # Mai la cache vera: il test non deve toccare il materiale dell'utente.
-        patch = mock.patch("config.CACHE_DIR", self.base / "cache")
+        # La patch e' sul modulo `transcription`: e' lui a decidere dove va il
+        # parziale (`percorso_parziale` usa la sua copia di CACHE_DIR).
+        patch = mock.patch("transcription.CACHE_DIR", self.base / "cache")
         patch.start()
         self.addCleanup(patch.stop)
 

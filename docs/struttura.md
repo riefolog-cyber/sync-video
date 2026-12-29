@@ -84,7 +84,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2650 test)
+# Test (suite completa, unittest - 2653 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Copertura dei test (informativa, senza soglia: dice dove i test non arrivano;
@@ -103,6 +103,14 @@ python -m ruff check --config strumenti/ruff.toml .
 # Lint + autofix
 python -m ruff check --config strumenti/ruff.toml . --fix
 ```
+
+**La suite non usa mai la cache vera.** Vale anche per una suite parziale, per
+esempio un solo modulo di test (`test_chunks`): se `SYNC_VIDEO_CACHE_DIR` non
+è impostata e il processo è una suite, `config` sceglie una cartella temporanea
+e la cancella all'uscita. Lo decidono due punti: `test_00_isolamento_suite.py`
+(primo modulo della suite intera, imposta la variabile prima di importare
+`config`) e `config._cache_della_run` (ripiego per la suite parziale, che quel
+modulo non lo importa).
 
 **Cartella temporanea della suite.** Se la cartella temporanea di sistema non è
 utilizzabile, `tempfile` ripiega sulla cartella di lavoro e i test lasciavano
@@ -165,6 +173,10 @@ zero una volta sola.
 Anche la cache degli embedding è indicizzata dal **contenuto** (testi + identità
 del modello), non dalla sessione: ripetere la stessa run riusa i vettori (0s di
 embedding), cambiando `--semantic-model` vengono ricalcolati.
+
+Con `--lezione` i `parziali/` della trascrizione stanno nella cache della
+lezione (`lezioni/NOME/.cache/parziali/`), non in quella condivisa: sono
+materiale di quella lezione. Modelli e embedding restano nella cache condivisa.
 
 ---
 

@@ -8,7 +8,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+# `diagnostica` va importato qui: il test della fotografia della cache lo
+# cerca fra i moduli importati, e senza questo import il test passava solo se
+# un altro modulo della suite lo aveva gia' caricato (dipendeva dall'ordine).
 import config
+import diagnostica  # noqa: F401
 import main
 import pipeline_cache
 import transcription
@@ -120,6 +124,13 @@ class TestPreparazioneLezione(unittest.TestCase):
                 self.assertEqual(main.CACHE_DIR, lezione / ".cache")
                 self.assertEqual(pipeline_cache.CACHE_DIR, lezione / ".cache")
                 self.assertEqual(transcription.CACHE_DIR, lezione / ".cache")
+                # I parziali di trascrizione seguono la cache della lezione:
+                # leggendo `config.CACHE_DIR` restavano in quella condivisa, e
+                # la ripresa di una lezione interrotta non trovava il file.
+                self.assertEqual(
+                    transcription.percorso_parziale(lezione / "podcast.m4a").parent,
+                    lezione / ".cache" / "parziali",
+                )
                 # I modelli restano nella cache condivisa del progetto.
                 self.assertEqual(config.CACHE_DIR, cache_condivisa)
                 self.assertIn("[Lezione]", "\n".join(logs.output))

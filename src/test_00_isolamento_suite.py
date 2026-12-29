@@ -20,6 +20,11 @@ imporre un percorso.
 
 La guardia che verifica il risultato e' in ``test_zz_cache_vera_intatta.py``.
 
+Una suite PARZIALE (`python -m unittest test_x`) non importa questo modulo: li'
+la cache la sceglie `config._cache_della_run`, che vede `unittest` caricato e
+usa una temporanea. I test di `TestSuiteParziale` lo verificano in un processo
+figlio, che e' l'unico modo di provare l'avvio da zero.
+
 Secondo compito: tenere i temporanei FUORI dalla radice. Quando la cartella
 temporanea di sistema non e' utilizzabile, `tempfile` ripiega sulla cartella di
 lavoro, e i test che creano cartelle temporanee (`sync_zone_*`, `ripresa_*`) le
@@ -33,6 +38,8 @@ from __future__ import annotations
 import atexit
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -114,6 +121,49 @@ class TestSuiteIsolata(unittest.TestCase):
         # Se non lo fosse, ogni suite lascerebbe decine di file non tracciati.
         ignore = (RADICE / ".gitignore").read_text(encoding="utf-8")
         self.assertIn("tmp*/", ignore)
+
+
+class TestSuiteParziale(unittest.TestCase):
+    """Anche `python -m unittest test_x` deve girare su una cache temporanea.
+
+    In quel caso questo modulo non viene importato, quindi la cache la sceglie
+    `config._cache_della_run`: vede `unittest` caricato e usa una temporanea.
+    """
+
+    def _senza_variabile(self) -> dict[str, str]:
+        ambiente = dict(os.environ)
+        ambiente.pop("SYNC_VIDEO_CACHE_DIR", None)
+        return ambiente
+
+    def _cache_di_un_figlio(self, *preludio: str) -> Path:
+        codice = "; ".join([*preludio, "import config", "print(config.CACHE_DIR)"])
+        esito = subprocess.run(
+            [sys.executable, "-c", codice],
+            cwd=str(Path(__file__).resolve().parent),
+            env=self._senza_variabile(),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+        )
+        self.assertEqual(esito.returncode, 0, esito.stderr[-2000:])
+        return Path(esito.stdout.strip().splitlines()[-1])
+
+    def test_un_solo_modulo_usa_una_cache_temporanea(self) -> None:
+        # Non si controlla DOVE sia (se la cartella di sistema non va, il
+        # ripiego la mette in tmp-suite/): conta che non sia quella vera.
+        cartella = self._cache_di_un_figlio("import unittest")
+        self.assertNotEqual(cartella.resolve(), CACHE_VERA)
+
+    def test_la_cache_temporanea_sparisce_a_fine_processo(self) -> None:
+        cartella = self._cache_di_un_figlio("import unittest")
+        self.assertFalse(cartella.exists(), "la cache temporanea del figlio e' rimasta")
+
+    def test_una_run_vera_resta_sulla_cache_del_progetto(self) -> None:
+        # Il ripiego non deve scattare per il programma: solo per i test.
+        cartella = self._cache_di_un_figlio()
+        self.assertEqual(cartella.resolve(), CACHE_VERA)
 
 
 if __name__ == "__main__":
