@@ -432,6 +432,50 @@ class TestPulisciLezioni(unittest.TestCase):
             self.assertFalse((spostata / "slides_orfano.json").exists())
             self.assertTrue((spostata / "embedding_model" / "pesi.bin").is_file())
 
+    @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
+    def test_esecuzione_con_modelli_rimuove_i_pesi_ml(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ignora = shutil.ignore_patterns(
+                "__pycache__", "*.pyc", ".ruff_cache", ".mypy_cache"
+            )
+            shutil.copytree(RADICE / "src", root / "src", ignore=ignora)
+            shutil.copytree(STRUMENTI, root / "strumenti", ignore=ignora)
+            (root / "requirements.txt").write_text("", encoding="utf-8")
+            cache = root / ".cache"
+            for nome in ("embedding_model", "huggingface"):
+                (cache / nome).mkdir(parents=True)
+                (cache / nome / "pesi.bin").write_bytes(b"x" * 10)
+            (cache / "slides_orfano.json").write_text("{}", encoding="utf-8")
+
+            env = os.environ.copy()
+            env.pop("SYNC_VIDEO_CACHE_DIR", None)
+            appoggio = root / "temp"
+            appoggio.mkdir()
+            for variabile in ("TEMP", "TMP", "TMPDIR"):
+                env[variabile] = str(appoggio)
+            env["SYNC_VIDEO_NO_VENV"] = "1"
+            env["SYNC_VIDEO_NO_PYTHON_INSTALL"] = "1"
+            env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
+            esito = subprocess.run(
+                [
+                    "cmd.exe", "/c", str(root / "strumenti" / "pulisci.bat"),
+                    "--modelli", "--forza", "--no-pause",
+                ],
+                cwd=str(root),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=120,
+                check=False,
+                env=env,
+            )
+            self.assertEqual(esito.returncode, 0, esito.stdout + esito.stderr)
+            self.assertIn("Pulizia finita", esito.stdout)
+            self.assertFalse((cache / "embedding_model").exists())
+            self.assertFalse((cache / "huggingface").exists())
+
 
 class TestWingetFFmpeg(unittest.TestCase):
     def test_scope_user_allineato_a_config(self) -> None:

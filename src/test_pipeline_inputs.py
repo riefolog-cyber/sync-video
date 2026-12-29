@@ -6,11 +6,17 @@ Esegui con: python -m unittest test_pipeline_inputs -v
 
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
 
-from pipeline_inputs import _parse_transcript_raw, trova_input_cartella
+from pipeline_inputs import (
+    _parse_transcript_raw,
+    find_audio_file,
+    find_presentation_file,
+    trova_input_cartella,
+)
 
 
 class TestParseTranscriptRaw(unittest.TestCase):
@@ -114,6 +120,28 @@ class TestTrovaInputCartella(unittest.TestCase):
         self.assertEqual(pdf, base / "presentazione.pdf")
         self.assertEqual(audio, base / "podcast.m4a")
         self.assertEqual(motivo, "")
+
+    def test_audio_piu_recente_vince(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            vecchio = base / "vecchio.m4a"
+            nuovo = base / "nuovo.m4a"
+            vecchio.write_bytes(b"audio vecchio")
+            nuovo.write_bytes(b"audio nuovo")
+            os.utime(vecchio, (1000, 1000))
+            os.utime(nuovo, (2000, 2000))
+            self.assertEqual(find_audio_file(base), nuovo)
+
+    def test_presentazione_esatta_vince_sull_altra_piu_recente(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            esatta = base / "presentazione.pdf"
+            altra = base / "presentazione (1).pdf"
+            esatta.write_bytes(b"%PDF esatto")
+            altra.write_bytes(b"%PDF altro")
+            os.utime(esatta, (1000, 1000))
+            os.utime(altra, (2000, 2000))
+            self.assertEqual(find_presentation_file(base), esatta)
 
     def test_callback_personalizzati_sostituiscono_i_ricercatori(self) -> None:
         # main.py passa i propri riferimenti a find_presentation_file e

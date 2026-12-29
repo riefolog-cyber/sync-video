@@ -452,6 +452,10 @@ class TestPreparazioneLezione(unittest.TestCase):
                     self.assertLogs("slide2video", level="INFO"),
                 ):
                     args = config.parse_args(["--lezione", "storia"])
+                    # Nome della chiave A/B corto: su Windows la cartella
+                    # temporanea della CI e' lunga e il nome di default
+                    # supererebbe il limite di 260 caratteri del percorso.
+                    args.openvino_model_dir = ""
                     hash_audio = main._file_hash(audio)
                     chiave_slide = main._cache_key_slides(
                         main._file_hash(pdf), args.dpi, args.lang
@@ -466,6 +470,7 @@ class TestPreparazioneLezione(unittest.TestCase):
                     args_altro = config.parse_args(
                         ["--lezione", "storia", "--semantic-model", "altro-modello"]
                     )
+                    args_altro.openvino_model_dir = ""
                     nome_stesso_deck = (
                         main._beam_ab_cache_key(chiave_slide, hash_audio, args_altro)
                         + ".json"
@@ -709,8 +714,8 @@ class TestPreparazioneLezione(unittest.TestCase):
             )
 
     def test_ricerca_input_della_lezione_rispetta_i_mock_di_main(self) -> None:
-        # _chiavi_cache_lezione passa da _trova_input_cartella, che usa i nomi
-        # di main.py: un mock su main.find_audio_file non viene ignorato.
+        # _chiavi_e_motivo_lezione passa da _trova_input_cartella, che usa i
+        # nomi di main.py: un mock su main.find_audio_file non viene ignorato.
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             lezione = base / "lezioni" / "alfa"
@@ -719,11 +724,14 @@ class TestPreparazioneLezione(unittest.TestCase):
             (lezione / "podcast.m4a").write_bytes(b"audio finto")
             args = config.parse_args(["--clean-cache"])
             with mock.patch.object(main, "find_audio_file", return_value=None):
-                chiavi = main._chiavi_cache_lezione(
+                chiavi, motivo = main._chiavi_e_motivo_lezione(
                     lezione, lezione / ".cache", args
                 )
             self.assertEqual(chiavi, set())
-            soglia = main._chiavi_cache_lezione(lezione, lezione / ".cache", args)
+            self.assertEqual(motivo, "il podcast")
+            soglia, _ = main._chiavi_e_motivo_lezione(
+                lezione, lezione / ".cache", args
+            )
             self.assertIn(
                 main._cache_key_slides(
                     main._file_hash(lezione / "presentazione.pdf"),

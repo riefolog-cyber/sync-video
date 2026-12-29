@@ -1172,17 +1172,6 @@ def _chiavi_e_motivo_lezione(
         return set(), "i file di input della lezione"
 
 
-def _chiavi_cache_lezione(lezione: Path, cache_lezione: Path, args: Any) -> set[str]:
-    """Chiavi vive di una lezione, ricavate dai SUOI input.
-
-    Set vuoto se gli input mancano o non si leggono: il chiamante torna alla
-    pulizia senza orfani, perche' con chiavi vuote cancellerebbe tutte le
-    cache di contenuto della lezione.
-    """
-    chiavi, _ = _chiavi_e_motivo_lezione(lezione, cache_lezione, args)
-    return chiavi
-
-
 def _prepara_cartella_lezione(args: Any) -> None:
     """Prepara ``lezioni/NOME``: input copiati e cache dedicata della lezione.
 
