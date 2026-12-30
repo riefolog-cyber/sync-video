@@ -37,9 +37,11 @@ from collections.abc import Sequence
 from pathlib import Path
 from unittest import mock
 
+import config
 import semantic_sync
 import timeline
 import transcription
+import ui
 import video
 
 SRC = Path(__file__).resolve().parent
@@ -70,6 +72,26 @@ ORACOLI: dict[str, tuple[object, str, str]] = {
         transcription,
         "gancio per i test: dimentica i modelli delle zone, che altrimenti una zona eredita dall'altra",
         "test_transcription.py",
+    ),
+    "_distanza_le_1": (
+        transcription,
+        "riferimento lento del confronto a una lettera, superato dall'indice per parole",
+        "test_transcription.py",
+    ),
+    "cache_dir_per_modulo": (
+        config,
+        "gancio per i test: fotografa i CACHE_DIR per ripristinarli dopo --lezione",
+        "test_lezione.py",
+    ),
+    "ripristina_cache_dir": (
+        config,
+        "gancio per i test: rimette i CACHE_DIR fotografati da cache_dir_per_modulo",
+        "test_lezione.py",
+    ),
+    "larghezza_visibile": (
+        ui,
+        "usato dai test per misurare la larghezza visibile delle righe del riquadro",
+        "test_ui.py",
     ),
 }
 
@@ -285,6 +307,40 @@ def _funzioni_di_main_solo_test() -> list[tuple[str, int, str]]:
             continue
         orfane.append(("main.py", nodo.lineno, nodo.name))
     return orfane
+
+
+# Moduli che sono attrezzi della suite, non del prodotto: le loro funzioni sono
+# usate solo dai test per costruzione.
+MODULI_SOLO_TEST = frozenset({"aiuti_test.py"})
+
+
+def _funzioni_solo_test(percorsi: Sequence[Path] | None = None) -> list[tuple[str, int, str]]:
+    """Funzioni di produzione che NESSUN file di produzione nomina.
+
+    ``_funzioni_orfane`` accetta anche la citazione di un test: una funzione
+    viva solo per la suite le sembra viva. E' codice di test dentro un modulo
+    di prodotto (``capitoli_txt``, ``cache_disk_usage``): i test la chiamano,
+    il prodotto no. I ganci dichiarati portano la marca (``MARCA`` /
+    ``MARCA_TEST``) e stanno in ``ORACOLI``; ``aiuti_test.py`` resta fuori
+    perche' e' l'attrezzo della suite.
+    """
+    da_esaminare = _percorsi_da_esaminare(percorsi)
+    citati = _nomi_citati(list(percorsi) if percorsi is not None else (), includi_test=False)
+    trovati: list[tuple[str, int, str]] = []
+    for path in da_esaminare:
+        if path.name.startswith("test_") or path.name in MODULI_SOLO_TEST:
+            continue
+        albero = _albero(path)
+        for nodo in albero.body:
+            if not isinstance(nodo, ast.FunctionDef | ast.AsyncFunctionDef):
+                continue
+            if nodo.name in citati or _e_hook_di_protocollo(nodo.name):
+                continue
+            doc = ast.get_docstring(nodo) or ""
+            if MARCA in doc or MARCA_TEST in doc:
+                continue
+            trovati.append((path.name, nodo.lineno, nodo.name))
+    return trovati
 
 
 def _reexport_morti_di_main(
@@ -805,6 +861,57 @@ class TestNessunoShimSoloTest(unittest.TestCase):
             citati = _nomi_citati((produzione,), includi_test=False)
             self.assertIn("usata_dal_prodotto", citati)
             self.assertNotIn("funzione_fantasma_solo_test", citati)
+
+
+class TestNessunaFunzioneSoloTest(unittest.TestCase):
+    """Una funzione di produzione che nominano solo i test e' codice di test.
+
+    ``_funzioni_orfane`` non le vede: per lui una citazione nei test e' un uso.
+    E' cosi' che ``sottotitoli.capitoli_txt`` e ``cache_maintenance.
+    cache_disk_usage`` sono rimaste in produzione dopo che il flusso vero era
+    passato ad altre funzioni: i test le chiamavano, il prodotto no.
+    """
+
+    def test_ogni_funzione_di_produzione_e_usata_dalla_produzione(self) -> None:
+        sole = _funzioni_solo_test()
+        dettaglio = ", ".join(f"{dove}:{riga} {nome}" for dove, riga, nome in sole)
+        self.assertEqual(
+            sole,
+            [],
+            f"funzioni di produzione che nessun file di produzione nomina: {dettaglio}. "
+            "Se sono ganci per i test, porta la marca nel docstring e registrale in "
+            "ORACOLI; altrimenti si tolgono insieme ai test che le chiamavano.",
+        )
+
+    def test_il_rilevatore_trova_davvero(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            produzione = Path(td) / "finto_produzione.py"
+            produzione.write_text(
+                "def funzione_viva_finta():\n"
+                "    return 1\n"
+                "\n"
+                "\n"
+                "def chiama():\n"
+                "    return funzione_viva_finta()\n"
+                "\n"
+                "\n"
+                "def funzione_solo_suite_finta():\n"
+                "    return 2\n"
+                "\n"
+                "\n"
+                "def funzione_marcata_finta():\n"
+                "    '''usato dai test'''\n"
+                "    return 3\n",
+                encoding="utf-8",
+            )
+            test_f = Path(td) / "test_finto.py"
+            test_f.write_text(
+                "funzione_solo_suite_finta()\nfunzione_marcata_finta()\n", encoding="utf-8"
+            )
+            trovati = [
+                nome for _, _, nome in _funzioni_solo_test([produzione, test_f])
+            ]
+            self.assertEqual(trovati, ["funzione_solo_suite_finta"])
 
 
 class TestNessunReexportMorto(unittest.TestCase):

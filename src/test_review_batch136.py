@@ -104,7 +104,7 @@ class TestCacheSenzaSymlink(unittest.TestCase):
             cache.mkdir()
             if not self._symlink(cache / "link.bin", fuori):
                 self.skipTest("symlink non disponibili")
-            righe = dict(cache_maintenance.cache_disk_usage(cache))
+            righe = dict(cache_maintenance.cache_disk_usage_completo(cache)[0])
             self.assertLess(righe["link.bin"], 1000)
 
 

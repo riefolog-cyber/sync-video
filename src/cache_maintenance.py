@@ -121,15 +121,6 @@ def _peso_parziali_sotto(cartella: Path) -> int:
     return totale
 
 
-def parziali_modelli_bytes(cache_dir: Path) -> int:
-    """Byte dei download incompleti dei modelli tenuti in ``cache_dir``.
-
-    Sono proprio i file che ``svuota_cache`` toglie mentre tiene i pesi ML:
-    ``--cache-du`` senza questa voce non mostrava dove finiva quello spazio.
-    """
-    return sum(_peso_parziali_sotto(cache_dir / nome) for nome in _model_dirs(cache_dir))
-
-
 def _e_link(voce: Path) -> bool:
     """True se ``voce`` e' un symlink o una giunzione NTFS (reparse point).
 
@@ -264,11 +255,6 @@ def cache_disk_usage_completo(cache_dir: Path) -> tuple[list[tuple[str, int]], i
     return righe, incompleti
 
 
-def cache_disk_usage(cache_dir: Path) -> list[tuple[str, int]]:
-    """Peso in byte di ogni voce di primo livello della cache, dal più pesante."""
-    return cache_disk_usage_completo(cache_dir)[0]
-
-
 def lezioni_cache_dirs(base_dir: Path) -> list[tuple[str, Path]]:
     """Nome e cache di ogni lezione che ne ha una (``lezioni/<nome>/.cache``)."""
     radice = Path(base_dir) / "lezioni"
@@ -298,7 +284,7 @@ def lezioni_disk_usage(base_dir: Path) -> list[tuple[str, int]]:
     ``--cache-du`` misurava solo la cache del progetto: con ``--lezione`` il
     lavoro di ogni lezione (trascrizione, OCR, parziali) vive in una cache
     separata e il comando non la mostrava. Una lezione senza cache non
-    compare. Dal più pesante, come ``cache_disk_usage``.
+    compare. Dal più pesante, come ``cache_disk_usage_completo``.
     """
     righe = [
         (nome, _dir_size(cache)) for nome, cache in lezioni_cache_dirs(base_dir)

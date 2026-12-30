@@ -41,10 +41,9 @@ def _detect_flow(transcript: str, words: list[Word] | None) -> str | None:
 
     if has_slide_numbers:
         return "slide-audio"
-    elif has_blocco:
+    if has_blocco:
         return "audio-slide"
-    else:
-        return None
+    return None
 
 
 # Sotto questa durata media per pagina il podcast e' probabilmente troppo

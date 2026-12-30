@@ -15,14 +15,12 @@ from unittest import mock
 from cache_maintenance import (
     _dir_size,
     _rimuovi_link,
-    cache_disk_usage,
     cache_disk_usage_completo,
     clean_cache,
     descrizione_pulizia_cache,
     format_bytes,
     lezioni_cache_dirs,
     lezioni_disk_usage,
-    parziali_modelli_bytes,
     riepilogo_svuotamento,
     spazio_pulibile,
     spazio_recuperabile,
@@ -93,11 +91,13 @@ class TestCacheDu(unittest.TestCase):
             pesante = base / "pesante"
             pesante.mkdir()
             (pesante / "a.bin").write_bytes(b"y" * 5000)
-            righe = dict(cache_disk_usage(base))
+            righe = dict(cache_disk_usage_completo(base)[0])
             self.assertGreater(righe["pesante/"], righe["piccolo.json"])
 
     def test_cartella_mancante(self) -> None:
-        self.assertEqual(cache_disk_usage(Path(tempfile.gettempdir()) / "non-esiste-xyz"), [])
+        self.assertEqual(
+            cache_disk_usage_completo(Path(tempfile.gettempdir()) / "non-esiste-xyz"), ([], 0)
+        )
 
     def test_spazio_recuperabile_conta_frame_e_parziali_vecchi(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -129,14 +129,14 @@ class TestParzialiModelliDu(unittest.TestCase):
             (modello / "altro.part").write_bytes(b"z" * 20)
             # Un incompleto fuori dalle cartelle modello non conta qui.
             (base / "fuori.incomplete").write_bytes(b"w" * 50)
-            self.assertEqual(parziali_modelli_bytes(base), 50)
+            self.assertEqual(cache_disk_usage_completo(base)[1], 50)
 
     def test_senza_modelli_e_zero(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertEqual(parziali_modelli_bytes(Path(tmp)), 0)
+            self.assertEqual(cache_disk_usage_completo(Path(tmp))[1], 0)
 
     def test_una_scansione_sola_da_peso_e_incompleti(self) -> None:
-        """cache_disk_usage_completo da gli stessi numeri delle due funzioni."""
+        """Una scansione sola restituisce sia il peso sia i byte incompleti."""
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             modello = base / "huggingface" / "blobs"
@@ -146,10 +146,9 @@ class TestParzialiModelliDu(unittest.TestCase):
             (base / "fuori.incomplete").write_bytes(b"z" * 50)
             (base / "dato.json").write_bytes(b"w" * 10)
             righe, incompleti = cache_disk_usage_completo(base)
-            self.assertEqual(righe, cache_disk_usage(base))
             self.assertEqual(dict(righe)["huggingface/"], 130)
-            self.assertEqual(incompleti, parziali_modelli_bytes(base))
             self.assertEqual(incompleti, 30)
+            self.assertEqual(dict(righe)["dato.json"], 10)
 
     def test_scansione_completa_cache_assente(self) -> None:
         self.assertEqual(
@@ -445,7 +444,7 @@ class TestCacheNonLeggibile(unittest.TestCase):
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.object(Path, "iterdir", side_effect=OSError("ACL")),
         ):
-            self.assertEqual(cache_disk_usage(Path(tmp)), [])
+            self.assertEqual(cache_disk_usage_completo(Path(tmp))[0], [])
 
     def test_dir_size_con_scandir_negato_restituisce_zero(self) -> None:
         import cache_maintenance

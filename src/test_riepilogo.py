@@ -966,7 +966,7 @@ class TestCacheIncompletaNelRiepilogo(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as tmp,
             patch(
-                "cache_maintenance.parziali_modelli_bytes",
+                "cache_maintenance._peso_parziali_sotto",
                 side_effect=AssertionError("seconda scansione"),
             ),
         ):

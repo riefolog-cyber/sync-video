@@ -102,7 +102,11 @@ def colora(testo: str, *codici: str) -> str:
 
 
 def larghezza_visibile(testo: str) -> int:
-    """Lunghezza senza codici ANSI (per allineare i bordi del riquadro)."""
+    """Lunghezza senza codici ANSI.
+
+    NON CHIAMARE DA `main.py`: e' usato dai test per misurare i bordi del
+    riquadro (i codici di colore non occupano colonne).
+    """
     return len(_ANSI.sub("", testo))
 
 

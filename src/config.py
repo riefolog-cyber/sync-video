@@ -685,7 +685,8 @@ def sposta_cache_dir(nuova: Path) -> Path:
 def cache_dir_per_modulo() -> dict[str, object]:
     """Fotografia di ``CACHE_DIR`` per ogni modulo che ne ha uno.
 
-    Serve a tornare indietro dopo :func:`sposta_cache_dir`, che cambia la cache
+    NON CHIAMARE DA `main.py`: gancio usato dai test per tornare indietro dopo
+    :func:`sposta_cache_dir`, che cambia la cache
     di piu' moduli (``main``, ``pipeline_cache``, ``transcription``,
     ``updates``, ``video_riuso``, ``diagnostica``). Ripristinarne solo alcuni
     lasciava gli altri puntati a una cartella temporanea: il primo `mkdir` la
@@ -702,7 +703,8 @@ def cache_dir_per_modulo() -> dict[str, object]:
 def ripristina_cache_dir(foto: Mapping[str, object]) -> None:
     """Rimette i ``CACHE_DIR`` come li ha trovati :func:`cache_dir_per_modulo`.
 
-    I moduli spariti nel frattempo si saltano: non c'e' niente da ripristinare.
+    NON CHIAMARE DA `main.py`: e' usato dai test. I moduli spariti nel frattempo
+    si saltano, non c'e' niente da ripristinare.
     """
     for nome, valore in foto.items():
         modulo = sys.modules.get(nome)

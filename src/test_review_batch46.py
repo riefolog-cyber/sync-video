@@ -28,6 +28,7 @@ import config
 import main
 import pipeline_cache
 import pipeline_flow
+import pipeline_trascrizione
 import timeline
 import updates
 from chunks import Word
@@ -102,7 +103,7 @@ class TestSemanticaEAb(unittest.TestCase):
         )
         a = SimpleNamespace(**base)
         con_chiave = main._beam_ab_cache_key("slide", "a" * 32, a)
-        with mock.patch.object(main, "DEFAULT_WHISPER_BEAM_ACCURATE", 9):
+        with mock.patch.object(pipeline_trascrizione, "DEFAULT_WHISPER_BEAM_ACCURATE", 9):
             self.assertNotEqual(main._beam_ab_cache_key("slide", "a" * 32, a), con_chiave)
 
     def test_zone_fallite_non_segnate_come_tentate(self) -> None:

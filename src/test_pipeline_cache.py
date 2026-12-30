@@ -305,7 +305,6 @@ class TestShimMainCompatibile(_CacheTemp):
             "_file_hash",
             "_load_cache",
             "_save_cache",
-            "_cache_path",
             "_clean_orphan_cache",
             "_save_final_timeline",
             "_save_sync_report",

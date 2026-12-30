@@ -504,11 +504,16 @@ class TestParametriTrascrizioneUnicaFonte(unittest.TestCase):
         testo che non e' mai stato ri-decodificato.
         """
         import main
+        import pipeline_trascrizione
 
         args = config.parse_args(["--transcriber", "openvino"])
         with (
-            mock.patch.object(main, "resolved_transcriber", return_value="openvino"),
-            mock.patch.object(main, "_openvino_model_fingerprint", return_value="fp"),
+            mock.patch.object(
+                pipeline_trascrizione, "resolved_transcriber", return_value="openvino"
+            ),
+            mock.patch.object(
+                pipeline_trascrizione, "_openvino_model_fingerprint", return_value="fp"
+            ),
         ):
             veloce = main._transcript_cache_key("a" * 32, args)
             accurata = main._transcript_cache_key(
@@ -518,10 +523,11 @@ class TestParametriTrascrizioneUnicaFonte(unittest.TestCase):
 
     def test_chiave_e_params_usano_la_stessa_funzione(self) -> None:
         import main
+        import pipeline_trascrizione
 
         args = config.parse_args([])
         with mock.patch.object(
-            main,
+            pipeline_trascrizione,
             "_transcript_engine_params",
             return_value=("whisper", ["cpu", "int8", "beam1", "batch8"]),
         ) as fonte:

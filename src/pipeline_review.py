@@ -193,13 +193,14 @@ def _write_boundary_previews(
     # senza anteprime invece di uccidere --review.
     with suppress(OSError):
         review_dir.mkdir(parents=True, exist_ok=True)
+    # Import differito da main (stesso schema di cache_maintenance): evita
+    # il ciclo main<->review e rispetta mock.patch("main.boundary_review_sheet")
+    # dei test, che il riferimento diretto qui ignorerebbe. Fuori dal ciclo:
+    # l'import si risolve una volta sola per chiamata.
+    from main import boundary_review_sheet as _foglio
+
     for i, item in enumerate(items):
         slide = _intero_sicuro(item.get("slide"))
-        # Import differito da main (stesso schema di cache_maintenance): evita
-        # il ciclo main<->review e rispetta mock.patch("main.boundary_review_sheet")
-        # dei test, che il riferimento diretto qui ignorerebbe.
-        from main import boundary_review_sheet as _foglio
-
         try:
             sheet = _foglio(
                 video_path,

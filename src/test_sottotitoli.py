@@ -13,8 +13,8 @@ import pipeline_accessori
 import sottotitoli
 from sottotitoli import (
     capitoli_da_segmenti,
-    capitoli_txt,
     didascalie_da_parole,
+    formatta_capitoli,
     nomi_file_accessori,
     srt_da_parole,
 )
@@ -192,13 +192,13 @@ class TestCapitoli(unittest.TestCase):
         capitoli = capitoli_da_segmenti([{"slide": 2, "start": 5.0}])
         self.assertEqual(capitoli, [(0.0, "Introduzione"), (5.0, "Slide 2")])
 
-    def test_capitoli_txt_oltre_l_ora_e_minuti(self) -> None:
+    def test_capitoli_oltre_l_ora_e_minuti(self) -> None:
         segmenti = [
             {"slide": 1, "start": 0.0},
             {"slide": 2, "start": 65.0},
             {"slide": 3, "start": 3661.0},
         ]
-        testo = capitoli_txt(segmenti)
+        testo = formatta_capitoli(capitoli_da_segmenti(segmenti))
         self.assertEqual(testo, "00:00 Slide 1\n01:05 Slide 2\n1:01:01 Slide 3\n")
 
     def test_segmenti_fuori_ordine_diventano_crescenti(self) -> None:

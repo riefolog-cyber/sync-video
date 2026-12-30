@@ -266,6 +266,10 @@ def _norm_word(word: str) -> str:
 def _distanza_le_1(a: str, b: str) -> bool:
     """True se le due parole differiscono di UNA sola lettera.
 
+    NON CHIAMARE DA `main.py`: e' il riferimento lento del confronto a una
+    lettera, sostituito dall'indice per parole nel flusso vero ed e' usato dai
+    test come oracolo.
+
     Solo il caso che serve: Whisper storpiando un nome proprio sbaglia
     una lettera ("sigmond" per "sigmund"), non due. Confronto fatto a mano
     invece che con Levenshtein: una parola sola, e quattro casi.

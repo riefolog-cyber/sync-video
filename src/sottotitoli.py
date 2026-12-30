@@ -354,14 +354,6 @@ def formatta_capitoli(capitoli: Sequence[tuple[float, str]]) -> str:
     return "\n".join(righe) + ("\n" if righe else "")
 
 
-def capitoli_txt(
-    segmenti: Sequence[Mapping[str, Any]],
-    titoli: Mapping[int, str] | None = None,
-) -> str:
-    """Testo dei capitoli (formato ``MM:SS Titolo``), pronto per la descrizione."""
-    return formatta_capitoli(capitoli_da_segmenti(segmenti, titoli))
-
-
 def capitoli_da_sequenza(
     slide_ids: Sequence[int],
     durations: Sequence[float],
