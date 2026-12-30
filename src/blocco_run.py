@@ -90,10 +90,6 @@ class BloccoRun:
         # condiviso fra gli oggetti dello stesso processo (vedi `_proprietari`).
         self._stato: _BloccoCondiviso | None = None
 
-    def acquired(self, attesa_secondi: float = 0.0) -> bool:
-        """True se la run puo' partire (anche quando il blocco non si crea)."""
-        return self.tenta(attesa_secondi=attesa_secondi) != OCCUPATO
-
     def tenta(self, attesa_secondi: float = 0.0) -> str:
         """Prova a prendere il blocco e dice com'e' andata.
 
@@ -103,7 +99,7 @@ class BloccoRun:
         with _proprietari_lock:
             if self._stato is not None:
                 # Questo oggetto ha gia' preso (o ereditato) il blocco: un
-                # secondo `tenta`/`acquired` non deve contarlo due volte.
+                # secondo `tenta` non deve contarlo due volte.
                 return PRESO
             stato = _proprietari.get(self._chiave)
             if stato is not None:

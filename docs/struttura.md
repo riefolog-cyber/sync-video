@@ -109,7 +109,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2751 test)
+# Test (suite completa, unittest - 2753 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Suite veloce: salta i test che avviano davvero i launcher (piu' lenti)
@@ -160,9 +160,9 @@ funzioni, **classi, metodi e globali** che nessun sorgente nomina (per le
 globali conta le *letture*: un `global X` che assegna non è un uso), i
 **parametri** che il corpo di una funzione non legge mai (ruff controlla gli
 import, non i parametri), i **campi del `sync_report`** scritti e mai riletti
-in produzione, le funzioni di produzione (non solo in `main.py`) che ormai
-nomina **solo la suite** (shim o helper rimasti quando i chiamanti sono passati
-ad altre funzioni), più gli import di API rimosse. Le eccezioni legittime si
+in produzione, le funzioni e i metodi di produzione (non solo in `main.py`)
+che ormai nomina **solo la suite** (shim o helper rimasti quando i chiamanti
+sono passati ad altre funzioni), più gli import di API rimosse. Le eccezioni legittime si
 registrano in `ORACOLI`
 (funzioni), `GLOBALI_ESENTI` (globali), `PARAMETRI_ESENTI` (parametri) o
 `CAMPI_REPORT_ESENTI` (campi del report) con il motivo scritto accanto — e un

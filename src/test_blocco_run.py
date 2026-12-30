@@ -30,8 +30,8 @@ def _esito_figlio(base: Path) -> str:
     codice = (
         f"import sys; sys.path.insert(0, {src!r})\n"
         "from pathlib import Path\n"
-        "from blocco_run import BloccoRun\n"
-        f"print('LIBERO' if BloccoRun(Path({str(base)!r})).acquired() else 'BLOCCATO')\n"
+        "from blocco_run import OCCUPATO, BloccoRun\n"
+        f"print('LIBERO' if BloccoRun(Path({str(base)!r})).tenta() != OCCUPATO else 'BLOCCATO')\n"
     )
     esito = subprocess.run(
         [sys.executable, "-c", codice], capture_output=True, text=True, timeout=120
@@ -54,7 +54,7 @@ class TestBloccoRun(unittest.TestCase):
         # cartella. Si verifica davvero, con un processo figlio.
         primo = BloccoRun(self.base)
         self.addCleanup(primo.release)
-        self.assertTrue(primo.acquired(), "il primo run deve prendere il blocco")
+        self.assertNotEqual(primo.tenta(), OCCUPATO, "il primo run deve prendere il blocco")
 
         self.assertIn("BLOCCATO", self._figlio(self.base))
 
@@ -66,20 +66,20 @@ class TestBloccoRun(unittest.TestCase):
         # state pulite, la cache e' la stessa): il secondo avvio passa.
         primo = BloccoRun(self.base)
         self.addCleanup(primo.release)
-        self.assertTrue(primo.acquired())
+        self.assertNotEqual(primo.tenta(), OCCUPATO)
         secondo = BloccoRun(self.base)
-        self.assertTrue(secondo.acquired(), "stesso processo: nessun conflitto")
+        self.assertNotEqual(secondo.tenta(), OCCUPATO, "stesso processo: nessun conflitto")
 
     def test_il_blocco_su_cartelle_diverse_indipende(self) -> None:
         with tempfile.TemporaryDirectory() as altra:
             primo = BloccoRun(self.base)
             secondo = BloccoRun(Path(altra))
             try:
-                self.assertTrue(primo.acquired())
+                self.assertNotEqual(primo.tenta(), OCCUPATO)
                 # Prima questo passava senza aprire nulla: il blocco era unico
                 # per processo, non per cartella. Ora i due blocchi sono
                 # davvero indipendenti, e vanno rilasciati entrambi.
-                self.assertTrue(secondo.acquired(), "cartelle diverse: nessun conflitto")
+                self.assertNotEqual(secondo.tenta(), OCCUPATO, "cartelle diverse: nessun conflitto")
             finally:
                 # Su Windows un file aperto non si cancella: i blocchi vanno
                 # rilasciati PRIMA che la cartella temporanea sparisca.
@@ -96,9 +96,9 @@ class TestBloccoRun(unittest.TestCase):
             codice = (
                 f"import sys, time; sys.path.insert(0, {src!r})\n"
                 "from pathlib import Path\n"
-                "from blocco_run import BloccoRun\n"
+                "from blocco_run import OCCUPATO, BloccoRun\n"
                 f"b = BloccoRun(Path({str(base)!r}))\n"
-                "print('PRESO' if b.acquired() else 'BLOCCATO', flush=True)\n"
+                "print('PRESO' if b.tenta() != OCCUPATO else 'BLOCCATO', flush=True)\n"
                 "time.sleep(3)\n"
             )
             figlio = subprocess.Popen(
@@ -109,8 +109,9 @@ class TestBloccoRun(unittest.TestCase):
             blocco = BloccoRun(base)
             try:
                 self.assertEqual(uscita.readline().strip(), "PRESO")
-                self.assertTrue(
-                    blocco.acquired(attesa_secondi=30.0),
+                self.assertNotEqual(
+                    blocco.tenta(attesa_secondi=30.0),
+                    OCCUPATO,
                     "la seconda run deve aspettare che la prima finisca",
                 )
             finally:
@@ -126,13 +127,13 @@ class TestBloccoRun(unittest.TestCase):
         # blocca nessuno (nessuna "pulizia manuale" da fare).
         primo = BloccoRun(self.base)
         self.addCleanup(primo.release)
-        self.assertTrue(primo.acquired())
+        self.assertNotEqual(primo.tenta(), OCCUPATO)
         primo.release()
         self.assertTrue(self.base.joinpath("run.lock").exists())
 
         secondo = BloccoRun(self.base)
         self.addCleanup(secondo.release)
-        self.assertTrue(secondo.acquired(), "un file di blocco vecchio non blocca la run")
+        self.assertNotEqual(secondo.tenta(), OCCUPATO, "un file di blocco vecchio non blocca la run")
         secondo.release()
 
     def test_se_il_file_di_blocco_non_si_crea_la_run_prosegue(self) -> None:
@@ -147,13 +148,13 @@ class TestBloccoRun(unittest.TestCase):
             esito = blocco.tenta(attesa_secondi=30.0)
             durata = time.time() - inizio
             self.assertEqual(esito, NON_DISPONIBILE)
-            self.assertTrue(blocco.acquired(attesa_secondi=30.0))
+            self.assertNotEqual(blocco.tenta(attesa_secondi=30.0), OCCUPATO)
             self.assertLess(durata, 5.0, "non deve aspettare: il blocco non e' di nessuno")
 
     def test_una_run_che_prova_a_bloccare_dice_occupato(self) -> None:
         primo = BloccoRun(self.base)
         self.addCleanup(primo.release)
-        self.assertTrue(primo.acquired())
+        self.assertNotEqual(primo.tenta(), OCCUPATO)
         # Un processo vero: qui dentro lo stesso processo il blocco e' "preso"
         # per progetto, quindi l'esito OCCUPATO si verifica solo da fuori.
         self.assertIn("BLOCCATO", self._figlio(self.base))
@@ -165,7 +166,7 @@ class TestBloccoRun(unittest.TestCase):
         dimensioni: list[int] = []
         for _ in range(3):
             blocco = BloccoRun(self.base)
-            self.assertTrue(blocco.acquired())
+            self.assertNotEqual(blocco.tenta(), OCCUPATO)
             blocco.release()
             dimensioni.append((self.base / "run.lock").stat().st_size)
         self.assertEqual(len(set(dimensioni)), 1)
@@ -176,7 +177,7 @@ class TestBloccoRun(unittest.TestCase):
         # minuti per un lavoro gia' finito.
         def _una_run() -> None:
             blocco = BloccoRun(self.base)
-            self.assertTrue(blocco.acquired())
+            self.assertNotEqual(blocco.tenta(), OCCUPATO)
             # Nessun release(): esce dallo scope e basta.
 
         _una_run()

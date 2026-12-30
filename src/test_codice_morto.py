@@ -343,6 +343,36 @@ def _funzioni_solo_test(percorsi: Sequence[Path] | None = None) -> list[tuple[st
     return trovati
 
 
+def _metodi_solo_test(percorsi: Sequence[Path] | None = None) -> list[tuple[str, int, str]]:
+    """Metodi di classi di produzione che NESSUN file di produzione nomina.
+
+    Stessa idea di ``_funzioni_solo_test`` per i metodi: ``_metodi_morti``
+    accetta anche la citazione di un test, quindi un metodo tenuto vivo solo
+    dalla suite (``BloccoRun.acquired``, tolto in seguito) le sembra vivo.
+    Restano fuori i dunder (protocollo Python), i metodi ``test_*`` e i
+    moduli attrezzo della suite.
+    """
+    da_esaminare = _percorsi_da_esaminare(percorsi)
+    citati = _nomi_citati(list(percorsi) if percorsi is not None else (), includi_test=False)
+    trovati: list[tuple[str, int, str]] = []
+    for path in da_esaminare:
+        if path.name.startswith("test_") or path.name in MODULI_SOLO_TEST:
+            continue
+        albero = _albero(path)
+        for classe in albero.body:
+            if not isinstance(classe, ast.ClassDef):
+                continue
+            for nodo in classe.body:
+                if not isinstance(nodo, ast.FunctionDef | ast.AsyncFunctionDef):
+                    continue
+                if nodo.name.startswith("__") or nodo.name.startswith("test_"):
+                    continue
+                if nodo.name in citati:
+                    continue
+                trovati.append((path.name, nodo.lineno, f"{classe.name}.{nodo.name}"))
+    return trovati
+
+
 def _reexport_morti_di_main(
     sorgente_main: str, altri_testi: Sequence[str]
 ) -> list[tuple[int, str, str]]:
@@ -912,6 +942,51 @@ class TestNessunaFunzioneSoloTest(unittest.TestCase):
                 nome for _, _, nome in _funzioni_solo_test([produzione, test_f])
             ]
             self.assertEqual(trovati, ["funzione_solo_suite_finta"])
+
+
+class TestNessunMetodoSoloTest(unittest.TestCase):
+    """Un metodo di produzione che nominano solo i test e' codice di test.
+
+    ``_metodi_morti`` non lo vede: per lui una citazione nei test e' un uso.
+    E' cosi' che ``BloccoRun.acquired`` e' rimasto in produzione dopo che il
+    flusso vero era passato a ``tenta``: lo chiamava solo ``test_blocco_run``.
+    """
+
+    def test_ogni_metodo_di_produzione_e_usato_dalla_produzione(self) -> None:
+        soli = _metodi_solo_test()
+        dettaglio = ", ".join(f"{dove}:{riga} {nome}" for dove, riga, nome in soli)
+        self.assertEqual(
+            soli,
+            [],
+            f"metodi di produzione che nessun file di produzione nomina: {dettaglio}. "
+            "Se sono ganci per i test, porta la marca nel docstring e registrali in "
+            "ORACOLI; altrimenti si tolgono insieme ai test che li chiamavano.",
+        )
+
+    def test_il_rilevatore_trova_davvero(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            produzione = Path(td) / "finto_produzione.py"
+            produzione.write_text(
+                "class ClasseFinta:\n"
+                "    def metodo_vivo_finto(self):\n"
+                "        return 1\n"
+                "\n"
+                "    def metodo_solo_suite_finto(self):\n"
+                "        return 2\n"
+                "\n"
+                "\n"
+                "def usa_la_classe_finta():\n"
+                "    return ClasseFinta().metodo_vivo_finto()\n",
+                encoding="utf-8",
+            )
+            test_f = Path(td) / "test_finto.py"
+            test_f.write_text(
+                "ClasseFinta().metodo_solo_suite_finto()\n", encoding="utf-8"
+            )
+            trovati = [
+                nome for _, _, nome in _metodi_solo_test([produzione, test_f])
+            ]
+            self.assertEqual(trovati, ["ClasseFinta.metodo_solo_suite_finto"])
 
 
 class TestNessunReexportMorto(unittest.TestCase):
