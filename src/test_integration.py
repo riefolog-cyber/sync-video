@@ -66,9 +66,9 @@ class TestForceCleanExit(unittest.TestCase):
         with (
             # Il thread finto non chiude mai: senza accorciare il grace si
             # aspetterebbe i 5 secondi veri a ogni test di questo gruppo.
-            patch("main._GRACE_CHIUSURA_SECONDS", 0.01),
+            patch("pipeline_uscita._GRACE_CHIUSURA_SECONDS", 0.01),
             patch("main.os._exit") as mock_exit,
-            patch("main.logging.shutdown") as mock_shutdown,
+            patch("pipeline_uscita.logging.shutdown") as mock_shutdown,
             patch.object(logging.Logger, "warning") as mock_log,
             patch(
                 "main.threading.enumerate",
@@ -120,7 +120,7 @@ class TestForceCleanExit(unittest.TestCase):
             pool.submit(lambda: None).result()
             with (
                 patch("main.os._exit") as mock_exit,
-                patch("main.logging.shutdown") as mock_shutdown,
+                patch("pipeline_uscita.logging.shutdown") as mock_shutdown,
             ):
                 main._force_clean_exit()
         mock_exit.assert_not_called()
@@ -138,14 +138,14 @@ class TestForceCleanExit(unittest.TestCase):
 
         finto = self._fake_thread("ThreadPoolExecutor-0_0", daemon=False)
         with (
-            patch("main._GRACE_CHIUSURA_SECONDS", 0.01),
+            patch("pipeline_uscita._GRACE_CHIUSURA_SECONDS", 0.01),
             patch("main.os._exit") as mock_exit,
-            patch("main.logging.shutdown"),
+            patch("pipeline_uscita.logging.shutdown"),
             patch(
                 "main.threading.enumerate",
                 return_value=[threading.current_thread(), finto],
             ),
-            patch("main._in_coda_su_un_pool", return_value=False),
+            patch("pipeline_uscita._in_coda_su_un_pool", return_value=False),
         ):
             main._force_clean_exit()
         mock_exit.assert_called_once_with(0)
@@ -165,9 +165,9 @@ class TestForceCleanExit(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=1) as pool:
             pool.submit(lambda: None).result()
             with (
-                patch("main._GRACE_CHIUSURA_SECONDS", 0.01),
+                patch("pipeline_uscita._GRACE_CHIUSURA_SECONDS", 0.01),
                 patch("main.os._exit") as mock_exit,
-                patch("main.logging.shutdown") as mock_shutdown,
+                patch("pipeline_uscita.logging.shutdown") as mock_shutdown,
                 patch.object(logging.Logger, "warning") as mock_log,
                 patch(
                     "main.threading.enumerate",
@@ -192,10 +192,10 @@ class TestForceCleanExit(unittest.TestCase):
 
         zombie = self._fake_thread("ThreadPoolExecutor-0_0", daemon=False)
         with (
-            patch("main._WORKER_POOL_FILE", None),
-            patch("main._GRACE_CHIUSURA_SECONDS", 0.01),
+            patch("pipeline_uscita._WORKER_POOL_FILE", None),
+            patch("pipeline_uscita._GRACE_CHIUSURA_SECONDS", 0.01),
             patch("main.os._exit") as mock_exit,
-            patch("main.logging.shutdown"),
+            patch("pipeline_uscita.logging.shutdown"),
             patch(
                 "main.threading.enumerate",
                 return_value=[threading.current_thread(), zombie],
@@ -231,7 +231,7 @@ class TestForceCleanExit(unittest.TestCase):
         self.addCleanup(lento.join)
         with (
             patch("main.os._exit") as mock_exit,
-            patch("main.logging.shutdown") as mock_shutdown,
+            patch("pipeline_uscita.logging.shutdown") as mock_shutdown,
             patch(
                 "main.threading.enumerate",
                 return_value=[threading.current_thread(), lento],
@@ -246,10 +246,10 @@ class TestForceCleanExit(unittest.TestCase):
         import main
 
         with (
-            patch("main._WORKER_POOL_FILE", None),
-            patch("main._GRACE_CHIUSURA_SECONDS", 0.05),
+            patch("pipeline_uscita._WORKER_POOL_FILE", None),
+            patch("pipeline_uscita._GRACE_CHIUSURA_SECONDS", 0.05),
             patch("main.os._exit") as mock_exit,
-            patch("main.logging.shutdown"),
+            patch("pipeline_uscita.logging.shutdown"),
             patch(
                 "main.threading.enumerate",
                 return_value=[threading.current_thread(), self._fake_thread("zombie", daemon=False)],

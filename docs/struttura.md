@@ -23,6 +23,7 @@ pipeline_report.py       ← Formattazione tempi + report (estratto da main)
 pipeline_progress.py     ← Avanzamento per fase, stima del tempo e checkpoint
 pipeline_slides.py       ← Testo delle slide, ancore spostate, pagine mai discusse (estratto da main)
 pipeline_trascrizione.py ← Chiavi e parametri della cache di trascrizione e del confronto beam A/B (estratto da main)
+pipeline_uscita.py      ← Uscita pulita: attesa e chiusura forzata dei thread residui (estratto da main)
 pipeline_floor.py        ← Pavimento anti-flicker: durate minime, referto del pavimento, numerazione stampata (estratto da main)
 pipeline_beam.py         ← Scelta del beam automatico e decisione A/B fra le trascrizioni (estratto da main)
 pipeline_flow.py         ← Flusso di sincronizzazione, copertura delle ancore, impronta delle zone e avvisi (estratto da main)
