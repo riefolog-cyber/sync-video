@@ -388,9 +388,12 @@ class TestCorrezioneNomiTutteLeTrascrizioni(unittest.TestCase):
         import ast
 
         import main
+        import pipeline_zone
 
         albero = ast.parse(Path(main.__file__).read_text(encoding="utf-8"))
+        albero_zone = ast.parse(Path(pipeline_zone.__file__).read_text(encoding="utf-8"))
         funzioni = {n.name: n for n in albero.body if isinstance(n, ast.FunctionDef)}
+        funzioni.update({n.name: n for n in albero_zone.body if isinstance(n, ast.FunctionDef)})
 
         def chiamate_in(nome: str) -> list[ast.Call]:
             return [
@@ -429,6 +432,7 @@ class TestCorrezioneNomiTutteLeTrascrizioni(unittest.TestCase):
 
     def test_zone_ritrascritte_correggono_i_nomi_dal_deck(self) -> None:
         import main
+        import pipeline_zone
 
         parole: list[Word] = [
             {"word": "ciao", "start": 5.0},
@@ -440,8 +444,8 @@ class TestCorrezioneNomiTutteLeTrascrizioni(unittest.TestCase):
             return [{"word": "kappo", "start": lo + 1.0}]
 
         with (
-            mock.patch.object(main, "retranscribe_zone", side_effect=_fake),
-            mock.patch.object(main, "_write_raw_transcript", return_value=None),
+            mock.patch.object(pipeline_zone, "retranscribe_zone", side_effect=_fake),
+            mock.patch.object(pipeline_zone, "_write_raw_transcript", return_value=None),
         ):
             esito = main._recover_anchor_zones(
                 parole,

@@ -20,6 +20,7 @@ from unittest import mock
 import numpy as np
 
 import pipeline_riepilogo
+import pipeline_zone
 from aiuti_test import isola_cache_di_main
 from config import DEFAULT_RECOVERY_MAX_ZONE_SHARE
 from semantic_sync import (
@@ -1862,7 +1863,7 @@ class TestRecuperoZoneCieche(unittest.TestCase):
             calls.append((lo, hi))
             return zone(lo, hi) if callable(zone) else zone
 
-        with mock.patch.object(self._m, "retranscribe_zone", side_effect=_fake):
+        with mock.patch.object(pipeline_zone, "retranscribe_zone", side_effect=_fake):
             if differito:
                 out = self._m._deferred_zone_recovery(
                     words, anchors, total_slides, duration, self._audio, self._args, "slide-audio"
@@ -2012,7 +2013,7 @@ class TestRecuperoZoneCieche(unittest.TestCase):
         self.assertTrue(out.skipped)
         # Il vincolo si disattiva esplicitamente, e allora la stessa chiamata
         # ritrascrive (i due test sopra mostrano cosa succede).
-        with mock.patch.object(m, "retranscribe_zone", return_value=None) as finto:
+        with mock.patch.object(pipeline_zone, "retranscribe_zone", return_value=None) as finto:
             m._recover_anchor_zones(
                 words, {2: 101.0, 5: 1001.0}, 6, 1200.0, self._audio, self._args,
                 "slide-audio", max_zone_share=None,

@@ -29,6 +29,7 @@ import main
 import pipeline_cache
 import pipeline_flow
 import pipeline_trascrizione
+import pipeline_zone
 import timeline
 import updates
 from chunks import Word
@@ -112,8 +113,8 @@ class TestSemanticaEAb(unittest.TestCase):
         args = SimpleNamespace(whisper_model="small", lang="ita")
         parole: list[Word] = [{"word": "ciao", "start": 1.0}]
         with (
-            mock.patch.object(main, "retranscribe_zone", return_value=[]),
-            mock.patch.object(main, "_write_raw_transcript"),
+            mock.patch.object(pipeline_zone, "retranscribe_zone", return_value=[]),
+            mock.patch.object(pipeline_zone, "_write_raw_transcript"),
         ):
             fallita = main._recover_anchor_zones(
                 list(parole), {2: 5.0, 4: 20.0}, 5, 100.0, Path("audio.mp3"), args, "slide-audio"
@@ -122,8 +123,8 @@ class TestSemanticaEAb(unittest.TestCase):
 
         nuove: list[Word] = [{"word": "ciao", "start": 6.0}]
         with (
-            mock.patch.object(main, "retranscribe_zone", return_value=nuove),
-            mock.patch.object(main, "_write_raw_transcript"),
+            mock.patch.object(pipeline_zone, "retranscribe_zone", return_value=nuove),
+            mock.patch.object(pipeline_zone, "_write_raw_transcript"),
         ):
             riuscita = main._recover_anchor_zones(
                 list(parole), {2: 5.0, 4: 20.0}, 5, 100.0, Path("audio.mp3"), args, "slide-audio"

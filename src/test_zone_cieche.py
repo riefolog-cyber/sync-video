@@ -26,6 +26,7 @@ from unittest import mock
 
 import main
 import pipeline_flow
+import pipeline_zone
 from chunks import Word
 
 
@@ -56,8 +57,8 @@ class TestZoneCiecheNonRifatte(unittest.TestCase):
         ]
         registrate, fake = self._chiamate()
         with (
-            mock.patch.object(main, "retranscribe_zone", side_effect=fake),
-            mock.patch.object(main, "_write_raw_transcript", return_value=None),
+            mock.patch.object(pipeline_zone, "retranscribe_zone", side_effect=fake),
+            mock.patch.object(pipeline_zone, "_write_raw_transcript", return_value=None),
         ):
             primo = main._recover_anchor_zones(
                 self._zone(parole),
@@ -98,8 +99,8 @@ class TestZoneCiecheNonRifatte(unittest.TestCase):
         ]
         registrate, fake = self._chiamate()
         with (
-            mock.patch.object(main, "retranscribe_zone", side_effect=fake),
-            mock.patch.object(main, "_write_raw_transcript", return_value=None),
+            mock.patch.object(pipeline_zone, "retranscribe_zone", side_effect=fake),
+            mock.patch.object(pipeline_zone, "_write_raw_transcript", return_value=None),
         ):
             primo = main._recover_anchor_zones(
                 self._zone(prima_parole),
