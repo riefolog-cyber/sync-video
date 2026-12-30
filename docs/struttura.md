@@ -16,6 +16,7 @@ pipeline_cache.py        ← Hash/caricamento/salvataggio cache (estratto da mai
 pipeline_report.py       ← Formattazione tempi + report (estratto da main)
 pipeline_progress.py     ← Avanzamento per fase, stima del tempo e checkpoint
 pipeline_slides.py       ← Testo delle slide, ancore spostate, pagine mai discusse (estratto da main)
+pipeline_floor.py        ← Pavimento anti-flicker: durate minime, referto del pavimento, numerazione stampata (estratto da main)
 sottotitoli.py           ← Sottotitoli `.srt` e capitoli `.capitoli.txt` dal lavoro già fatto
 lezioni.py               ← `--elenca-lezioni`, elenco delle cartelle in `lezioni/` e indice `lezioni/index.html`
 riepilogo.py             ← `riepilogo.html` accanto al video (una pagina per lezione)

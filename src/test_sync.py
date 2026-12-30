@@ -2132,34 +2132,34 @@ class TestStarvedSlides(unittest.TestCase):
     }
 
     def test_flags_only_the_slides_without_their_own_time(self):
-        from main import _starved_slides
+        from pipeline_floor import _starved_slides
 
         # Solo la 2 (3.7s, sotto metà minimo). La 13 a 7.8s e la 7 a 12s no.
         self.assertEqual(_starved_slides(self.REPORT, 8.0), [2])
 
     def test_before_duration_is_recoverable(self):
         # Il dato che spiega il difetto: la durata NATURALE, non quella finale.
-        from main import _floor_before
+        from pipeline_floor import _floor_before
 
         before = _floor_before(self.REPORT)
         self.assertAlmostEqual(before[2], 3.7)
         self.assertAlmostEqual(before[13], 7.8)
 
     def test_no_floor_means_nothing_flagged(self):
-        from main import _starved_slides
+        from pipeline_floor import _starved_slides
 
         self.assertEqual(_starved_slides(self.REPORT, 0.0), [])
 
     def test_missing_or_malformed_report_is_survivable(self):
         # Il report arriva da JSON: non deve far fallire la run.
-        from main import _starved_slides
+        from pipeline_floor import _starved_slides
 
         for vuoto in (None, {}, {"guaranteed": None}, {"guaranteed": ["x", 3]}):
             self.assertEqual(_starved_slides(vuoto, 8.0), [])
 
     def test_slide_at_exactly_half_is_not_flagged(self):
         # 4.0s su minimo 8.0: al limite, non "saziate". La soglia e' aperta.
-        from main import _starved_slides
+        from pipeline_floor import _starved_slides
 
         report = {"min_seconds": 8.0, "guaranteed": [{"slide": 1, "before": 4.0, "duration": 8.0}]}
         self.assertEqual(_starved_slides(report, 8.0), [])
@@ -5946,7 +5946,7 @@ class TestFloorDurations(unittest.TestCase):
     """
 
     def test_raised_slide_is_declared_as_guaranteed(self):
-        from main import _floor_report
+        from pipeline_floor import _floor_report
 
         before = {1: 0.0, 2: 204.1, 3: 208.4}
         after = {1: 0.0, 2: 200.4, 3: 208.4}
@@ -5958,7 +5958,7 @@ class TestFloorDurations(unittest.TestCase):
         self.assertEqual(report["unguaranteed"], [])
 
     def test_naturally_long_slides_are_not_called_guaranteed(self):
-        from main import _floor_report
+        from pipeline_floor import _floor_report
 
         before = {1: 0.0, 2: 60.0}
         report = _floor_report(before, dict(before), 120.0, 8.0)
@@ -5966,7 +5966,7 @@ class TestFloorDurations(unittest.TestCase):
         self.assertEqual(report["unguaranteed"], [])
 
     def test_slide_the_floor_could_not_save_is_reported_separately(self):
-        from main import _floor_report
+        from pipeline_floor import _floor_report
 
         before = {1: 0.0, 2: 10.0, 3: 10.5, 4: 20.0}
         report = _floor_report(before, dict(before), 30.0, 8.0)
@@ -5976,7 +5976,7 @@ class TestFloorDurations(unittest.TestCase):
     def test_last_slide_duration_uses_the_audio_end(self):
         # L'ultima slide finisce con l'audio: la sua durata non ha un confine
         # successivo, quindi va misurata contro ``total_duration``.
-        from main import _floor_report
+        from pipeline_floor import _floor_report
 
         before = {1: 0.0, 2: 60.0, 3: 100.0}
         after = {1: 0.0, 2: 60.0, 3: 98.0}
@@ -5986,7 +5986,7 @@ class TestFloorDurations(unittest.TestCase):
         )
 
     def test_split_is_tolerant_of_a_missing_or_broken_report(self):
-        from main import _floor_split
+        from pipeline_floor import _floor_split
 
         for broken in (
             None,
@@ -6002,7 +6002,7 @@ class TestFloorDurations(unittest.TestCase):
             self.assertEqual(min_seconds, 0.0)
 
     def test_split_round_trips_the_report(self):
-        from main import _floor_report, _floor_split
+        from pipeline_floor import _floor_report, _floor_split
 
         before = {1: 0.0, 2: 204.1, 3: 208.4}
         after = {1: 0.0, 2: 200.4, 3: 208.4}
@@ -6017,7 +6017,7 @@ class TestFloorDurations(unittest.TestCase):
         # Caso reale (25/09): il pavimento ha allungato la slide 12 a 8s
         # STACCANDO 4.8s alla slide 11 (12.9s -> 8.1s). La slide 11 non era né
         # "garantita" né anomala (8.1s > soglia 8.05s): alterata in silenzio.
-        from main import _floor_report, _floor_shortened
+        from pipeline_floor import _floor_report, _floor_shortened
 
         # Slide 11: 520.0 -> 532.9 (12.9s, perde 4.8s)
         # Slide 12: 532.9 -> 536.1 (3.2s, viene allungata a 8.0s)
@@ -6035,7 +6035,7 @@ class TestFloorDurations(unittest.TestCase):
         self.assertEqual(_floor_shortened(report), {2: 8.1})
 
     def test_untouched_slides_are_neither_guaranteed_nor_shortened(self):
-        from main import _floor_report, _floor_shortened
+        from pipeline_floor import _floor_report, _floor_shortened
 
         before = {1: 0.0, 2: 60.0}
         report = _floor_report(before, dict(before), 120.0, 8.0)
@@ -6044,7 +6044,7 @@ class TestFloorDurations(unittest.TestCase):
         self.assertEqual(_floor_shortened(report), {})
 
     def test_shortened_tolerates_a_broken_report(self):
-        from main import _floor_shortened
+        from pipeline_floor import _floor_shortened
 
         self.assertEqual(_floor_shortened(None), {})
         self.assertEqual(_floor_shortened({"shortened": "non una lista"}), {})

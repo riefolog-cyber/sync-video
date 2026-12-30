@@ -2552,7 +2552,7 @@ def enforce_min_durations(
     Attenzione: la durata garantita NON è una durata misurata. Il tempo dato a
     una slide corta viene preso alle vicine, quindi vale per leggibilità, non
     perché il parlato lo sostenga: chi chiama deve poterlo dire (vedi
-    ``main._floor_report``).
+    ``pipeline_floor._floor_report``).
 
     Args:
         timeline: ``{slide: start}`` completo 1..N, strettamente crescente.
