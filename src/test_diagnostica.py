@@ -157,6 +157,25 @@ class TestCacheNelBundle(unittest.TestCase):
             self.assertEqual(voci["embedding_model/"], 17)
 
 
+class TestStrutturaNelBundle(unittest.TestCase):
+    """Il bundle dice se i file chiave del progetto sono al posto giusto."""
+
+    def test_tutti_presenti(self) -> None:
+        with TemporaryDirectory() as tmp:
+            radice = Path(tmp)
+            for relativo in diagnostica._STRUTTURA_ATTESA:
+                percorso = radice / relativo
+                percorso.parent.mkdir(parents=True, exist_ok=True)
+                percorso.write_text("x", encoding="utf-8")
+            stato = diagnostica._stato_struttura(radice)
+        self.assertEqual(stato, {relativo: True for relativo in diagnostica._STRUTTURA_ATTESA})
+
+    def test_cartella_vuota_tutti_assenti(self) -> None:
+        with TemporaryDirectory() as tmp:
+            stato = diagnostica._stato_struttura(Path(tmp))
+        self.assertEqual(stato, {relativo: False for relativo in diagnostica._STRUTTURA_ATTESA})
+
+
 class TestOscuraHome(unittest.TestCase):
     def test_varianti_con_barra_e_backslash(self) -> None:
         finta = Path(r"C:\Users\Mario")

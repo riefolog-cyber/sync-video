@@ -26,6 +26,9 @@ from pathlib import Path
 from hardware import project_root
 
 RADICE = project_root()
+# SYNC_VIDEO_FAST=1 salta i test che avviano davvero i launcher (i piu' lenti).
+VELOCE = os.environ.get("SYNC_VIDEO_FAST", "") == "1"
+SALTA_LAUNCHER = unittest.skipIf(VELOCE, "SYNC_VIDEO_FAST=1: test dei launcher saltato")
 # Gli unici file tracciati ammessi in radice: il launcher, il prompt che si
 # apre a ogni podcast e i due file di git. README e requirements stanno nelle
 # loro cartelle.
@@ -101,6 +104,22 @@ class TestDisposizione(unittest.TestCase):
         # git stampa percorsi con `/`: quelli con uno slash stanno in sottocartelle.
         tracciati = sorted(r for r in esito.stdout.splitlines() if r and "/" not in r)
         self.assertEqual(tracciati, sorted(ALLOWED_ROOT))
+
+    def test_file_chiave_nelle_cartelle_previste(self) -> None:
+        """I file spostati restano dove il codice e i test li cercano."""
+        for relativo in (
+            "genera_video.bat",
+            "PROMPT_PRESENTAZIONE (PREDEFINITO).md",
+            "docs/README.md",
+            "strumenti/requirements.txt",
+            "strumenti/requirements-dev.txt",
+            "src/config.py",
+        ):
+            with self.subTest(relativo=relativo):
+                self.assertTrue((RADICE / relativo).is_file(), relativo)
+        for vecchio in ("README.md", "requirements.txt"):
+            with self.subTest(vecchio=vecchio):
+                self.assertFalse((RADICE / vecchio).exists(), vecchio)
 
     def test_launcher_trova_l_helper(self) -> None:
         launcher = (RADICE / "genera_video.bat").read_text(encoding="utf-8")
@@ -319,6 +338,7 @@ class TestPulisciLezioni(unittest.TestCase):
         self.assertIn('if exist "%%~L\\*.tmp.mp4"', testo)
         self.assertIn("*.tmp.mp4", testo.split("Procedi?", 1)[0])
 
+    @SALTA_LAUNCHER
     @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
     def test_esecuzione_rimuove_gli_artefatti_delle_lezioni_senza_toccare_input_e_modelli(
         self,
@@ -386,11 +406,11 @@ class TestPulisciLezioni(unittest.TestCase):
             env["SYNC_VIDEO_NO_PYTHON_INSTALL"] = "1"
             env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
 
-            def _pulisci() -> subprocess.CompletedProcess[str]:
+            def _pulisci(*extra: str) -> subprocess.CompletedProcess[str]:
                 return subprocess.run(
                     [
                         "cmd.exe", "/c", str(root / "strumenti" / "pulisci.bat"),
-                        "--forza", "--no-pause",
+                        "--forza", "--no-pause", *extra,
                     ],
                     cwd=str(root),
                     capture_output=True,
@@ -450,7 +470,17 @@ class TestPulisciLezioni(unittest.TestCase):
                 secondo.returncode, 0, secondo.stdout + secondo.stderr
             )
             self.assertIn("Pulizia finita", secondo.stdout)
+            # --lezioni rimuove le cartelle di lezione, senza toccare gli input.
+            con_lezioni = _pulisci("--lezioni")
+            self.assertEqual(
+                con_lezioni.returncode, 0, con_lezioni.stdout + con_lezioni.stderr
+            )
+            self.assertIn("Pulizia finita", con_lezioni.stdout)
+            self.assertFalse(lezione.exists())
+            self.assertEqual((root / "presentazione.pdf").read_bytes(), b"pdf")
+            self.assertEqual((root / "podcast.m4a").read_bytes(), b"audio")
 
+    @SALTA_LAUNCHER
     @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
     def test_esecuzione_pulisce_i_tmp_nella_cache_spostata(self) -> None:
         """Cache spostata da .env: i .tmp si rimuovono anche li', i modelli no."""
@@ -502,6 +532,7 @@ class TestPulisciLezioni(unittest.TestCase):
             self.assertFalse((spostata / "slides_orfano.json").exists())
             self.assertTrue((spostata / "embedding_model" / "pesi.bin").is_file())
 
+    @SALTA_LAUNCHER
     @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
     def test_esecuzione_con_modelli_rimuove_i_pesi_ml(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -552,6 +583,7 @@ class TestPulisciLezioni(unittest.TestCase):
             self.assertFalse((cache / "embedding_model").exists())
             self.assertFalse((cache / "huggingface").exists())
 
+    @SALTA_LAUNCHER
     @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
     def test_esecuzione_in_cartella_con_spazi_e_accenti(self) -> None:
         """Il percorso del progetto puo' avere spazi e lettere accentate."""
@@ -603,6 +635,7 @@ class TestPulisciLezioni(unittest.TestCase):
             self.assertEqual((root / "presentazione.pdf").read_bytes(), b"pdf")
             self.assertEqual((root / "podcast.m4a").read_bytes(), b"audio")
 
+    @SALTA_LAUNCHER
     @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
     def test_modelli_senza_forza_chiede_conferma(self) -> None:
         """--modelli senza --forza non cancella nulla finche' non dici si'."""
@@ -664,6 +697,7 @@ class TestPulisciLezioni(unittest.TestCase):
             self.assertFalse((cache / "embedding_model").exists())
             self.assertFalse((cache / "slides_orfano.json").exists())
 
+    @SALTA_LAUNCHER
     @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
     def test_conferma_da_stdin_in_cartella_con_spazi_e_accenti(self) -> None:
         """La conferma [S/n] funziona anche con spazi e accenti nel percorso."""
@@ -739,6 +773,7 @@ class TestPulisciLezioni(unittest.TestCase):
             self.assertNotIn("Procedi?", forza.stdout)
             self.assertFalse((root / "temp_slides").exists())
 
+    @SALTA_LAUNCHER
     @unittest.skipUnless(os.name == "nt", "i .bat sono launcher Windows")
     def test_genera_video_e_prova_in_cartella_con_spazi_e_accenti(self) -> None:
         """I launcher partono anche con spazi e accenti nel percorso."""

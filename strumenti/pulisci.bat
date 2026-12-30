@@ -34,6 +34,8 @@ rem    pulisci.bat              mostra cosa cancella e chiede conferma
 rem    pulisci.bat --forza      cancella senza chiedere
 rem    pulisci.bat --modelli    rimuove anche i modelli ML (GB di re-download);
 rem                            chiede una conferma dedicata [s/N]
+rem    pulisci.bat --lezioni    rimuove anche le cartelle in lezioni\ (video,
+rem                            riepiloghi, cache locali); chiede conferma [s/N]
 rem    pulisci.bat --no-pause   non fermarsi alla fine (automazione)
 rem
 rem  NOTA: mantenere questo file in SOLO ASCII. I caratteri accentati
@@ -56,9 +58,11 @@ rem subito con doppio clic da Explorer.
 set "FORZA=0"
 set "PAUSE_IT=1"
 set "MODELLI=0"
+set "LEZIONI=0"
 if not "%~1"=="" for %%A in (%*) do (
     if /i "%%A"=="--forza" set "FORZA=1"
     if /i "%%A"=="--modelli" set "MODELLI=1"
+    if /i "%%A"=="--lezioni" set "LEZIONI=1"
     if /i "%%A"=="--no-pause" set "PAUSE_IT=0"
 )
 rem Con --modelli si passa tieni_modelli=0 a svuota_cache.
@@ -98,6 +102,7 @@ echo   video *.tmp.mp4 rimasti da un'encoding interrotto (radice e lezioni\*)
 echo.
 if "%MODELLI%"=="1" echo ATTENZIONE: con --modelli si rimuovono anche i modelli ML.
 if "%MODELLI%"=="0" echo I modelli ML NON verranno toccati (per rimuoverli: --modelli).
+if "%LEZIONI%"=="1" echo ATTENZIONE: con --lezioni si rimuovono anche le cartelle in lezioni\.
 echo NON verranno toccati: .venv, tessdata, gli input.
 echo.
 
@@ -287,6 +292,36 @@ if exist "diagnostica-*" for /d %%D in ("diagnostica-*") do (
         set "ERRORI=1"
     ) else (
         echo   rimossa %%~D
+    )
+)
+rem --- lezioni (solo con --lezioni) ---
+rem Le cartelle di lezioni\ contengono video, riepiloghi e cache locali:
+rem si tolgono solo se richiesto e, senza --forza, dopo una conferma [s/N].
+if "%LEZIONI%"=="0" goto fine
+if not exist "lezioni" goto fine
+echo --- lezioni ---
+if "%FORZA%"=="1" goto rimuovi_lezioni
+set "CONFERMA_LEZIONI="
+set /p "CONFERMA_LEZIONI=Rimuovere TUTTE le cartelle in lezioni: video, riepiloghi, cache? [s/N] "
+if /i "!CONFERMA_LEZIONI!"=="s" goto rimuovi_lezioni
+if /i "!CONFERMA_LEZIONI!"=="si" goto rimuovi_lezioni
+echo   lezioni non toccate.
+goto fine
+:rimuovi_lezioni
+for /d %%L in ("lezioni\*") do (
+    rd /s /q "%%~L" 2>NUL
+    if errorlevel 1 (
+        echo   NON rimossa %%~L
+        set "ERRORI=1"
+    ) else (
+        echo   rimossa %%~L
+    )
+)
+if exist "lezioni\index.html" (
+    del /q /f "lezioni\index.html" 2>NUL
+    if errorlevel 1 (
+        echo   NON rimosso lezioni\index.html
+        set "ERRORI=1"
     )
 )
 

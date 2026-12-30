@@ -449,6 +449,7 @@ class TestFlagDocumentatiEsistono(unittest.TestCase):
             "--no-check-updates",  # genera_video.bat
             "--no-pause",  # genera_video.bat
             "--modelli",  # pulisci.bat
+            "--lezioni",  # pulisci.bat
             "--forza",  # pulisci.bat (salta la conferma)
             "--ricrea",  # crea_venv.bat
             "--id",  # winget install (troubleshooting)

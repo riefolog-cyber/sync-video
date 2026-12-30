@@ -40,7 +40,7 @@ strumenti/               ← Launcher di servizio, dipendenze e script ausiliari
   prova.bat              ← Test rapido senza generare il video (dry-run)
   verifica_pc.bat        ← Verifica che il PC possa produrre un video
   diagnostica.bat        ← Raccoglie un pacchetto di diagnosi
-  pulisci.bat            ← Pulizia sicura di cache (progetto e lezioni), temporanei e prodotti
+  pulisci.bat            ← Pulizia sicura di cache, temporanei e prodotti (--modelli, --lezioni)
   aggiornamenti.bat      ← Aggiornamento dei pacchetti pip
   installa_cuda.bat      ← Librerie CUDA per la GPU NVIDIA
   check_embedding_models.bat ← Controllo periodico del modello embedding
@@ -84,8 +84,11 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2744 test)
+# Test (suite completa, unittest - 2747 test)
 python -m unittest discover -s src -p "test_*.py"
+
+# Suite veloce: salta i test che avviano davvero i launcher (piu' lenti)
+SYNC_VIDEO_FAST=1 python -m unittest discover -s src -p "test_*.py"
 
 # Copertura dei test (informativa, senza soglia: dice dove i test non arrivano;
 # il job notturno della CI lo pubblica ogni notte)
@@ -188,6 +191,10 @@ della run, i log con le copie ruotate `.log.1-.log.3` e i video temporanei
 elimina anche i download incompiuti (`.part`, `.incomplete`, `.download`,
 `.tmp`) senza toccare i pesi. Prima di chiedere conferma mostra quanto spazio
 libererà (`cache_maintenance.spazio_pulibile`, stessi pattern del launcher).
+`pulisci.bat --lezioni` chiede una conferma dedicata [s/N] e rimuove anche le
+cartelle in `lezioni/` con i loro video, riepiloghi e cache locali (con
+`--forza` salta la domanda, come per `--modelli`); gli input nella radice
+restano al loro posto.
 
 ---
 

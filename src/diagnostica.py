@@ -189,6 +189,28 @@ def _conta_parole(cache: Path) -> dict[str, object]:
     return {"file": files[-1].name, "parole": len(parole)}
 
 
+# File chiave della disposizione del progetto: se ne manca uno, il bundle
+# lo dice subito (solo presenza e nomi, mai contenuti).
+_STRUTTURA_ATTESA = (
+    "genera_video.bat",
+    "PROMPT_PRESENTAZIONE (PREDEFINITO).md",
+    "docs/README.md",
+    "strumenti/requirements.txt",
+    "src/config.py",
+)
+
+
+def _stato_struttura(radice: Path) -> dict[str, bool]:
+    """Presenza dei file chiave della disposizione del progetto."""
+    stato: dict[str, bool] = {}
+    for relativo in _STRUTTURA_ATTESA:
+        try:
+            stato[relativo] = (radice / relativo).is_file()
+        except OSError:
+            stato[relativo] = False
+    return stato
+
+
 def _stato_run(radice: Path) -> dict[str, object]:
     """Ultima run in numeri: materiali (nomi+byte), video, slide, parole.
 
@@ -213,6 +235,7 @@ def _stato_run(radice: Path) -> dict[str, object]:
             # Un file sparito non deve cancellare l'elenco degli altri.
             continue
     stato["file_in_cartella"] = materiali
+    stato["struttura"] = _stato_struttura(radice)
     try:
         # `--output lezione.mp4` e' una scelta supportata: il bundle non puo'
         # cercare solo il nome di default e dire "video assente" quando il
