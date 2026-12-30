@@ -16,6 +16,7 @@ from cache_maintenance import (
     _dir_size,
     _rimuovi_link,
     cache_disk_usage,
+    cache_disk_usage_completo,
     clean_cache,
     descrizione_pulizia_cache,
     format_bytes,
@@ -133,6 +134,28 @@ class TestParzialiModelliDu(unittest.TestCase):
     def test_senza_modelli_e_zero(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(parziali_modelli_bytes(Path(tmp)), 0)
+
+    def test_una_scansione_sola_da_peso_e_incompleti(self) -> None:
+        """cache_disk_usage_completo da gli stessi numeri delle due funzioni."""
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            modello = base / "huggingface" / "blobs"
+            modello.mkdir(parents=True)
+            (modello / "pesi.bin").write_bytes(b"x" * 100)
+            (modello / "pesi.bin.incomplete").write_bytes(b"y" * 30)
+            (base / "fuori.incomplete").write_bytes(b"z" * 50)
+            (base / "dato.json").write_bytes(b"w" * 10)
+            righe, incompleti = cache_disk_usage_completo(base)
+            self.assertEqual(righe, cache_disk_usage(base))
+            self.assertEqual(dict(righe)["huggingface/"], 130)
+            self.assertEqual(incompleti, parziali_modelli_bytes(base))
+            self.assertEqual(incompleti, 30)
+
+    def test_scansione_completa_cache_assente(self) -> None:
+        self.assertEqual(
+            cache_disk_usage_completo(Path(tempfile.gettempdir()) / "non-esiste-xyz"),
+            ([], 0),
+        )
 
 
 class TestSpazioPulibile(unittest.TestCase):

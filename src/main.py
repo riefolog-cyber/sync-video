@@ -4755,15 +4755,15 @@ def _main_impl(argv: list | None = None) -> None:
     # --clean-cache, che CANCELLA, sta dopo il blocco.
     if args.cache_du:
         from cache_maintenance import (
-            cache_disk_usage,
+            cache_disk_usage_completo,
             format_bytes,
             lezioni_cache_dirs,
             lezioni_disk_usage,
-            parziali_modelli_bytes,
             spazio_recuperabile,
         )
 
-        righe = cache_disk_usage(CACHE_DIR)
+        # Una scansione sola: peso per voce e download incompleti insieme.
+        righe, incompleti = cache_disk_usage_completo(CACHE_DIR)
         totale = sum(peso for _, peso in righe)
         log.info("Peso della cache (%s): %s", CACHE_DIR, format_bytes(totale))
         for nome, peso in righe:
@@ -4771,7 +4771,6 @@ def _main_impl(argv: list | None = None) -> None:
         # I download incompleti stanno dentro le cartelle modello, che la
         # pulizia tiene: --cache-du deve mostrarli a parte, o non si capisce
         # perche' --clean-cache liberi spazio senza toccare i modelli.
-        incompleti = parziali_modelli_bytes(CACHE_DIR)
         if incompleti:
             log.info(
                 "   Download incompleti dei modelli: %s", format_bytes(incompleti)

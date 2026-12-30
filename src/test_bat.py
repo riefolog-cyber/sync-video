@@ -380,8 +380,8 @@ class TestPulisciLezioni(unittest.TestCase):
             # La suite isola la cache con SYNC_VIDEO_CACHE_DIR: qui serve la
             # cache della cartella temporanea, non quella dei test.
             env.pop("SYNC_VIDEO_CACHE_DIR", None)
-            # pulisci.bat scrive la sonda in %TEMP%: su alcuni PC quella
-            # cartella non e' scrivibile, quindi ne diamo una temporanea.
+            # Il TEMP di sistema su alcuni PC non e' scrivibile: lo puntiamo a
+            # una cartella temporanea (la sonda di pulisci.bat sta nel progetto).
             appoggio = root / "temp"
             appoggio.mkdir()
             for variabile in ("TEMP", "TMP", "TMPDIR"):

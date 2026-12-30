@@ -186,16 +186,21 @@ def _model_dirs(cache_dir: Path) -> list[str]:
     return trovati
 
 
-def _dir_size(cartella: Path) -> int:
-    """Somma i byte dei file sotto una cartella (ignora errori di lettura).
+def _dir_size_e_parziali(cartella: Path, *, conta_parziali: bool = False) -> tuple[int, int]:
+    """Somma i byte dei file sotto ``cartella`` e, se richiesto, dei parziali.
 
     ``os.scandir`` in pila invece di ``cartella.rglob("*")``: sui GB di
     ``embedding_model`` (migliaia di file) evita di costruire un ``Path`` per
     ogni voce e riusa lo ``stat`` che l'entry ha gia' fatto. Gli ``OSError``
     (ACL negate, sottocartelle sparite durante la visita) lasciano la somma
     parziale gia' calcolata invece di far fallire ``--cache-du``.
+
+    Con ``conta_parziali`` il secondo valore sono i byte dei download modello
+    incompiuti (``PARZIALI_MODELLO``): si contano nella stessa passata del
+    peso, invece di rileggere le cartelle dei modelli una seconda volta.
     """
     totale = 0
+    parziali = 0
     pila = [cartella]
     while pila:
         corrente = pila.pop()
@@ -211,34 +216,57 @@ def _dir_size(cartella: Path) -> int:
                         if voce.is_dir(follow_symlinks=False):
                             pila.append(Path(voce.path))
                         elif voce.is_file(follow_symlinks=False):
-                            totale += voce.stat(follow_symlinks=False).st_size
+                            peso = voce.stat(follow_symlinks=False).st_size
+                            totale += peso
+                            if conta_parziali and voce.name.lower().endswith(PARZIALI_MODELLO):
+                                parziali += peso
                     except OSError:
                         continue
         except OSError:
             continue
-    return totale
+    return totale, parziali
 
 
-def cache_disk_usage(cache_dir: Path) -> list[tuple[str, int]]:
-    """Peso in byte di ogni voce di primo livello della cache, dal più pesante."""
+def _dir_size(cartella: Path) -> int:
+    """Somma i byte dei file sotto una cartella (ignora errori di lettura)."""
+    return _dir_size_e_parziali(cartella)[0]
+
+
+def cache_disk_usage_completo(cache_dir: Path) -> tuple[list[tuple[str, int]], int]:
+    """Peso per voce di primo livello E byte dei download incompleti.
+
+    Una scansione sola: ``print_timing``, ``--cache-du`` e la diagnostica
+    chiedevano entrambi i dati con due chiamate separate, e le cartelle dei
+    modelli (GB, migliaia di file) venivano rilette due volte.
+    """
     righe: list[tuple[str, int]] = []
+    incompleti = 0
     if not cache_dir.exists():
-        return righe
+        return righe, incompleti
     try:
         voci = sorted(cache_dir.iterdir(), key=lambda p: p.name)
     except OSError:
         # La misura della cache e' un'informazione, non una run: una cartella
         # con ACL negate non deve far fallire il comando con un traceback.
-        return righe
+        return righe, incompleti
     for voce in voci:
         with contextlib.suppress(OSError):
             if voce.is_dir() and not voce.is_symlink():
-                righe.append((voce.name + "/", _dir_size(voce)))
+                peso, parziali = _dir_size_e_parziali(
+                    voce, conta_parziali=_voce_e_modello(voce.name)
+                )
+                righe.append((voce.name + "/", peso))
+                incompleti += parziali
             else:
                 # lstat: per un symlink conta il link, non il file puntato.
                 righe.append((voce.name, voce.lstat().st_size))
     righe.sort(key=lambda r: r[1], reverse=True)
-    return righe
+    return righe, incompleti
+
+
+def cache_disk_usage(cache_dir: Path) -> list[tuple[str, int]]:
+    """Peso in byte di ogni voce di primo livello della cache, dal più pesante."""
+    return cache_disk_usage_completo(cache_dir)[0]
 
 
 def lezioni_cache_dirs(base_dir: Path) -> list[tuple[str, Path]]:

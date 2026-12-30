@@ -961,6 +961,36 @@ class TestCacheIncompletaNelRiepilogo(unittest.TestCase):
             self.assertIn("Cache:", testo)
             self.assertNotIn("download incompleti", testo)
 
+    def test_una_sola_scansione_della_cache(self) -> None:
+        """Peso e incompleti arrivano da una passata sola, non due."""
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch(
+                "cache_maintenance.parziali_modelli_bytes",
+                side_effect=AssertionError("seconda scansione"),
+            ),
+        ):
+            cache = Path(tmp)
+            (cache / "embedding_model").mkdir()
+            (cache / "embedding_model" / "pesi.onnx").write_bytes(b"x" * 1024)
+            with self.assertLogs("slide2video", level="INFO") as logs:
+                print_timing(
+                    1.0, 2.0, 3.0, 0.0, 0.0, 5.0, 11.0,
+                    history_fn=lambda *_a, **_k: None,
+                    cache_dir=cache,
+                )
+            self.assertIn("Cache:", "\n".join(str(r) for r in logs.output))
+
+    def test_cache_assente_nessuna_riga(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertLogs("slide2video", level="INFO") as logs:
+                print_timing(
+                    1.0, 2.0, 3.0, 0.0, 0.0, 5.0, 11.0,
+                    history_fn=lambda *_a, **_k: None,
+                    cache_dir=Path(tmp) / "manca",
+                )
+            self.assertNotIn("Cache:", "\n".join(str(r) for r in logs.output))
+
 
 class TestAutoEncoderSenzaAutoSetup(unittest.TestCase):
     """`--no-auto-setup` non deve lasciare `encoder="auto"` a video.py."""

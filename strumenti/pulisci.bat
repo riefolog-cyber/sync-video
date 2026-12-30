@@ -101,64 +101,37 @@ if "%MODELLI%"=="0" echo I modelli ML NON verranno toccati (per rimuoverli: --mo
 echo NON verranno toccati: .venv, tessdata, gli input.
 echo.
 
-rem Sonda unica: stampa "cache|spazio liberabile" su una riga sola (ne' il
-rem percorso ne' le cifre possono contenere `|`). La risposta va su un file
-rem temporaneo e si rilegge con for /f: niente call dinamici.
+rem Pulizia assistita in UN processo Python: risolve la cache, stima lo
+rem spazio liberabile (salvo --forza), chiede la conferma e svuota la cache
+rem tenendo i modelli ML. Il percorso della cache risolto torna al launcher
+rem sul file della sonda, per i controlli piu' sotto.
+rem La sonda sta nella cartella del progetto (gia' cwd): il TEMP di sistema
+rem puo' non essere scrivibile, e una sonda persa bloccava la pulizia.
 set "CACHE_REALE="
 set "SPAZIO_LIBERO="
-set "SONDA=%TEMP%\sync_video_sonda.txt"
-rem Con --forza lo spazio non serve (nessuna domanda): la sonda salta il calcolo.
-!PY_CMD! -c "import sys; sys.path.insert(0,'src'); from config import CACHE_DIR, BASE_DIR; from cache_maintenance import spazio_pulibile, format_bytes; print(str(CACHE_DIR) + '|' + ('' if sys.argv[2]=='1' else format_bytes(spazio_pulibile(BASE_DIR, CACHE_DIR, tieni_modelli=sys.argv[1]=='1'))))" "!TIENI_MODELLI!" "!FORZA!" > "!SONDA!" 2>NUL
+set "SONDA=.sync_video_sonda.txt"
+if exist "!SONDA!" del /q /f "!SONDA!" >NUL 2>&1
+!PY_CMD! -c "import sys; sys.path.insert(0,'src'); from pulizia_bat import esegui; sys.exit(esegui(sys.argv[1]=='1', sys.argv[2]=='1', sys.argv[3]=='1', sys.argv[4]))" "!TIENI_MODELLI!" "!FORZA!" "!MODELLI!" "!SONDA!"
+set "CODICE=!ERRORLEVEL!"
 if exist "!SONDA!" for /f "usebackq tokens=1,2 delims=|" %%A in ("!SONDA!") do (
     set "CACHE_REALE=%%A"
     set "SPAZIO_LIBERO=%%B"
 )
 if exist "!SONDA!" del /q /f "!SONDA!" >NUL 2>&1
-
-if "%FORZA%"=="1" goto cancella
-if defined SPAZIO_LIBERO if not "!SPAZIO_LIBERO!"=="" if not "!SPAZIO_LIBERO!"=="0 B" echo Spazio che verra' liberato: !SPAZIO_LIBERO!
-if defined SPAZIO_LIBERO if not "!SPAZIO_LIBERO!"=="" if not "!SPAZIO_LIBERO!"=="0 B" echo.
-
-rem Con --modelli si rimuovono GB di modelli: la domanda e' dedicata e
-rem serve un si' esplicito (default: no, niente cancellazione).
-if "%MODELLI%"=="1" goto chiedi_modelli
-set "RISPOSTA="
-set /p "RISPOSTA=Procedi? [S/n] "
-if /i "%RISPOSTA%"=="n" goto annulla
-goto cancella
-
-:chiedi_modelli
-set "RISPOSTA="
-set /p "RISPOSTA=Confermi la rimozione dei modelli ML? (GB da riscaricare) [s/N] "
-if /i "%RISPOSTA%"=="s" goto cancella
-if /i "%RISPOSTA%"=="si" goto cancella
-goto annulla
-
-:cancella
+rem 2 = conferma negata: niente cancellato, :annulla esce con 0.
+if "!CODICE!"=="2" goto annulla
 set "ERRORI=0"
-echo.
-echo --- cache ---
-rem La cache puo' essere spostata da SYNC_VIDEO_CACHE_DIR nel .env: cancellare
-rem sempre ".cache" faceva dire "Pulizia finita" mentre quella vera restava.
-rem CACHE_REALE l'ha gia' riempita la sonda qui sopra (anche con --forza).
 if not defined CACHE_REALE (
     echo   ERRORE: impossibile risolvere la cache dal .env: interrompo.
     set "ERRORI=1"
     goto fine
 )
-rem --- contenuto della cache: lo svuota Python, tenendo i modelli ML ---
-rem `svuota_cache` (cache_maintenance.py) rimuove tutto il primo livello di
-rem .cache tranne embedding_model, huggingface e whisper_openvino_*. Prima
-rem qui c'era `rd /s /q` su tutta la cartella: un doppio clic cancellava
-rem anche i 2,6 GB di modelli e la run dopo li riscaricava da zero.
-rem Con --modelli si passa tieni_modelli=0 (comportamento di prima).
-rem Cache e flag viaggiano come argomenti (sys.argv[1], sys.argv[2]) e non
-rem dentro la stringa Python: il percorso puo' avere spazi o apostrofi.
-!PY_CMD! -c "import sys; sys.path.insert(0,'src'); from pathlib import Path; from cache_maintenance import svuota_cache, riepilogo_svuotamento; print('   ' + riepilogo_svuotamento(svuota_cache(Path(sys.argv[1]), tieni_modelli=sys.argv[2]=='1')))" "!CACHE_REALE!" "!TIENI_MODELLI!"
-if errorlevel 1 (
+if not "!CODICE!"=="0" (
     echo   ERRORE: pulizia della cache non riuscita
     set "ERRORI=1"
 )
+
+:cancella
 rem Temporanei di copia atomica anche nella cache del progetto, che puo'
 rem essere spostata da .env: se la pulizia Python non li ha tolti, si
 rem cancellano qui.

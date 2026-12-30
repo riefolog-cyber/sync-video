@@ -85,15 +85,16 @@ class TestPulisciBat(unittest.TestCase):
     def test_cache_non_piu_cancellata_a_mano(self) -> None:
         testo = self._testo()
         self.assertNotIn('rd /s /q "!CACHE_REALE!"', testo)
-        # La cache si svuota via Python, col percorso passato come argomento.
-        self.assertIn("svuota_cache", testo)
+        # La cache si svuota via Python, in un processo solo (sonda, conferma
+        # e svuota_cache stanno in pulizia_bat.esegui).
         riga = next(
             r
             for r in testo.splitlines()
-            if r.lstrip().startswith("!PY_CMD!") and "svuota_cache(" in r
+            if r.lstrip().startswith("!PY_CMD!") and "esegui(" in r
         )
-        self.assertIn('"!CACHE_REALE!"', riga)
-        self.assertIn("tieni_modelli=sys.argv[2]==", riga)
+        self.assertIn("from pulizia_bat import esegui", riga)
+        self.assertIn('"!TIENI_MODELLI!"', riga)
+        self.assertIn('"!FORZA!"', riga)
 
     def test_flag_modelli(self) -> None:
         testo = self._testo()

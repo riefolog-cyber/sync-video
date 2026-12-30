@@ -264,12 +264,10 @@ def _stato_run(radice: Path) -> dict[str, object]:
     # Pesi della cache come in --cache-du: aiutano a capire da remoto problemi
     # di spazio senza chiedere altri comandi. Solo nomi e numeri.
     try:
-        from cache_maintenance import cache_disk_usage, parziali_modelli_bytes
+        from cache_maintenance import cache_disk_usage_completo
 
-        stato["cache"] = [
-            {"voce": nome, "byte": peso} for nome, peso in cache_disk_usage(cache)
-        ]
-        incompleti = parziali_modelli_bytes(cache)
+        righe, incompleti = cache_disk_usage_completo(cache)
+        stato["cache"] = [{"voce": nome, "byte": peso} for nome, peso in righe]
         if incompleti:
             stato["cache_download_incompleti_byte"] = incompleti
     except Exception:  # noqa: BLE001 - il bundle non deve mai fallire qui
