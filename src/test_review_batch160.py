@@ -115,7 +115,7 @@ class TestDocumentazione(unittest.TestCase):
         setup = (ROOT / "docs" / "setup.md").read_text(encoding="utf-8")
         self.assertIn("3.11\u20133.13", setup)
         self.assertIn("Python 3.13", setup)
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme = (ROOT / "docs" / "README.md").read_text(encoding="utf-8")
         self.assertIn("3.13 su x86-64", readme)
 
 

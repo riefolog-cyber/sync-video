@@ -151,7 +151,7 @@ def _load_env_file(path: Path) -> None:
 def _env_path() -> Path:
     """Percorso del .env del progetto: la radice, non la cartella di config.py.
 
-    Il file sta accanto a requirements.txt. Cercarlo vicino a questo modulo
+    Il file sta in radice, accanto alla cartella del codice. Cercarlo vicino a questo modulo
     (che puo' stare in `src/`, o dentro lo ZIP) lo rendeva invisibile: le
     impostazioni scritte li' non venivano mai lette, senza alcun avviso.
     """
@@ -2315,7 +2315,7 @@ def _ensure_pip_packages() -> None:
             log.error(
                 "\nAlcuni pacchetti non sono stati installati. Installa manualmente:\n"
                 "   pip install -U %s\n"
-                "Oppure: pip install -r requirements.txt",
+                "Oppure: pip install -r strumenti/requirements.txt",
                 " ".join(falliti),
             )
             sys.exit(1)

@@ -57,7 +57,7 @@ genera_video.bat
 > Su Windows non devi installare niente a mano: scarichi lo ZIP, fai doppio
 > clic su `genera_video.bat`, e il programma prepara il PC da sé.
 > Dettagli e come disattivare l'installazione automatica:
-> [docs/setup.md](docs/setup.md#primo-avvio-automatico).
+> [docs/setup.md](setup.md#primo-avvio-automatico).
 
 > ## ♻️ Rilanci: il programma riusa quello che ha già fatto
 >
@@ -243,28 +243,28 @@ Se i materiali seguono le regole (fonte unica, tutte le pagine annunciate, sezio
 
 ## 📚 Documentazione
 
-Questo README copre avvio rapido e uso quotidiano. Il resto e' in [`docs/`](docs/):
+Questo README copre avvio rapido e uso quotidiano. Il resto e' in [`docs/`](.):
 
 | Pagina | Contenuto |
 |---|---|
-| [`docs/setup.md`](docs/setup.md) | Setup su un altro PC |
-| [`docs/flussi.md`](docs/flussi.md) | Due flussi di lavoro (e i loro avvisi) |
-| [`docs/comandi.md`](docs/comandi.md) | Comandi |
-| [`docs/verifica.md`](docs/verifica.md) | Verifica post-run: la prova sul materiale reale e `analysis_sync.py` |
-| [`docs/diagrammi.md`](docs/diagrammi.md) | Diagrammi (archify) |
-| [`docs/struttura.md`](docs/struttura.md) | Struttura progetto |
-| [`docs/funzionamento.md`](docs/funzionamento.md) | Come funziona |
-| [`docs/troubleshooting.md`](docs/troubleshooting.md) | Troubleshooting |
-| [`docs/PIANO_OTTIMIZZAZIONI.md`](docs/PIANO_OTTIMIZZAZIONI.md) | Registro delle ottimizzazioni (batch 1→46: cosa è stato fatto e misurato) |
+| [`docs/setup.md`](setup.md) | Setup su un altro PC |
+| [`docs/flussi.md`](flussi.md) | Due flussi di lavoro (e i loro avvisi) |
+| [`docs/comandi.md`](comandi.md) | Comandi |
+| [`docs/verifica.md`](verifica.md) | Verifica post-run: la prova sul materiale reale e `analysis_sync.py` |
+| [`docs/diagrammi.md`](diagrammi.md) | Diagrammi (archify) |
+| [`docs/struttura.md`](struttura.md) | Struttura progetto |
+| [`docs/funzionamento.md`](funzionamento.md) | Come funziona |
+| [`docs/troubleshooting.md`](troubleshooting.md) | Troubleshooting |
+| [`docs/PIANO_OTTIMIZZAZIONI.md`](PIANO_OTTIMIZZAZIONI.md) | Registro delle ottimizzazioni (batch 1→46: cosa è stato fatto e misurato) |
 
-| [`docs/sync-video-architecture.html`](docs/sync-video-architecture.html) | Diagramma architettura |
+| [`docs/sync-video-architecture.html`](sync-video-architecture.html) | Diagramma architettura |
 
 > **Prova sul materiale vero**: `python src/scripts/prova_materiale_reale.py`
 > lancia la pipeline sul tuo PDF e sul tuo podcast e confronta la timeline con
 > un riferimento salvato: esce con 0 se è **identica**, con 1 se un confine si
 > è spostato (e di quanto), con 2 se il confronto non si può fare (materiale
 > diverso da quello del riferimento, o riferimento assente). È il modo più rapido per capire se una modifica
-> ha cambiato qualcosa. Dettagli: [docs/verifica.md](docs/verifica.md).
+> ha cambiato qualcosa. Dettagli: [docs/verifica.md](verifica.md).
 
 ---
 

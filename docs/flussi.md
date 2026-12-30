@@ -1,4 +1,4 @@
-<!-- Estratto dal README. Torna al [README](../README.md). -->
+<!-- Estratto dal README. Torna al [README](README.md). -->
 
 ## 🔀 Flussi di lavoro (e i loro avvisi)
 

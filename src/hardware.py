@@ -41,7 +41,7 @@ from numeri_json import numero_finito
 
 
 def project_root() -> Path:
-    """Radice del progetto: la cartella che contiene `requirements.txt`.
+    """Radice del progetto: la cartella che contiene `src/config.py`.
 
     Sta QUI e non in `config` perche' questo modulo e' l'unico che non
     importa nessun altro modulo del progetto (config lo importa, quindi
@@ -52,19 +52,19 @@ def project_root() -> Path:
     Perche' non basta `Path(__file__).parent`: e' corretto solo finche' i
     moduli stanno in radice. Se un giorno i .py si spostassero in `src/`,
     `parent` diventerebbe `src/` e i percorsi che ne derivano — la cache, il
-    PDF, l'audio, `requirements.txt` — cercherebbero tutti nel posto
+    PDF, l'audio, `strumenti/requirements.txt` — cercherebbero tutti nel posto
     sbagliato, SENZA sollevare un errore: il programma direbbe semplicemente
     "non trovo il tuo podcast". Fallo risalire finche' trova i segni del
     progetto, cosi' la radice e' la stessa da qualunque profondita' venga
     importato questo modulo.
 
     Fallback: la cartetta del file stesso, se nessun segno e' visibile
-    (checkout senza .git e senza requirements.txt, che non e' il caso
+    (checkout senza .git e senza src/config.py, che non e' il caso
     normale ma non deve far esplodere nulla).
     """
     qui = Path(__file__).resolve().parent
     for candidato in (qui, *qui.parents):
-        if (candidato / "requirements.txt").exists() or (candidato / ".git").exists():
+        if (candidato / "src" / "config.py").exists() or (candidato / ".git").exists():
             return candidato
     return qui
 

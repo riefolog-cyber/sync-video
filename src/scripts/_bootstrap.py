@@ -48,7 +48,7 @@ RADICE = next(
     (
         candidato
         for candidato in (QUI, *QUI.parents)
-        if (candidato / "requirements.txt").exists() or (candidato / ".git").exists()
+        if (candidato / "src" / "config.py").exists() or (candidato / ".git").exists()
     ),
     QUI,
 )

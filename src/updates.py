@@ -238,7 +238,7 @@ def _pinned_requirement(pip_name: str) -> str | None:
     vincola" è requirements.txt, e va mostrata con la versione esatta del pin, non
     come un generico "è pinnato".
     """
-    req_path = BASE_DIR / "requirements.txt"
+    req_path = BASE_DIR / "strumenti" / "requirements.txt"
     if req_path.exists():
         for line in req_path.read_text(encoding="utf-8").splitlines():
             trovato = re.match(rf"^{re.escape(pip_name)}\s*==\s*([^\s;#]+)", line, re.IGNORECASE)
@@ -356,7 +356,7 @@ def _project_constraints() -> _Constraints:
         return {}
 
     sorgenti: list[tuple[str, list[str]]] = []
-    req_path = BASE_DIR / "requirements.txt"
+    req_path = BASE_DIR / "strumenti" / "requirements.txt"
     if req_path.exists():
         with suppress(OSError):
             sorgenti.append((_PROJECT_REQ_SOURCE, req_path.read_text(encoding="utf-8").splitlines()))
@@ -1058,7 +1058,7 @@ def _aggiorna_pin(versioni: dict[str, str]) -> None:
     numero dopo ``==`` (markers e commenti restano intatti); il file nella cache
     e' letto da config con le chiavi ``{"nome": "versione"}``.
     """
-    req_path = BASE_DIR / "requirements.txt"
+    req_path = BASE_DIR / "strumenti" / "requirements.txt"
     pin_requisiti_ok = True
     if req_path.exists():
         try:

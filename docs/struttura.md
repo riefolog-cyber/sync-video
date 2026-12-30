@@ -30,8 +30,8 @@ test_end_to_end_minimo.py ← La pipeline intera su materiale vero (lento: run n
 test_fixtures/           ← Materiale minimo per il test end-to-end (voce di 33s)
 aiuti_test.py            ← Helper dei test (Tesseract come lo trova il programma)
 src/scripts/             ← Script eseguibili (A/B fastembed, controllo modello, analisi, confronto fra due run)
-genera_video.bat         ← Launcher 1-click (in radice perche' si trova e si clicca)
-strumenti/               ← Launcher di servizio e script ausiliari (Windows)
+genera_video.bat         ← Unico file tracciato in radice: il launcher 1-click
+strumenti/               ← Launcher di servizio, dipendenze e script ausiliari
   _python.bat            ← Scelta condivisa dell'interprete Python
   crea_venv.bat          ← Crea .venv
   controlli.bat          ← Wrapper Windows di controlli.py
@@ -43,18 +43,15 @@ strumenti/               ← Launcher di servizio e script ausiliari (Windows)
   installa_cuda.bat      ← Librerie CUDA per la GPU NVIDIA
   check_embedding_models.bat ← Controllo periodico del modello embedding
   confronta-embedding.ps1 ← Confronto A/B degli embedding (PowerShell)
-requirements.txt         ← Dipendenze pip (solo runtime); in radice perché è la
-                           radice del progetto cercata dal codice
-PROMPT_PRESENTAZIONE (PREDEFINITO).md ← Prompt NotebookLM (presentazione → podcast):
-                           in radice perche' si apre a ogni nuovo podcast
-                           (il test di `src/test_bat.py` fissa i file ammessi)
-tessdata/                ← Modelli lingua Tesseract portatili
-docs/                    ← Documentazione (queste pagine) + diagramma architettura
-  promemoria-prima-installazione.md ← Checklist del primo avvio su un PC nuovo
-strumenti/
+  requirements.txt       ← Dipendenze pip (solo runtime)
   requirements-dev.txt   ← Lint e type-check per chi modifica il codice (ruff, mypy)
   mypy.ini               ← Configurazione type-check (passata con --config-file)
   ruff.toml              ← Configurazione lint (passata con --config)
+tessdata/                ← Modelli lingua Tesseract portatili
+docs/                    ← Documentazione + diagramma architettura
+  README.md              ← Guida principale (la mostra anche GitHub)
+  PROMPT_PRESENTAZIONE (PREDEFINITO).md ← Prompt NotebookLM (presentazione → podcast)
+  promemoria-prima-installazione.md ← Checklist del primo avvio su un PC nuovo
 sync-video-architecture (in docs/) ← Diagramma architettura (generato con archify)
 ```
 
@@ -73,8 +70,10 @@ vuote tolte nel batch 110).
 I `.py` stanno tutti in `src/`. In radice resta il solo `genera_video.bat`, il
 file che l'utente deve trovare e cliccare; gli altri `.bat` stanno in
 `strumenti/` e fanno `cd /d "%~dp0.."` (un livello sopra: la radice del
-progetto). Così i comandi relativi (`src\main.py`, `requirements.txt`, `.venv`)
-continuano a funzionare senza cambiare il codice Python. I moduli si trovano fra loro perché
+progetto). Così i comandi relativi (`src\main.py`, `strumenti\requirements.txt`,
+`.venv`) continuano a funzionare senza cambiare il codice Python. Anche
+README, prompt e requirements stanno in `docs/` e `strumenti/`, come il resto
+della documentazione e degli strumenti. I moduli si trovano fra loro perché
 `python src/main.py` mette `src/` sul `sys.path` — per questo gli import
 restano `from config import ...` e non serve un pacchetto.
 

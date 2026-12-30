@@ -559,10 +559,10 @@ class TestEnvPath(unittest.TestCase):
         from hardware import project_root
 
         self.assertEqual(config._env_path(), project_root() / ".env")
-        # La radice e' riconoscibile da requirements.txt: se config.py si
+        # La radice e' riconoscibile da src/config.py: se config.py si
         # spostasse in src/, il vecchio Path(__file__).parent/.env puntava
         # a una cartella senza il file, senza dirlo a nessuno.
-        self.assertTrue((config._env_path().parent / "requirements.txt").is_file())
+        self.assertTrue((config._env_path().parent / "strumenti" / "requirements.txt").is_file())
 
 
 class TestAnnunciaPrimoAvvio(unittest.TestCase):
@@ -791,7 +791,7 @@ class TestTettoPillow(unittest.TestCase):
     def test_il_tetto_e_dichiarato_anche_in_requirements(self) -> None:
         from hardware import project_root
 
-        testo = (project_root() / "requirements.txt").read_text(encoding="utf-8")
+        testo = (project_root() / "strumenti" / "requirements.txt").read_text(encoding="utf-8")
         self.assertIn("pillow>=10.0.0,<11", testo)
 
 class TestPipTail(unittest.TestCase):
@@ -1078,7 +1078,7 @@ class TestParitaPacchetti(unittest.TestCase):
 
         radice = Path(config.__file__).resolve().parent.parent
         nomi: set[str] = set()
-        for riga in (radice / "requirements.txt").read_text(encoding="utf-8").splitlines():
+        for riga in (radice / "strumenti" / "requirements.txt").read_text(encoding="utf-8").splitlines():
             riga = riga.split("#", 1)[0].strip()
             if riga:
                 nomi.add(Requirement(riga).name.lower())

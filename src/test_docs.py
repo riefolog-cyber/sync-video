@@ -56,7 +56,7 @@ RADICE = project_root()
 # Documenti in cui un default può essere scritto a mano.
 DOCUMENTI = [
     *sorted((RADICE / "docs").glob("*.md")),
-    RADICE / "README.md",
+    RADICE / "docs" / "README.md",
 ]
 
 # Un valore "semplice": numero puro, o parola senza parentesi né virgole.

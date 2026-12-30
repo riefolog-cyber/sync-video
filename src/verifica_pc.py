@@ -150,7 +150,8 @@ def prova_pacchetti(r: Relazione) -> None:
                 "Pacchetti",
                 KO,
                 f"mancanti: {', '.join(mancanti)}",
-                "Rilancia genera_video.bat: li installa da solo. Se non parte, pip install -r requirements.txt",
+                "Rilancia genera_video.bat: li installa da solo. Se non parte: "
+                "pip install -r strumenti/requirements.txt",
             )
         )
     else:

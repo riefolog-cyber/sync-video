@@ -28,7 +28,7 @@ import config
 from hardware import project_root
 
 RADICE = project_root()
-REQUIREMENTS = RADICE / "requirements.txt"
+REQUIREMENTS = RADICE / "strumenti" / "requirements.txt"
 CONFIG = RADICE / "src" / "config.py"
 
 

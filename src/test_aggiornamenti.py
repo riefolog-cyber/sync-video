@@ -132,7 +132,7 @@ class TestTettiDipendenze(unittest.TestCase):
         # Il controllo aggiornamenti segnala le versioni nuove: se requirements
         # non dichiara il tetto, una 2026.x verrebbe proposta e installata senza
         # che nessuno l'abbia collaudata (config.py e' x86-only, API in movimento).
-        testo = (config.BASE_DIR / "requirements.txt").read_text(encoding="utf-8")
+        testo = (config.BASE_DIR / "strumenti" / "requirements.txt").read_text(encoding="utf-8")
         righe = [r for r in testo.splitlines() if re.match(r"^openvino(?:-genai)?\s*>=", r)]
         self.assertEqual(len(righe), 2, "mancano le voci openvino in requirements.txt")
         for riga in righe:

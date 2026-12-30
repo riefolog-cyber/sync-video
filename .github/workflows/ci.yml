@@ -63,7 +63,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
-          key: pip-${{ runner.os }}-${{ matrix.python-version }}-${{ hashFiles('requirements.txt') }}
+          key: pip-${{ runner.os }}-${{ matrix.python-version }}-${{ hashFiles('strumenti/requirements.txt') }}
           restore-keys: |
             pip-${{ runner.os }}-${{ matrix.python-version }}-
 
@@ -71,7 +71,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
-          key: hf-${{ runner.os }}-${{ hashFiles('requirements.txt', 'src/config.py') }}
+          key: hf-${{ runner.os }}-${{ hashFiles('strumenti/requirements.txt', 'src/config.py') }}
           restore-keys: |
             hf-${{ runner.os }}-
 
@@ -101,7 +101,7 @@ jobs:
             || sudo apt-get install -y --no-install-recommends tesseract-ocr
 
           # ffmpeg non da apt: il binario statico di imageio-ffmpeg (dipendenza
-          # di moviepy, gia' installata da requirements.txt) e' lo stesso che
+          # di moviepy, gia' installata da strumenti/requirements.txt) e' lo stesso che
           # il job Windows usa come ripiego, e risparmia ~80 MB di dipendenze.
           if ! command -v ffmpeg >/dev/null 2>&1; then
             FFMPEG_BIN="$(python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())")"
@@ -193,7 +193,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .cache/embedding_model
-          key: embed-${{ runner.os }}-${{ hashFiles('requirements.txt', 'src/config.py') }}
+          key: embed-${{ runner.os }}-${{ hashFiles('strumenti/requirements.txt', 'src/config.py') }}
       - name: Scarica il modello se la cache e' fredda
         if: steps.embed-cache.outputs.cache-hit != 'true'
         timeout-minutes: 45  # sotto il tetto del job (60): dice QUALE download e' appeso
@@ -233,7 +233,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
-          key: pip-${{ runner.os }}-${{ matrix.python-version }}-${{ hashFiles('requirements.txt') }}
+          key: pip-${{ runner.os }}-${{ matrix.python-version }}-${{ hashFiles('strumenti/requirements.txt') }}
           restore-keys: |
             pip-${{ runner.os }}-${{ matrix.python-version }}-
 
@@ -241,7 +241,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
-          key: hf-${{ runner.os }}-${{ hashFiles('requirements.txt', 'src/config.py') }}
+          key: hf-${{ runner.os }}-${{ hashFiles('strumenti/requirements.txt', 'src/config.py') }}
           restore-keys: |
             hf-${{ runner.os }}-
 
@@ -271,7 +271,7 @@ jobs:
             || sudo apt-get install -y --no-install-recommends tesseract-ocr
 
           # ffmpeg non da apt: il binario statico di imageio-ffmpeg (dipendenza
-          # di moviepy, gia' installata da requirements.txt) e' lo stesso che
+          # di moviepy, gia' installata da strumenti/requirements.txt) e' lo stesso che
           # il job Windows usa come ripiego, e risparmia ~80 MB di dipendenze.
           if ! command -v ffmpeg >/dev/null 2>&1; then
             FFMPEG_BIN="$(python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())")"
@@ -305,7 +305,7 @@ jobs:
           # Il modello da 2 GB si sceglie in src/config.py (DEFAULT_EMBEDDING_MODEL):
           # senza quel file nella chiave, cambiare modello riuserebbe la cache
           # del vecchio e il test end-to-end girerebbe sulle embedding sbagliate.
-          key: embed-${{ runner.os }}-${{ hashFiles('requirements.txt', 'src/config.py') }}
+          key: embed-${{ runner.os }}-${{ hashFiles('strumenti/requirements.txt', 'src/config.py') }}
           # Nessun restore-key largo: un prefisso del tipo "embed-Linux-" farebbe
           # ripescare la cache vecchia proprio dopo aver cambiato il modello,
           # vanificando l'invalidazione qui sopra. Solo chiave esatta.
@@ -377,7 +377,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~\AppData\Local\pip\Cache
-          key: pip-${{ runner.os }}-3.13-${{ hashFiles('requirements.txt') }}
+          key: pip-${{ runner.os }}-3.13-${{ hashFiles('strumenti/requirements.txt') }}
           restore-keys: |
             pip-${{ runner.os }}-3.13-
 

@@ -101,7 +101,7 @@ class TestAudioopSuPython313(unittest.TestCase):
         3.13 installa tutto il resto e lascia fuori audioop-lts: il fallimento
         si vede solo dopo il download dei modelli.
         """
-        testo = (SRC.parent / "requirements.txt").read_text(encoding="utf-8")
+        testo = (SRC.parent / "strumenti" / "requirements.txt").read_text(encoding="utf-8")
         righe = [r for r in testo.splitlines() if r.strip().startswith("audioop-lts")]
         self.assertEqual(len(righe), 1, f"audioop-lts deve comparire una volta sola: {righe}")
         self.assertIn('python_version >= "3.13"', righe[0])

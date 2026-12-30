@@ -26,18 +26,13 @@ from pathlib import Path
 from hardware import project_root
 
 RADICE = project_root()
-# Gli unici file tracciati ammessi in radice: il launcher, il README che
-# GitHub mostra, le dipendenze che il codice cerca, e i due file di git.
+# Gli unici file tracciati ammessi in radice: il launcher e i due file di
+# git. README, prompt e requirements stanno nelle loro cartelle.
 ALLOWED_ROOT = frozenset(
     {
         "genera_video.bat",
-        "README.md",
-        "requirements.txt",
         ".gitignore",
         ".gitattributes",
-        # Il prompt NotebookLM: sta in radice perche' si apre a ogni nuovo
-        # podcast (scelta dell'utente), non e' documentazione da consultare.
-        "PROMPT_PRESENTAZIONE (PREDEFINITO).md",
     }
 )
 # I launcher di servizio stanno in strumenti/: in radice resta il solo
@@ -332,9 +327,6 @@ class TestPulisciLezioni(unittest.TestCase):
             )
             shutil.copytree(RADICE / "src", root / "src", ignore=ignora)
             shutil.copytree(STRUMENTI, root / "strumenti", ignore=ignora)
-            # Segno del progetto: senza, project_root() risale fino al progetto
-            # vero (i temporanei possono stare in tmp-suite/ dentro la radice).
-            (root / "requirements.txt").write_text("", encoding="utf-8")
             (root / "presentazione.pdf").write_bytes(b"pdf")
             (root / "podcast.m4a").write_bytes(b"audio")
             (root / "riepilogo_condiviso.html").write_text(
@@ -409,6 +401,8 @@ class TestPulisciLezioni(unittest.TestCase):
             esito = _pulisci()
             self.assertEqual(esito.returncode, 0, esito.stdout + esito.stderr)
             self.assertIn("Pulizia finita", esito.stdout)
+            # La sonda del launcher (cache|spazio) non resta nel progetto.
+            self.assertFalse((root / ".sync_video_sonda.txt").exists())
             # Senza --modelli il banner finale lo dice.
             self.assertIn("i modelli ML", esito.stdout)
             self.assertIn("si rimuovono solo con --modelli", esito.stdout)
@@ -463,7 +457,6 @@ class TestPulisciLezioni(unittest.TestCase):
             )
             shutil.copytree(RADICE / "src", root / "src", ignore=ignora)
             shutil.copytree(STRUMENTI, root / "strumenti", ignore=ignora)
-            (root / "requirements.txt").write_text("", encoding="utf-8")
             (root / "presentazione.pdf").write_bytes(b"pdf")
             (root / "podcast.m4a").write_bytes(b"audio")
             spostata = root / "cache-spostata"
@@ -514,7 +507,6 @@ class TestPulisciLezioni(unittest.TestCase):
             )
             shutil.copytree(RADICE / "src", root / "src", ignore=ignora)
             shutil.copytree(STRUMENTI, root / "strumenti", ignore=ignora)
-            (root / "requirements.txt").write_text("", encoding="utf-8")
             cache = root / ".cache"
             for nome in ("embedding_model", "huggingface"):
                 (cache / nome).mkdir(parents=True)
@@ -566,7 +558,6 @@ class TestPulisciLezioni(unittest.TestCase):
             )
             shutil.copytree(RADICE / "src", root / "src", ignore=ignora)
             shutil.copytree(STRUMENTI, root / "strumenti", ignore=ignora)
-            (root / "requirements.txt").write_text("", encoding="utf-8")
             (root / "presentazione.pdf").write_bytes(b"pdf")
             (root / "podcast.m4a").write_bytes(b"audio")
             cache = root / ".cache"
@@ -618,7 +609,6 @@ class TestPulisciLezioni(unittest.TestCase):
             )
             shutil.copytree(RADICE / "src", root / "src", ignore=ignora)
             shutil.copytree(STRUMENTI, root / "strumenti", ignore=ignora)
-            (root / "requirements.txt").write_text("", encoding="utf-8")
             cache = root / ".cache"
             (cache / "embedding_model").mkdir(parents=True)
             (cache / "embedding_model" / "pesi.bin").write_bytes(b"x" * 10)
@@ -680,7 +670,6 @@ class TestPulisciLezioni(unittest.TestCase):
             )
             shutil.copytree(RADICE / "src", root / "src", ignore=ignora)
             shutil.copytree(STRUMENTI, root / "strumenti", ignore=ignora)
-            (root / "requirements.txt").write_text("", encoding="utf-8")
             (root / "presentazione.pdf").write_bytes(b"pdf")
             (root / "podcast.m4a").write_bytes(b"audio")
             (root / "temp_slides").mkdir()
@@ -757,7 +746,6 @@ class TestPulisciLezioni(unittest.TestCase):
             shutil.copytree(RADICE / "src", root / "src", ignore=ignora)
             shutil.copytree(STRUMENTI, root / "strumenti", ignore=ignora)
             shutil.copy2(RADICE / "genera_video.bat", root / "genera_video.bat")
-            (root / "requirements.txt").write_text("", encoding="utf-8")
             # diagnostica.py vero esegue la verifica del PC (rete, hardware):
             # qui interessa solo che il launcher arrivi al Python giusto con
             # spazi e accenti nel percorso, quindi si usa uno stub.

@@ -173,7 +173,8 @@ class TestProjectConstraints(unittest.TestCase):
 
     def test_vincoli_da_requirements_e_config(self):
         with tempfile.TemporaryDirectory() as tmp:
-            req = Path(tmp) / "requirements.txt"
+            (Path(tmp) / "strumenti").mkdir()
+            req = Path(tmp) / "strumenti" / "requirements.txt"
             req.write_text(
                 "# commento\n"
                 "av>=12,<19\n"
@@ -288,7 +289,8 @@ class TestCheckUpdates(_TempCacheMixin, unittest.TestCase):
         """av 19 e' fuori dal cap `av<19`: va marcato blocked senza metadata di terzi."""
         self.cache_path.write_text(json.dumps({"ts": 0, "outdated": []}), encoding="utf-8")
         with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "requirements.txt").write_text("av>=12,<19\n", encoding="utf-8")
+            (Path(tmp) / "strumenti").mkdir()
+            (Path(tmp) / "strumenti" / "requirements.txt").write_text("av>=12,<19\n", encoding="utf-8")
             with mock.patch("updates.BASE_DIR", Path(tmp)), mock.patch(
                 "updates.importlib.metadata.distributions", return_value=[]
             ), mock.patch(
@@ -1481,7 +1483,8 @@ class TestPinNote(unittest.TestCase):
 
     def test_nota_usa_il_pin_attuale(self):
         with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "requirements.txt").write_text(
+            (Path(tmp) / "strumenti").mkdir()
+            (Path(tmp) / "strumenti" / "requirements.txt").write_text(
                 "fastembed==0.6.0; python_version >= '3.10'  # commento\n", encoding="utf-8"
             )
             with mock.patch("updates.BASE_DIR", Path(tmp)):
@@ -1707,11 +1710,14 @@ class TestAggiornaPin(unittest.TestCase):
     """Il pin si aggiorna SOLO sui file temporanei, non su quelli del repo."""
 
     def test_modifica_solo_il_numero_e_scrive_override(self):
-        req_reale = Path(__file__).resolve().parent.parent / "requirements.txt"
+        req_reale = (
+            Path(__file__).resolve().parent.parent / "strumenti" / "requirements.txt"
+        )
         contenuto_reale = req_reale.read_text(encoding="utf-8")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            req = root / "requirements.txt"
+            (root / "strumenti").mkdir()
+            req = root / "strumenti" / "requirements.txt"
             req.write_text(
                 "# commento da preservare\n"
                 "fastembed==0.5.1; python_version >= '3.10'  # nota da preservare\n"

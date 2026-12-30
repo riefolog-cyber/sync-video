@@ -21,8 +21,8 @@ from hardware import project_root
 
 # `project_root()` trova la radice del progetto (i moduli stanno in src/).
 RADICE = project_root()
-PROMPT = RADICE / "PROMPT_PRESENTAZIONE (PREDEFINITO).md"
-README = RADICE / "README.md"
+PROMPT = RADICE / "docs" / "PROMPT_PRESENTAZIONE (PREDEFINITO).md"
+README = RADICE / "docs" / "README.md"
 
 
 def _normale(testo: str) -> str:
@@ -49,9 +49,8 @@ def _testo_da_incollare(path: Path) -> str:
 def _link_locali_rotti(path: Path, base: Path) -> list[str]:
     """Link locali rotti in un file markdown, risolti relativamente a `base`.
 
-    Il README usa percorsi relativi alla radice, i file in docs/ usano
-    percorsi relativi alla propria cartella (es. `../README.md`), quindi la
-    base di risoluzione va passata dal chiamante.
+    I documenti stanno in docs/: ogni link si risolve dalla cartella del
+    file, quindi la base di risoluzione va passata dal chiamante.
     """
     testo = path.read_text(encoding="utf-8")
     # [etichetta](<percorso>) e [etichetta](percorso)
@@ -254,7 +253,7 @@ class TestRiferimentiReadme(unittest.TestCase):
 
     def test_i_link_locali_esistono(self) -> None:
         self.assertEqual(
-            _link_locali_rotti(README, RADICE), [], "link del README a file inesistenti"
+            _link_locali_rotti(README, README.parent), [], "link del README a file inesistenti"
         )
 
     def test_i_link_locali_nei_docs_esistono(self) -> None:

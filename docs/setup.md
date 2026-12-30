@@ -112,7 +112,7 @@ Windows **non devi installare niente a mano**. Il programma, in ordine:
 > `.venv` la usano, altrimenti usano il Python di sistema. La venv è un passo
 > **facoltativo e separato**, da fare a mano con `strumenti\crea_venv.bat` quando vuoi
 > isolare i pacchetti dagli altri programmi del PC (vedi
-> [Ambiente dedicato](../README.md#-ambiente-dedicato-consigliato)). Se non la
+> [Ambiente dedicato](README.md#-ambiente-dedicato-consigliato)). Se non la
 > crei, i pacchetti vanno nel Python globale: la pipeline funziona lo stesso, ma
 > un `pip install` fatto per un altro progetto può cambiare una versione e
 > impedire l'avvio (il rimedio è `python -m pip check`, vedi
@@ -135,7 +135,7 @@ installazione: **non** fallisce con un errore incomprensibile.
 
 > **Il progetto è solo Windows.** Su macOS e Linux non è supportato, e su Mac
 > con chip Apple manca proprio il motore di trascrizione. Vedi l'avviso in
-> cima al [README](../README.md).
+> cima al [README](README.md).
 
 ### Cosa viene installato automaticamente al primo avvio
 

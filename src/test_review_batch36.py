@@ -97,7 +97,10 @@ class TestCacheAggiornamenti(unittest.TestCase):
     def test_pin_non_scrive_override_se_requirements_non_scrivibile(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
-            (base / "requirements.txt").write_text("fastembed==0.5.1\n", encoding="utf-8")
+            (base / "strumenti").mkdir()
+            (base / "strumenti" / "requirements.txt").write_text(
+                "fastembed==0.5.1\n", encoding="utf-8"
+            )
             cache = base / "cache"
             cache.mkdir()
 
