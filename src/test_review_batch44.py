@@ -96,8 +96,8 @@ class TestHardwareECache(unittest.TestCase):
             self.assertEqual(esito.exception.code, 2)
 
     def test_clean_cache_riconosce_il_nome_non_standard(self) -> None:
-        sorgente = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
-        self.assertIn('args.pdf == DEFAULT_PDF', sorgente)
+        sorgente_prep = (ROOT / "src" / "pipeline_preparazione.py").read_text(encoding="utf-8")
+        self.assertIn('args.pdf == DEFAULT_PDF', sorgente_prep)
 
 
 class TestTimelineETrascrizione(unittest.TestCase):
