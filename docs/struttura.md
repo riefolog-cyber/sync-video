@@ -30,7 +30,9 @@ test_end_to_end_minimo.py ← La pipeline intera su materiale vero (lento: run n
 test_fixtures/           ← Materiale minimo per il test end-to-end (voce di 33s)
 aiuti_test.py            ← Helper dei test (Tesseract come lo trova il programma)
 src/scripts/             ← Script eseguibili (A/B fastembed, controllo modello, analisi, confronto fra due run)
-genera_video.bat         ← Unico file tracciato in radice: il launcher 1-click
+genera_video.bat         ← Launcher 1-click
+PROMPT_PRESENTAZIONE (PREDEFINITO).md ← Prompt NotebookLM (presentazione → podcast):
+                           in radice perche' si apre a ogni nuovo podcast
 strumenti/               ← Launcher di servizio, dipendenze e script ausiliari
   _python.bat            ← Scelta condivisa dell'interprete Python
   crea_venv.bat          ← Crea .venv
@@ -50,7 +52,6 @@ strumenti/               ← Launcher di servizio, dipendenze e script ausiliari
 tessdata/                ← Modelli lingua Tesseract portatili
 docs/                    ← Documentazione + diagramma architettura
   README.md              ← Guida principale (la mostra anche GitHub)
-  PROMPT_PRESENTAZIONE (PREDEFINITO).md ← Prompt NotebookLM (presentazione → podcast)
   promemoria-prima-installazione.md ← Checklist del primo avvio su un PC nuovo
 sync-video-architecture (in docs/) ← Diagramma architettura (generato con archify)
 ```
@@ -67,13 +68,13 @@ e rompere il `from main import X` su cui i test si appoggiano. Meglio lasciarlo
 com'è e continuare a togliere ciò che è davvero morto (le cinque intestazioni
 vuote tolte nel batch 110).
 
-I `.py` stanno tutti in `src/`. In radice resta il solo `genera_video.bat`, il
-file che l'utente deve trovare e cliccare; gli altri `.bat` stanno in
+I `.py` stanno tutti in `src/`. In radice restano solo `genera_video.bat`, il
+file che l'utente deve trovare e cliccare, e il prompt del podcast; gli altri `.bat` stanno in
 `strumenti/` e fanno `cd /d "%~dp0.."` (un livello sopra: la radice del
 progetto). Così i comandi relativi (`src\main.py`, `strumenti\requirements.txt`,
 `.venv`) continuano a funzionare senza cambiare il codice Python. Anche
-README, prompt e requirements stanno in `docs/` e `strumenti/`, come il resto
-della documentazione e degli strumenti. I moduli si trovano fra loro perché
+README e requirements stanno in `docs/` e `strumenti/`, come il resto della
+documentazione e degli strumenti. I moduli si trovano fra loro perché
 `python src/main.py` mette `src/` sul `sys.path` — per questo gli import
 restano `from config import ...` e non serve un pacchetto.
 

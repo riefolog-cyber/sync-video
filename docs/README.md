@@ -179,7 +179,7 @@ Un solo processo di input:
 
 | Prompt | Flusso | Quando usarlo |
 |---|---|---|
-| [`PROMPT_PRESENTAZIONE (PREDEFINITO).md`](<PROMPT_PRESENTAZIONE (PREDEFINITO).md>) | deck → podcast con ancore `slide N` | Confini **misurati** (è lo speaker a dichiarare il tempo). Podcast più strutturato. Fragile a un errore operativo: se il deck cambia dopo il podcast, le ancore puntano a pagine che non esistono più |
+| [`PROMPT_PRESENTAZIONE (PREDEFINITO).md`](<../PROMPT_PRESENTAZIONE (PREDEFINITO).md>) | deck → podcast con ancore `slide N` | Confini **misurati** (è lo speaker a dichiarare il tempo). Podcast più strutturato. Fragile a un errore operativo: se il deck cambia dopo il podcast, le ancore puntano a pagine che non esistono più |
 
 Il prompt richiede che ogni pagina abbia una sezione di parlato **sviluppata**:
 una sezione che si limita a elencare produce una pagina che nel video scorre
@@ -215,7 +215,7 @@ fiducia si legge nel riepilogo finale (*"Quanto è sicuro il programma"*).
 Se i materiali seguono le regole (fonte unica, tutte le pagine annunciate, sezioni sviluppate), il risultato si ripete: non modificare prompt né soglie senza rieseguire `python -m unittest discover -s src -p "test_*.py"`.
 
 
-> **Consiglio**: nominare la slide quando si cambia argomento (*"passiamo alla slide 3"*) regala ancore deterministiche ad alta precisione. Senza di esse il semantico allinea comunque per contenuto, ma per stima. Prompt NotebookLM: [`PROMPT_PRESENTAZIONE (PREDEFINITO).md`](<PROMPT_PRESENTAZIONE (PREDEFINITO).md>).
+> **Consiglio**: nominare la slide quando si cambia argomento (*"passiamo alla slide 3"*) regala ancore deterministiche ad alta precisione. Senza di esse il semantico allinea comunque per contenuto, ma per stima. Prompt NotebookLM: [`PROMPT_PRESENTAZIONE (PREDEFINITO).md`](<../PROMPT_PRESENTAZIONE (PREDEFINITO).md>).
 >
 > ⚠️ **Il nemico non è dimenticare la slide: è richiamarla.** Se il conduttore
 > torna su una pagina già trattata e ne ripete il numero (*"guarda sempre slide 3,

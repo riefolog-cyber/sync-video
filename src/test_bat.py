@@ -26,13 +26,17 @@ from pathlib import Path
 from hardware import project_root
 
 RADICE = project_root()
-# Gli unici file tracciati ammessi in radice: il launcher e i due file di
-# git. README, prompt e requirements stanno nelle loro cartelle.
+# Gli unici file tracciati ammessi in radice: il launcher, il prompt che si
+# apre a ogni podcast e i due file di git. README e requirements stanno nelle
+# loro cartelle.
 ALLOWED_ROOT = frozenset(
     {
         "genera_video.bat",
         ".gitignore",
         ".gitattributes",
+        # Il prompt NotebookLM: sta in radice perche' si apre a ogni nuovo
+        # podcast (scelta dell'utente), non e' documentazione da consultare.
+        "PROMPT_PRESENTAZIONE (PREDEFINITO).md",
     }
 )
 # I launcher di servizio stanno in strumenti/: in radice resta il solo
