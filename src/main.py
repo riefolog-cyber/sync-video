@@ -14,7 +14,7 @@ import sys
 import threading
 import time
 import webbrowser
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from pathlib import Path
 from typing import Any, NoReturn, cast
@@ -1710,6 +1710,187 @@ def _primo_avvio_senza_materiali(
 
 
 # =====================================================================
+# FASI DELLA PIPELINE (spezzano _main_impl in blocchi con un compito solo;
+# usano i globali di main, cosi' i patch dei test su main.* restano validi)
+# =====================================================================
+def _fase_slide_ocr(
+    args: Any, pdf_path: Path, cache_key_slides: str
+) -> tuple[list[str], list[str], float]:
+    """Fase 1: slide + OCR con cache. Restituisce file, testi e secondi spesi."""
+    t_inizio = time.time()
+    pipeline_progress.fase_iniziata(CACHE_DIR, "ocr", indice=1, totale=4)
+    slide_files: list[str] | None = None
+    slide_texts: list[str] | None = None
+    if not args.no_cache:
+        cached = _load_cache(cache_key_slides)
+        if (
+            cached
+            and "slide_files" in cached
+            and "slide_texts" in cached
+            and all(
+                slide_png_valida(f) and slide_png_dpi_corrisponde(f, args.dpi)
+                for f in cached["slide_files"]
+            )
+        ):
+            # Cache valida: i file immagine esistono ancora
+            slide_files = cached["slide_files"]
+            slide_texts = cached["slide_texts"]
+            # Il DPI effettivo resta in cache: con le slide gia' renderizzate
+            # non si puo' ricalcolarlo, ma nell'artefatto serve.
+            _dpi_dalla_cache = cached.get("dpi_effettivo")
+            if isinstance(_dpi_dalla_cache, int):
+                _set_dpi_effettivo(_dpi_dalla_cache)
+            log.info("1. [CACHE] Slide OCR recuperate dalla cache (%d slide).", len(slide_files))
+
+    if slide_files is None or slide_texts is None:
+        # Pulizia slide vecchie prima di rigenerare (solo a cache miss o --no-cache)
+        # Anche i sidecar `.dpi`: una cache vecchia lasciava un "300" accanto
+        # a un PNG a 72 dpi, e il controllo successivo lo credeva valido.
+        cleaned = _clean_directory(args.slides_dir, "slide_*.png*")
+        if cleaned:
+            log.info("   🧹 Pulite %d slide vecchie da %s.", cleaned, args.slides_dir.name)
+
+        slide_files, slide_texts = extract_slides_text_ocr(
+            pdf_path,
+            args.slides_dir,
+            lang=args.lang,
+            dpi=args.dpi,
+            workers=args.ocr_workers,
+        )
+        if not args.no_cache:
+            _save_cache(
+                cache_key_slides,
+                {
+                    "slide_files": slide_files,
+                    "slide_texts": slide_texts,
+                    # Il DPI effettivo del rendering: con le slide in cache non
+                    # si puo' ricalcolarlo, e nell'artefatto serve sapere a
+                    # che risoluzione sono state lette.
+                    "dpi_effettivo": ultimo_dpi_effettivo(),
+                },
+            )
+    secondi = time.time() - t_inizio
+    pipeline_progress.fase_completata(CACHE_DIR, "ocr", secondi)
+    return slide_files, slide_texts, secondi
+
+
+def _durata_audio_o_abort(audio_path: Path) -> float:
+    """Durata dall'header di ffmpeg; ripiega su MoviePy, o abortisce.
+
+    La clip MoviePy, quando serve, viene chiusa subito: su Windows il file
+    altrimenti resta bloccato.
+    """
+    audio_clip: Any = None
+    try:
+        try:
+            total_duration = durata_audio(audio_path)
+        except (OSError, RuntimeError, TypeError, ValueError):
+            audio_clip = apri_audio_clip(audio_path)
+            total_duration = float(audio_clip.duration)
+    except (KeyError, OSError, RuntimeError, TypeError, ValueError) as e:
+        _abort(f"Impossibile leggere l'audio '{audio_path}': {e}")
+    finally:
+        if audio_clip is not None:
+            clip = audio_clip
+            audio_clip = None  # prima di close(): se close solleva, non si riprova
+            with suppress(Exception):
+                clip.close()
+    log.info("   Durata audio: %.1f secondi", total_duration)
+    return total_duration
+
+
+def _verifica_durata_output(output_video: Path, total_duration: float) -> None:
+    """Anti-troncamento: il contenitore MP4 deve durare audio + buffer."""
+    try:
+        out_dur = durata_audio(output_video)
+        expected = total_duration + DEFAULT_VIDEO_BUFFER_SEC
+        if abs(out_dur - expected) > 1.0:
+            log.warning(
+                "   ⚠️ Durata video (%.1fs) diversa da audio+buffer (%.1fs): possibili troncamenti.",
+                out_dur,
+                expected,
+            )
+        else:
+            log.info(
+                "   ✅ Verifica durata video OK: %.1fs (audio %.1fs + buffer %.1fs).",
+                out_dur,
+                total_duration,
+                DEFAULT_VIDEO_BUFFER_SEC,
+            )
+    except (OSError, ValueError, RuntimeError) as e:
+        log.warning("   Impossibile verificare il video generato: %s", e)
+
+
+def _esegui_preview(
+    args: Any,
+    *,
+    durations: Sequence[float],
+    slide_ids: Sequence[int],
+    total_duration: float,
+    sync_report: dict[str, object],
+    sync_notes: dict[str, object],
+    anteprime: Any,
+    dubbi_annunci: Callable[[], list[dict[str, object]]],
+) -> None:
+    """Anteprima timeline (--preview): stampa i tempi, salva report e riepilogo."""
+    log.info("\n" + "=" * 70)
+    log.info(" [ANTEPRIMA TIMELINE]")
+    log.info("=" * 70)
+    for i, dur in enumerate(durations):
+        start = sum(durations[:i])
+        end = start + dur
+        bar_len = 40
+        filled = int(bar_len * dur / total_duration)
+        bar = "█" * filled + "░" * (bar_len - filled)
+        log.info("   Slide %2d: %6.1fs ─ %6.1fs (%6.1fs) %s", slide_ids[i], start, end, dur, bar)
+    log.info("=" * 70)
+    log.info("   Durata totale: %.1fs", total_duration)
+    log.info(
+        "   --preview esegue OCR, trascrizione e sincronizzazione completi e "
+        "mostra solo la timeline: nessun video viene generato. "
+        "Rimuovi --preview per creare il video (--dry-run, invece, "
+        "si ferma prima di questa anteprima)."
+    )
+    # Anche --preview e' una run completa (OCR+trascrizione+sync): il
+    # report e il riepilogo devono descrivere la sequenza MOSTRATA,
+    # non quella di una run vecchia. Prima il return arrivava prima di
+    # ogni scrittura, quindi --skip-slides e i dubbi restavano solo in
+    # memoria e il giorno dopo --review ricalcolava su dati stale.
+    if isinstance(sync_notes.get("anchors"), dict):
+        cast("dict[str, object]", sync_notes["anchors"])["mentions_off"] = dubbi_annunci()
+    # `--review` considera `mentions_off` salvato come autoritativo:
+    # senza questo marchio farebbe estrarre i frame di T2 da un video
+    # che invece segue la timeline vecchia T1.
+    sync_report["anteprima"] = True
+    _save_sync_report(sync_report)
+    from riepilogo import scrivi_riepilogo
+
+    # `--preview` e `--dry-run` sono mutualmente esclusivi, quindi
+    # args.dry_run e' False: passarlo al riepilogo faceva scrivere
+    # "Video: lezione.mp4" mentre il video NON viene generato, e la
+    # data veniva presa dal mtime di un vecchio file. Si dichiara
+    # esplicitamente "non creato".
+    scrivi_riepilogo(
+        sync_report,
+        Path(args.output_video),
+        data=time.strftime("%d/%m/%Y"),
+        cache_dir=CACHE_DIR,
+        dry_run=True,
+        anteprime=anteprime,
+    )
+    # Con zero dubbi si puliscono comunque le anteprime della run
+    # precedente: il return non deve saltare la pulizia come fa la
+    # strada normale.
+    _write_boundary_previews(args.output_video, [], CACHE_DIR / "review")
+    _avvisa_verifica_non_eseguita(args, "--preview")
+    # La timeline appena calcolata non descrive nessun video: senza
+    # questa rimozione analysis_sync la confronterebbe col video della
+    # run precedente, segnalando mismatch inventati.
+    _rimuovi_timeline_non_renderizzata()
+    pipeline_progress.run_completata(CACHE_DIR)
+
+
+# =====================================================================
 # MAIN ORCHESTRATOR
 # =====================================================================
 
@@ -2355,57 +2536,7 @@ def _main_impl(argv: list | None = None) -> None:
     pipeline_progress.inizia_run(CACHE_DIR, modalita=modalita, totale=4)
 
     # --- Fase 1: Slide + OCR (con cache) ---
-    t_phase_start = time.time()
-    pipeline_progress.fase_iniziata(CACHE_DIR, "ocr", indice=1, totale=4)
-    if not args.no_cache:
-        cached = _load_cache(cache_key_slides)
-        if (
-            cached
-            and "slide_files" in cached
-            and "slide_texts" in cached
-            and all(
-                slide_png_valida(f) and slide_png_dpi_corrisponde(f, args.dpi)
-                for f in cached["slide_files"]
-            )
-        ):
-            # Cache valida: i file immagine esistono ancora
-            slide_files = cached["slide_files"]
-            slide_texts = cached["slide_texts"]
-            # Il DPI effettivo resta in cache: con le slide gia' renderizzate
-            # non si puo' ricalcolarlo, ma nell'artefatto serve.
-            _dpi_dalla_cache = cached.get("dpi_effettivo")
-            if isinstance(_dpi_dalla_cache, int):
-                _set_dpi_effettivo(_dpi_dalla_cache)
-            log.info("1. [CACHE] Slide OCR recuperate dalla cache (%d slide).", len(slide_files))
-
-    if slide_files is None or slide_texts is None:
-        # Pulizia slide vecchie prima di rigenerare (solo a cache miss o --no-cache)
-        # Anche i sidecar `.dpi`: una cache vecchia lasciava un "300" accanto
-        # a un PNG a 72 dpi, e il controllo successivo lo credeva valido.
-        cleaned = _clean_directory(args.slides_dir, "slide_*.png*")
-        if cleaned:
-            log.info("   🧹 Pulite %d slide vecchie da %s.", cleaned, args.slides_dir.name)
-
-        slide_files, slide_texts = extract_slides_text_ocr(
-            pdf_path,
-            args.slides_dir,
-            lang=args.lang,
-            dpi=args.dpi,
-            workers=args.ocr_workers,
-        )
-        if not args.no_cache:
-            _save_cache(
-                cache_key_slides,
-                {
-                    "slide_files": slide_files,
-                    "slide_texts": slide_texts,
-                    # Il DPI effettivo del rendering: con le slide in cache non
-                    # si puo' ricalcolarlo, e nell'artefatto serve sapere a
-                    # che risoluzione sono state lette.
-                    "dpi_effettivo": ultimo_dpi_effettivo(),
-                },
-            )
-
+    slide_files, slide_texts, t_ocr = _fase_slide_ocr(args, pdf_path, cache_key_slides)
     total_slides = len(slide_files)
     if total_slides == 0:
         log.error("[ERRORE] Nessuna slide trovata nel PDF.")
@@ -2414,33 +2545,10 @@ def _main_impl(argv: list | None = None) -> None:
     # alla sequenza reale dei segmenti (--skip-slides). La verifica
     # I file immagine riallineati (se --skip-slides) vengono usati sia per il
     # rendering sia, indicizzati per numero di slide, per la verifica frame.
-    t_ocr = time.time() - t_phase_start
-    pipeline_progress.fase_completata(CACHE_DIR, "ocr", t_ocr)
 
-    # --- Durata audio ---
-    # Basta l'header di ffmpeg: aprire MoviePy per una durata costava l'import
-    # della libreria (0,76 s) piu' un `AudioFileClip`. Se ffmpeg non sa dirlo
-    # (file strano, ffmpeg assente) si ripiega su MoviePy, che e' la strada di
-    # sempre: li' un audio corrotto o con codec non supportato deve diventare un
-    # _abort con il percorso, non un traceback grezzo. La clip, quando c'e',
-    # viene chiusa subito (su Windows il file altrimenti resta bloccato).
     try:
-        audio_clip: Any = None
-        try:
-            try:
-                total_duration = durata_audio(audio_path)
-            except (OSError, RuntimeError, TypeError, ValueError):
-                audio_clip = apri_audio_clip(audio_path)
-                total_duration = float(audio_clip.duration)
-        except (KeyError, OSError, RuntimeError, TypeError, ValueError) as e:
-            _abort(f"Impossibile leggere l'audio '{audio_path}': {e}")
-        finally:
-            if audio_clip is not None:
-                clip = audio_clip
-                audio_clip = None  # prima di close(): se close solleva, il finally esterno non riprova
-                with suppress(Exception):
-                    clip.close()
-        log.info("   Durata audio: %.1f secondi", total_duration)
+        # --- Durata audio ---
+        total_duration = _durata_audio_o_abort(audio_path)
 
         # --- Fase 2: Trascrizione (con cache) ---
         t_phase_start = time.time()
@@ -3990,61 +4098,16 @@ def _main_impl(argv: list | None = None) -> None:
 
         # --- Anteprima timeline (--preview) ---
         if args.preview:
-            log.info("\n" + "=" * 70)
-            log.info(" [ANTEPRIMA TIMELINE]")
-            log.info("=" * 70)
-            for i, dur in enumerate(durations):
-                start = sum(durations[:i])
-                end = start + dur
-                bar_len = 40
-                filled = int(bar_len * dur / total_duration)
-                bar = "█" * filled + "░" * (bar_len - filled)
-                log.info("   Slide %2d: %6.1fs ─ %6.1fs (%6.1fs) %s", slide_ids[i], start, end, dur, bar)
-            log.info("=" * 70)
-            log.info("   Durata totale: %.1fs", total_duration)
-            log.info(
-                "   --preview esegue OCR, trascrizione e sincronizzazione completi e "
-                "mostra solo la timeline: nessun video viene generato. "
-                "Rimuovi --preview per creare il video (--dry-run, invece, "
-                "si ferma prima di questa anteprima)."
-            )
-            # Anche --preview e' una run completa (OCR+trascrizione+sync): il
-            # report e il riepilogo devono descrivere la sequenza MOSTRATA,
-            # non quella di una run vecchia. Prima il return arrivava prima di
-            # ogni scrittura, quindi --skip-slides e i dubbi restavano solo in
-            # memoria e il giorno dopo --review ricalcolava su dati stale.
-            if isinstance(sync_notes.get("anchors"), dict):
-                cast("dict[str, object]", sync_notes["anchors"])["mentions_off"] = _dubbi_annunci()
-            # `--review` considera `mentions_off` salvato come autoritativo:
-            # senza questo marchio farebbe estrarre i frame di T2 da un video
-            # che invece segue la timeline vecchia T1.
-            sync_report["anteprima"] = True
-            _save_sync_report(sync_report)
-            from riepilogo import scrivi_riepilogo
-
-            # `--preview` e `--dry-run` sono mutualmente esclusivi, quindi
-            # args.dry_run e' False: passarlo al riepilogo faceva scrivere
-            # "Video: lezione.mp4" mentre il video NON viene generato, e la
-            # data veniva presa dal mtime di un vecchio file. Si dichiara
-            # esplicitamente "non creato".
-            scrivi_riepilogo(
-                sync_report,
-                Path(args.output_video),
-                data=time.strftime("%d/%m/%Y"),
-                cache_dir=CACHE_DIR,
-                dry_run=True,
+            _esegui_preview(
+                args,
+                durations=durations,
+                slide_ids=slide_ids,
+                total_duration=total_duration,
+                sync_report=sync_report,
+                sync_notes=sync_notes,
                 anteprime=_anteprime,
+                dubbi_annunci=_dubbi_annunci,
             )
-            # Con zero dubbi si puliscono comunque le anteprime della run
-            # precedente: il return non deve saltare la pulizia come fa la
-            # strada normale.
-            _write_boundary_previews(args.output_video, [], CACHE_DIR / "review")
-            _avvisa_verifica_non_eseguita(args, "--preview")
-            # La timeline appena calcolata non descrive nessun video: senza
-            # questa rimozione analysis_sync la confronterebbe col video della
-            # run precedente, segnalando mismatch inventati.
-            _rimuovi_timeline_non_renderizzata()
-            pipeline_progress.run_completata(CACHE_DIR)
             return
 
         # --- Controllo incrociato annunci / confini dichiarati ---
@@ -4174,24 +4237,7 @@ def _main_impl(argv: list | None = None) -> None:
         # dichiara la durata complessiva, che e' esattamente quella da
         # confrontare. Aprire un `VideoFileClip` voleva dire importare MoviePy
         # per leggere un numero.
-        try:
-            out_dur = durata_audio(Path(args.output_video))
-            expected = total_duration + DEFAULT_VIDEO_BUFFER_SEC
-            if abs(out_dur - expected) > 1.0:
-                log.warning(
-                    "   ⚠️ Durata video (%.1fs) diversa da audio+buffer (%.1fs): possibili troncamenti.",
-                    out_dur,
-                    expected,
-                )
-            else:
-                log.info(
-                    "   ✅ Verifica durata video OK: %.1fs (audio %.1fs + buffer %.1fs).",
-                    out_dur,
-                    total_duration,
-                    DEFAULT_VIDEO_BUFFER_SEC,
-                )
-        except (OSError, ValueError, RuntimeError) as e:
-            log.warning("   Impossibile verificare il video generato: %s", e)
+        _verifica_durata_output(Path(args.output_video), total_duration)
 
         # --- Verifica frame vs slide (--verify-video, implicita con --strict-sync) ---
         # È l'unico controllo sull'ARTEFATTO: la timeline può essere internamente
@@ -4518,15 +4564,6 @@ def _main_impl(argv: list | None = None) -> None:
         pipeline_progress.run_completata(CACHE_DIR)
 
     finally:
-        # Cleanup garantito dell'audio_clip. `close()` puo' sollevare su una
-        # clip corrotta: un errore qui non deve mascherare l'eccezione della
-        # run ne' saltare la potatura della cache qui sotto.
-        if audio_clip is not None:
-            clip = audio_clip
-            audio_clip = None
-            with suppress(Exception):
-                clip.close()
-                log.debug("   audio_clip cleanup eseguito.")
         # Potatura esplicita a fine run. La soglia di 20 scritture dentro
         # `_salva_cache_voce` non scatta quasi mai (una run ancorata scrive ~3
         # voci, una senza ancore ~18), quindi senza questa chiamata i tetti di

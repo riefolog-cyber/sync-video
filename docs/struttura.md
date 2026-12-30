@@ -92,7 +92,10 @@ delle slide, pavimento, beam, accessori, riepilogo, verifica, flusso): i test
 importano i moduli nuovi e in `main.py` restano solo i nomi che qualcuno usa
 attraverso `main` (`main.X`, `from main import X`). `test_codice_morto.py` lo
 controlla, perché il `# noqa: F401` dei blocchi di re-export nasconderebbe a ruff
-i nomi rimasti orfani.
+i nomi rimasti orfani. Le fasi di `_main_impl` già estratte in funzioni a sé
+(`_fase_slide_ocr`, `_durata_audio_o_abort`, `_verifica_durata_output`,
+`_esegui_preview`) stanno in `main.py` e hanno i test di caratterizzazione in
+`test_main_fasi.py`.
 
 I `.py` stanno tutti in `src/`. In radice restano solo `genera_video.bat`, il
 file che l'utente deve trovare e cliccare, e il prompt del podcast; gli altri `.bat` stanno in
@@ -110,7 +113,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2753 test)
+# Test (suite completa, unittest - 2766 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Suite veloce: salta i test che avviano davvero i launcher (piu' lenti)
