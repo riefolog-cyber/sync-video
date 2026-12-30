@@ -209,9 +209,11 @@ class TestOrchestrazione(unittest.TestCase):
         )
 
     def test_report_cita_la_cache_effettivamente_letta(self) -> None:
-        sorgente = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
+        sorgente = (ROOT / "src" / "pipeline_trascrizione_fase.py").read_text(
+            encoding="utf-8"
+        )
         self.assertIn(
-            "chiave_parole_effettiva = _chiave_trascrizione_equivalente", sorgente
+            "chiave_parole_effettiva = chiave_trascrizione_equivalente", sorgente
         )
 
     def test_gate_strict_sync_ignora_le_slide_saltate(self) -> None:

@@ -23,6 +23,7 @@ pipeline_report.py       ← Formattazione tempi + report (estratto da main)
 pipeline_progress.py     ← Avanzamento per fase, stima del tempo e checkpoint
 pipeline_slides.py       ← Testo delle slide, ancore spostate, pagine mai discusse (estratto da main)
 pipeline_trascrizione.py ← Chiavi e parametri della cache di trascrizione e del confronto beam A/B (estratto da main)
+pipeline_trascrizione_fase.py ← Fase 2: trascrizione da cache (anche ricucita o con nome equivalente), decodifica e fallback parole raw (estratto da main)
 pipeline_uscita.py      ← Uscita pulita: attesa e chiusura forzata dei thread residui (estratto da main)
 pipeline_zone.py        ← Flusso di sincronizzazione e recupero delle zone cieche (estratto da main)
 pipeline_floor.py        ← Pavimento anti-flicker: durate minime, referto del pavimento, numerazione stampata (estratto da main)
@@ -114,7 +115,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2786 test)
+# Test (suite completa, unittest - 2796 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Suite veloce: salta i test che avviano davvero i launcher (piu' lenti)

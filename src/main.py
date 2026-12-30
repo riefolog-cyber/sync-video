@@ -274,6 +274,15 @@ from pipeline_trascrizione import (
 from pipeline_trascrizione import (
     _trascrizione_equivalente as _trascrizione_equivalente_impl,
 )
+from pipeline_trascrizione_fase import (
+    EsitoTrascrizione,
+)
+from pipeline_trascrizione_fase import (
+    carica_o_trascrivi as _carica_o_trascrivi_impl,
+)
+from pipeline_trascrizione_fase import (
+    recupera_parole_raw as _recupera_parole_raw_impl,
+)
 from pipeline_uscita import (
     _aspetta_che_si_chiudano,  # noqa: F401 - re-export per i test (il corpo sta in pipeline_uscita)
     _force_clean_exit,
@@ -1542,6 +1551,55 @@ def _spiega_trascrizione_rifatta(cache_key: str, audio_hash: str) -> str:
     return _spiega_trascrizione_rifatta_impl(cache_key, audio_hash, cache_dir=CACHE_DIR)
 
 
+def _carica_o_trascrivi(
+    args: Any,
+    *,
+    audio_path: Path,
+    audio_hash: str,
+    num_slides: int,
+    total_duration: float,
+    cache_key_transcript: str,
+    cache_key_transcript_gap: str,
+    chiave_trascrizione_equivalente: str | None,
+    chiave_parole_effettiva: str,
+) -> EsitoTrascrizione:
+    """Wrapper shim: vedi pipeline_trascrizione_fase.carica_o_trascrivi.
+
+    Inietta i riferimenti di main (cache, transcribe_audio, avvisi): i patch
+    dei test su main.* continuano a valere.
+    """
+    return _carica_o_trascrivi_impl(
+        args,
+        audio_path=audio_path,
+        audio_hash=audio_hash,
+        num_slides=num_slides,
+        total_duration=total_duration,
+        cache_key_transcript=cache_key_transcript,
+        cache_key_transcript_gap=cache_key_transcript_gap,
+        chiave_trascrizione_equivalente=chiave_trascrizione_equivalente,
+        chiave_parole_effettiva=chiave_parole_effettiva,
+        load_cache=_load_cache,
+        save_cache=_save_cache,
+        transcribe_audio=transcribe_audio,
+        spiega_rifatta=_spiega_trascrizione_rifatta,
+        avviso_materiale_poco_denso=_avviso_materiale_poco_denso,
+        transcript_params=_transcript_params,
+    )
+
+
+def _recupera_parole_raw(
+    args: Any, audio_path: Path, words_raw: list[Word] | None
+) -> list[Word] | None:
+    """Wrapper shim: vedi pipeline_trascrizione_fase.recupera_parole_raw."""
+    return _recupera_parole_raw_impl(
+        args,
+        audio_path,
+        words_raw,
+        raw_transcript_path=raw_transcript_path,
+        parse_transcript_raw=_parse_transcript_raw,
+    )
+
+
 
 
 
@@ -2463,120 +2521,32 @@ def _main_impl(argv: list | None = None) -> None:
             accanto=Path(args.output_video).parent,
         )
 
-        # Impronte delle zone cieche gia' ritrascritte: una zona con lo stesso
-        # contenuto non viene ritrascritta di nuovo (costa ~25s e dà lo stesso
-        # risultato). Vengono dalla cache della trascrizione ricucita.
-        _zones_tentate: list[str] = []
-        # Origine della trascrizione veloce, per la sezione "Decisioni della
-        # run" del riepilogo: cache, cache con zone ricucite, o rifatta ora.
-        _trascrizione_da_cache = False
-        _trascrizione_da_cache_zone = False
-
-        if not args.no_cache:
-            # La versione con le zone ricucite è strettamente migliore della
-            # grezza (stesse parole tranne le zone ritrascritte): se c'è, si
-            # usa quella. Senza, ogni run ripagherebbe ffmpeg + Whisper sulle
-            # stesse zone cieche.
-            cached_gap = _load_cache(cache_key_transcript_gap)
-            _from_gap_cache = bool(cached_gap and "transcript" in cached_gap)
-            if cached_gap:
-                _tentate = cached_gap.get("zones_tentate")
-                if isinstance(_tentate, list):
-                    _zones_tentate = [str(x) for x in _tentate]
-            cached = cached_gap if _from_gap_cache else _load_cache(cache_key_transcript)
-            if _from_gap_cache:
-                chiave_parole_effettiva = cache_key_transcript_gap
-            if cached is None and _chiave_trascrizione_equivalente:
-                # Stessi parametri, nome diverso: la cache vale lo stesso (il
-                # testo e' quello che conta, non il nome del file).
-                cached = _load_cache(_chiave_trascrizione_equivalente)
-                if cached:
-                    # Il referto deve citare IL FILE letto: altrimenti --review
-                    # cerca una chiave inesistente e ricade sulla trascrizione
-                    # piu' recente, che puo' essere un altro beam.
-                    chiave_parole_effettiva = _chiave_trascrizione_equivalente
-                    log.info(
-                        "2. [CACHE] Trascrizione recuperata dalla cache con un nome "
-                        "diverso ma gli stessi parametri: nessuna decodifica."
-                    )
-            if cached and "transcript" in cached:
-                transcript = cached["transcript"]
-                # Fix A: recupera anche le parole raw dalla cache se presenti
-                if "words_raw" in cached:
-                    words_raw = cached["words_raw"]
-                _trascrizione_da_cache = True
-                _trascrizione_da_cache_zone = bool(_from_gap_cache)
-                if _from_gap_cache:
-                    log.info(
-                        "2. [CACHE] Trascrizione con zone ricucite recuperata dalla cache: "
-                        "nessuna decodifica né ritrascrizione mirata."
-                    )
-                else:
-                    log.info(
-                        "2. [CACHE] Trascrizione recuperata dalla cache: nessuna decodifica "
-                        "(stesso audio, stesso modello, stessi parametri)."
-                    )
-
-        # Avviso a costo zero PRIMA di trascrivere: se le pagine sono tante
-        # per la durata del parlato, il problema si vede gratis qui e non
-        # dopo tre minuti di Whisper.
-        _avviso_materiale_poco_denso(len(slide_files), total_duration)
-
-        if transcript is None:
-            # Perché si rifà: senza questa riga un parametro cambiato (o un audio
-            # riscaricato) costa minuti e non lascia traccia del motivo.
-            if args.no_cache:
-                log.info("2. [CACHE] --no-cache: decodifico la trascrizione.")
-            else:
-                log.info(
-                    "2. [CACHE] Trascrizione da rifare: %s.",
-                    _spiega_trascrizione_rifatta(cache_key_transcript, audio_hash),
-                )
-            transcript, words_raw = transcribe_audio(
-                audio_path,
-                language=args.lang,
-                model_size=args.whisper_model,
-                transcriber=args.transcriber,
-                openvino_model_dir=Path(args.openvino_model_dir),
-                openvino_device=args.openvino_device,
-                whisper_device=args.whisper_device,
-                whisper_compute_type=args.whisper_compute_type,
-                whisper_beam=args.whisper_beam,
-                whisper_batch=args.whisper_batch,
-                whisper_device_explicit=getattr(args, "whisper_device_explicit", False),
-                no_ripresa=getattr(args, "no_ripresa", False),
-            )
-            if not args.no_cache:
-                # Fix A: salva anche le parole raw per estrazione deterministica.
-                # I PARAMETRI dentro la cache: permettono di riconoscere una
-                # cache con gli stessi parametri ma un nome diverso (e quindi
-                # di non rifare minuti di Whisper quando il formato della
-                # chiave cambia).
-                _save_cache(
-                    cache_key_transcript,
-                    {
-                        "transcript": transcript,
-                        "words_raw": words_raw,
-                        "params": _transcript_params(audio_hash, args),
-                    },
-                )
-            chiave_parole_effettiva = cache_key_transcript
+        # Impronte delle zone cieche gia' ritrascritte e origine della
+        # trascrizione: arrivano dalla fase estratta qui sotto.
+        _esito_trascrizione = _carica_o_trascrivi(
+            args,
+            audio_path=audio_path,
+            audio_hash=audio_hash,
+            num_slides=len(slide_files),
+            total_duration=total_duration,
+            cache_key_transcript=cache_key_transcript,
+            cache_key_transcript_gap=cache_key_transcript_gap,
+            chiave_trascrizione_equivalente=_chiave_trascrizione_equivalente,
+            chiave_parole_effettiva=chiave_parole_effettiva,
+        )
+        transcript = _esito_trascrizione.transcript
+        words_raw = _esito_trascrizione.words_raw
+        _zones_tentate = _esito_trascrizione.zones_tentate
+        _trascrizione_da_cache = _esito_trascrizione.da_cache
+        _trascrizione_da_cache_zone = _esito_trascrizione.da_cache_zone
+        chiave_parole_effettiva = _esito_trascrizione.chiave_parole_effettiva
 
         t_transcribe = time.time() - t_phase_start
 
         # --- Recupero parole raw (serve a detection flusso + deterministica) ---
         # Se words_raw non è in cache, prova a leggerlo dal transcript RAW
         # nella cache (nome derivato dall'audio: vedi transcription.raw_transcript_path).
-        if not words_raw and not args.no_cache:
-            raw_txt = raw_transcript_path(audio_path)
-            if raw_txt.exists() and raw_txt.stat().st_mtime >= audio_path.stat().st_mtime:
-                log.debug("   Leggo parole raw da %s", raw_txt.name)
-                words_raw = _parse_transcript_raw(raw_txt)
-            elif raw_txt.exists():
-                log.warning(
-                    "   [Avviso] Ignoro il transcript RAW obsoleto (più vecchio dell'audio): "
-                    "appartiene a un podcast precedente, non lo uso come fallback."
-                )
+        words_raw = _recupera_parole_raw(args, audio_path, words_raw)
 
         # --- Correzione nomi propri (Whisper li storpi sistematicamente: "sigmond
         # freud", "thomas mur", "mark chiuse"...). I nomi corretti sono indizi
