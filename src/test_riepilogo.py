@@ -1000,8 +1000,8 @@ class TestAutoEncoderSenzaAutoSetup(unittest.TestCase):
 
         args = SimpleNamespace(video_encoder="auto")
         with (
-            patch("main.detect_gpus", return_value=["NVIDIA GeForce RTX 3060"]),
-            patch("main.ffmpeg_encoders", return_value=frozenset({"h264_nvenc"})),
+            patch("pipeline_prefetch.detect_gpus", return_value=["NVIDIA GeForce RTX 3060"]),
+            patch("pipeline_prefetch.ffmpeg_encoders", return_value=frozenset({"h264_nvenc"})),
             patch.dict("os.environ", {"VIDEO_ENCODER": ""}),
             self.assertLogs("slide2video", level="INFO"),
         ):
@@ -1014,8 +1014,8 @@ class TestAutoEncoderSenzaAutoSetup(unittest.TestCase):
 
         args = SimpleNamespace(video_encoder="auto")
         with (
-            patch("main.detect_gpus", return_value=[]),
-            patch("main.ffmpeg_encoders", return_value=frozenset({"h264_nvenc"})),
+            patch("pipeline_prefetch.detect_gpus", return_value=[]),
+            patch("pipeline_prefetch.ffmpeg_encoders", return_value=frozenset({"h264_nvenc"})),
             patch.dict("os.environ", {"VIDEO_ENCODER": ""}),
             self.assertLogs("slide2video", level="INFO"),
         ):

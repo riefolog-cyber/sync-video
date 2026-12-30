@@ -17,6 +17,7 @@ from pathlib import Path
 from unittest import mock
 
 import main
+import pipeline_prefetch
 import pipeline_review
 import riepilogo
 import transcription
@@ -129,7 +130,7 @@ class TestPrefetchEStorico(unittest.TestCase):
         args = _Args()
         with (
             mock.patch("semantic_sync._load_embed_model", side_effect=[None, mock.Mock()]),
-            mock.patch.object(main, "whisper_repo", return_value=None),
+            mock.patch.object(pipeline_prefetch, "whisper_repo", return_value=None),
         ):
             self.assertTrue(main._prefetch_models(args))
 

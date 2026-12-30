@@ -31,6 +31,7 @@ pipeline_flow.py         ← Flusso di sincronizzazione, copertura delle ancore,
 pipeline_accessori.py    ← Sottotitoli, capitoli incorporati e foglio anteprime del video (estratto da main)
 pipeline_riepilogo.py    ← Riepilogo finale in parole semplici (cosa e' certo, cosa no, cosa ha deciso il programma)
 pipeline_verifica.py     ← Verifica del video, anteprime slide, durate anomale e report (estratto da main)
+pipeline_prefetch.py     ← Download anticipato modelli, primo avvio, chiave cache slide ed encoder video (estratto da main)
 pipeline_inputs.py       ← Ricerca di presentazione e audio nella cartella del progetto
 pipeline_review.py       ← `--review`: rilegge report e trascrizione e rigenera solo le anteprime
 sottotitoli.py           ← Sottotitoli `.srt` e capitoli `.capitoli.txt` dal lavoro già fatto

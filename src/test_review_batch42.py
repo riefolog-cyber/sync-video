@@ -25,6 +25,7 @@ from unittest import mock
 import chunks
 import config
 import main
+import pipeline_prefetch
 import pipeline_verifica
 import semantic_sync
 import timeline_override
@@ -111,7 +112,7 @@ class TestOcrEConfig(unittest.TestCase):
             transcriber="auto",
         )
         with (
-            mock.patch.object(main, "IS_ARM", True),
+            mock.patch.object(pipeline_prefetch, "IS_ARM", True),
             mock.patch("semantic_sync._load_embed_model", return_value=object()),
             mock.patch("huggingface_hub.snapshot_download") as scarica,
         ):

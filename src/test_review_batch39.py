@@ -32,6 +32,7 @@ import numpy as np
 import chunks
 import machine_setup
 import main
+import pipeline_prefetch
 import pipeline_review
 import riepilogo
 import semantic_sync
@@ -193,8 +194,10 @@ class TestEncoderEnv(unittest.TestCase):
         args = SimpleNamespace(video_encoder="auto")
         with (
             mock.patch.dict(os.environ, {"VIDEO_ENCODER": "h264_nvencx"}),
-            mock.patch.object(main, "detect_gpus", return_value=[]),
-            mock.patch.object(main, "ffmpeg_encoders", return_value=frozenset({"libx264"})),
+            mock.patch.object(pipeline_prefetch, "detect_gpus", return_value=[]),
+            mock.patch.object(
+                pipeline_prefetch, "ffmpeg_encoders", return_value=frozenset({"libx264"})
+            ),
             mock.patch.object(main.log, "warning") as warn,
         ):
             risolto = main._risolvi_encoder_video(args)

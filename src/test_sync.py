@@ -6918,9 +6918,10 @@ class TestChiaveCacheSlide(unittest.TestCase):
 
     def test_la_versione_fa_parte_della_chiave(self):
         import main as m
+        import pipeline_prefetch
 
         chiave = m._cache_key_slides("a" * 64, 300, "ita")
-        self.assertIn(f"_{m._SLIDE_CACHE_VERSION}", chiave)
+        self.assertIn(f"_{pipeline_prefetch._SLIDE_CACHE_VERSION}", chiave)
 
     def test_dpi_e_lingua_restano_nella_chiave(self):
         import main as m

@@ -17,7 +17,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import config
-import main
+import pipeline_prefetch
 import transcription
 
 
@@ -209,15 +209,17 @@ class TestCachePassataAlMotore(unittest.TestCase):
             )
             cache = base / "hf"
             with (
-                mock.patch.object(main, "IS_ARM", False),
-                mock.patch.object(main, "whisper_repo", return_value="Systran/faster-whisper-small"),
+                mock.patch.object(pipeline_prefetch, "IS_ARM", False),
                 mock.patch.object(
-                    main, "_cache_hub_huggingface", return_value=cache
+                    pipeline_prefetch, "whisper_repo", return_value="Systran/faster-whisper-small"
+                ),
+                mock.patch.object(
+                    pipeline_prefetch, "_cache_hub_huggingface", return_value=cache
                 ),
                 mock.patch("semantic_sync._load_embed_model", return_value=object()),
                 mock.patch("huggingface_hub.snapshot_download") as scarica,
             ):
-                self.assertTrue(main._prefetch_models(args))
+                self.assertTrue(pipeline_prefetch._prefetch_models(args))
             scarica.assert_called_once()
             self.assertEqual(
                 scarica.call_args.kwargs.get("cache_dir"), str(cache)
