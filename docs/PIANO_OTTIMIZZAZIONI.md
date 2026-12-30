@@ -1,4 +1,9 @@
-# Piano di ottimizzazione — chiuso
+# Piano di ottimizzazione — archivio storico (chiuso)
+
+> **Documento storico, non aggiornato.** Raccoglie i batch 1→52 del lavoro di
+> pulizia e ottimizzazione; le voci «aperte» o «da fare» che compaiono qui
+> dentro valgono solo al momento in cui sono state scritte. Per lo stato
+> attuale del codice e dei moduli vedi [`struttura.md`](struttura.md) e i test.
 
 Il lavoro di pulizia/ottimizzazione di `sync-video` è finito: tutte le voci
 proposte sono state fatte o hanno una risposta esplicita. Questo file resta

@@ -486,6 +486,31 @@ class TestFlagDocumentatiEsistono(unittest.TestCase):
         self.assertEqual(problemi, [], "\n".join(problemi))
 
 
+class TestTuttiIFlagInComandi(unittest.TestCase):
+    """Ogni opzione del parser deve comparire nella tabella di docs/comandi.md.
+
+    `TestFlagDocumentatiEsistono` guarda nella direzione opposta (un flag
+    documentato deve esistere nel parser): questo impedisce che una nuova
+    opzione resti fuori dalla guida finche' nessuno la nota.
+    """
+
+    def test_ogni_flag_del_parser_e_in_comandi_md(self) -> None:
+        comandi = RADICE / "docs" / "comandi.md"
+        testo = comandi.read_text(encoding="utf-8", errors="replace")
+        documentati = {
+            flag
+            for _riga, celle in _righe_tabella(testo)
+            if celle
+            for flag in _FLAG_TABELLA.findall(celle[0])
+        }
+        mancanti = sorted(_flags_argparse() - documentati - {"-h", "--help"})
+        self.assertEqual(
+            mancanti,
+            [],
+            "flag del parser non documentati in docs/comandi.md: " + ", ".join(mancanti),
+        )
+
+
 class TestEtichetteRiepilogoPromemoria(unittest.TestCase):
     """Le etichette che il promemoria dice di cercare devono essere stampate.
 
