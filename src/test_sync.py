@@ -1751,13 +1751,13 @@ class TestAccurateBeamDopoIlRecupero(unittest.TestCase):
         # Il caso della run del 14/10: la copertura veloce è 7/9, il recupero
         # delle zone cieche riporta le due ancore mancanti e la copertura arriva
         # a 9/9. La decodifica accurata di 18 minuti di audio non serve.
-        from main import _accurate_beam_worth_it, _needs_accurate_beam
+        from pipeline_beam import _accurate_beam_worth_it, _needs_accurate_beam
 
         self.assertTrue(_needs_accurate_beam(7, 10) is False)  # 7/9 = 0.78
         self.assertFalse(_accurate_beam_worth_it(9, 10, 0.5))
 
     def test_copertura_ancora_insufficiente_paga_l_audio_intero(self):
-        from main import _accurate_beam_worth_it
+        from pipeline_beam import _accurate_beam_worth_it
 
         self.assertTrue(_accurate_beam_worth_it(4, 10, 0.5))  # 4/9 = 0.44
         self.assertTrue(_accurate_beam_worth_it(0, 10, 0.5))  # nessuna ancora
@@ -1765,20 +1765,20 @@ class TestAccurateBeamDopoIlRecupero(unittest.TestCase):
     def test_soglia_dichiarata_piu_severa_del_criterio(self):
         # Chi chiede il 90% di copertura non accetta l'8/9: la decodifica
         # accurata va tentata PRIMA di dichiarare il fallimento.
-        from main import _accurate_beam_worth_it, _needs_accurate_beam
+        from pipeline_beam import _accurate_beam_worth_it, _needs_accurate_beam
 
         self.assertFalse(_needs_accurate_beam(8, 10))
         self.assertTrue(_accurate_beam_worth_it(8, 10, 0.9))
         self.assertFalse(_accurate_beam_worth_it(9, 10, 0.9))  # 1.0 >= 0.9
 
     def test_soglia_zero_lascia_solo_il_criterio_qualitativo(self):
-        from main import _accurate_beam_worth_it
+        from pipeline_beam import _accurate_beam_worth_it
 
         self.assertFalse(_accurate_beam_worth_it(8, 10, 0.0))
         self.assertTrue(_accurate_beam_worth_it(4, 10, 0.0))
 
     def test_una_sola_slide_non_escalate_mai(self):
-        from main import _accurate_beam_worth_it
+        from pipeline_beam import _accurate_beam_worth_it
 
         self.assertFalse(_accurate_beam_worth_it(0, 1, 1.0))
 
@@ -1786,7 +1786,7 @@ class TestAccurateBeamDopoIlRecupero(unittest.TestCase):
         # Il log dice con che metro si è deciso: senza questo, una run forzata
         # (AUTO_BEAM_PINNED_RATIO=1.1) stampa "le ancore non bastano" con la
         # copertura piena, e sembra un difetto invece di una soglia scelta.
-        import main as m
+        import pipeline_beam as m
         from config import AUTO_BEAM_PINNED_RATIO
 
         self.assertEqual(m._beam_escalation_threshold(0.0), AUTO_BEAM_PINNED_RATIO)
@@ -1802,7 +1802,7 @@ class TestAccurateBeamDopoIlRecupero(unittest.TestCase):
         soglia dichiarata) e la soglia in una riga sola: se un giorno le due
         formule divergono, il log mentirebbe sulla decisione presa.
         """
-        import main as m
+        import pipeline_beam as m
 
         for declared in (0.0, 0.2, 0.5, 0.9, 1.0):
             for pinned in range(11):
@@ -6708,24 +6708,24 @@ class TestTrascrizioniIdentiche(unittest.TestCase):
     """
 
     def test_stesse_parole_e_stessi_tempi(self):
-        from main import _same_words
+        from pipeline_beam import _same_words
 
         a = [{"word": "ciao", "start": 1.0}, {"word": "mondo", "start": 1.4}]
         b = [{"word": " ciao ", "start": 1.0}, {"word": "mondo", "start": 1.4000001}]
         self.assertTrue(_same_words(a, b))
 
     def test_parola_diversa(self):
-        from main import _same_words
+        from pipeline_beam import _same_words
 
         self.assertFalse(_same_words([{"word": "slide", "start": 1.0}], [{"word": "slide0", "start": 1.0}]))
 
     def test_tempo_diverso(self):
-        from main import _same_words
+        from pipeline_beam import _same_words
 
         self.assertFalse(_same_words([{"word": "slide", "start": 1.0}], [{"word": "slide", "start": 2.0}]))
 
     def test_lunghezze_diverse(self):
-        from main import _same_words
+        from pipeline_beam import _same_words
 
         self.assertFalse(_same_words([{"word": "a", "start": 0.0}], []))
 

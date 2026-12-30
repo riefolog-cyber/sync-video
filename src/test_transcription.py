@@ -868,7 +868,7 @@ class TestAutoBeamPolicy(unittest.TestCase):
     """Beam automatico: veloce quando le ancore vincolano, accurato quando no."""
 
     def _enabled(self, beam, auto_beam=True):
-        import main as m
+        import pipeline_beam as m
 
         return m._beam_auto_enabled(mock.MagicMock(whisper_beam=beam, auto_beam=auto_beam))
 
@@ -882,7 +882,7 @@ class TestAutoBeamPolicy(unittest.TestCase):
         self.assertFalse(self._enabled(1, auto_beam=False))
 
     def test_accurate_beam_needed_when_few_anchors(self):
-        import main as m
+        import pipeline_beam as m
 
         self.assertFalse(m._needs_accurate_beam(10, 11))  # 10/10 vincolate: fissata
         self.assertFalse(m._needs_accurate_beam(5, 11))  # 5/10 = 0.5 (soglia)
@@ -891,14 +891,14 @@ class TestAutoBeamPolicy(unittest.TestCase):
         self.assertTrue(m._needs_accurate_beam(0, 15))  # nessuna ancora, deck grande
 
     def test_single_slide_deck_never_escalates(self):
-        import main as m
+        import pipeline_beam as m
 
         self.assertFalse(m._needs_accurate_beam(0, 1))
 
     def test_threshold_is_configurable(self):
         # Con AUTO_BEAM_PINNED_RATIO=1.1 ricade nel percorso accurato anche un
         # deck completamente ancorato: serve per provarlo sui dati reali.
-        import main as m
+        import pipeline_beam as m
 
         with mock.patch.object(m, "AUTO_BEAM_PINNED_RATIO", 1.1):
             self.assertTrue(m._needs_accurate_beam(10, 11))
@@ -1102,7 +1102,7 @@ class TestBeamChoice(unittest.TestCase):
     """La misura decide quale trascrizione usare, senza pagarne una nuova."""
 
     def _decide(self, ab, accurate_anchors=0, greedy_anchors=0):
-        import main as m
+        import pipeline_beam as m
 
         return m._use_accurate_transcript(ab, accurate_anchors, greedy_anchors)
 
@@ -1129,7 +1129,7 @@ class TestBeamChoice(unittest.TestCase):
                 self.assertTrue(use_accurate)
 
     def test_margin_makes_the_choice_more_prudent(self):
-        import main as m
+        import pipeline_beam as m
 
         ab = {"delta_avg_z": 0.02}
         self.assertTrue(self._decide(ab)[0])
@@ -1217,7 +1217,7 @@ class TestBeamChoice(unittest.TestCase):
         self.assertIn("veloce ha il segnale migliore", reason)
 
     def test_confusability_threshold_is_configurable(self):
-        import main as m
+        import pipeline_beam as m
 
         ab = {
             "delta_avg_z": -0.30,
@@ -1237,7 +1237,7 @@ class TestBeamChoice(unittest.TestCase):
         self.assertIn("veloce ha il segnale migliore", reason)
 
     def test_confusability_helper_takes_the_worst_side_and_ignores_garbage(self):
-        import main as m
+        import pipeline_beam as m
 
         self.assertIsNone(m._ab_confusability({}))
         self.assertIsNone(m._ab_confusability({"error": "x"}))
@@ -1272,7 +1272,9 @@ class TestBeamChoice(unittest.TestCase):
         base = m._beam_ab_cache_key("slides_abc_300_ita", "a" * 32, args)
         # Cambiare la soglia di scelta non invalida la misura: è un dato, la
         # decisione si riapplica a ogni run.
-        with mock.patch.object(m, "AUTO_BEAM_AB_MARGIN", 0.9):
+        import pipeline_beam
+
+        with mock.patch.object(pipeline_beam, "AUTO_BEAM_AB_MARGIN", 0.9):
             self.assertEqual(base, m._beam_ab_cache_key("slides_abc_300_ita", "a" * 32, args))
         for changed in (
             {"semantic_model": "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"},

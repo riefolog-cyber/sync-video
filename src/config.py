@@ -3103,7 +3103,7 @@ DEFAULT_WHISPER_BATCH = _env_int_non_negativo(
 # sincronizzazione (nessuna ancora, o quasi nessuna slide annunciata).
 # Override con WHISPER_BEAM_ACCURATE.
 DEFAULT_WHISPER_BEAM_ACCURATE = _env_int_positivo("WHISPER_BEAM_ACCURATE", 5)
-# Scelta automatica del beam (vedi main._needs_accurate_beam). La decisione non
+# Scelta automatica del beam (vedi pipeline_beam._needs_accurate_beam). La decisione non
 # può essere presa prima di trascrivere: le ancore si conoscono solo dal testo.
 # Quindi si trascrive veloce (greedy) e, SOLO se le ancore vincolano meno di
 # questa frazione delle slide, la trascrizione viene rifatta con la decodifica
@@ -3134,7 +3134,7 @@ DEFAULT_AUTO_BEAM = os.environ.get("AUTO_BEAM", "1") == "1"
 # Override con AUTO_BEAM_AB_MARGIN.
 AUTO_BEAM_AB_MARGIN = _env_float("AUTO_BEAM_AB_MARGIN", 0.0)
 # Il punteggio di somiglianza è un PROXY: due segnali espliciti lo battono sempre
-# (vedi main._use_accurate_transcript).
+# (vedi pipeline_beam._use_accurate_transcript).
 #
 # 1. ANCORE. Se la decodifica accurata perde un'ancora che la veloce aveva, la
 #    veloce vince a prescindere dal punteggio: le ancore sono riferimenti
