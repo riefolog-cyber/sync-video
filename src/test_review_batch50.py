@@ -28,6 +28,7 @@ import controlli
 import main
 import ocr
 import pipeline_cache
+import pipeline_riepilogo
 import riepilogo
 import timeline
 import transcription
@@ -51,7 +52,7 @@ class TestOrchestrazione(unittest.TestCase):
                     "anchored": 2,
                     "unanchored_slides": sporco,
                 }
-                self.assertFalse(main._all_transitions_anchored(anchors))
+                self.assertFalse(pipeline_riepilogo._all_transitions_anchored(anchors))
                 self.assertFalse(riepilogo._tutte_ancorate(anchors))
 
     def test_abort_senza_video_con_scrittura_fallita(self) -> None:

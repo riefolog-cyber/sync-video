@@ -19,6 +19,7 @@ from unittest import mock
 
 import numpy as np
 
+import pipeline_riepilogo
 from aiuti_test import isola_cache_di_main
 from config import DEFAULT_RECOVERY_MAX_ZONE_SHARE
 from semantic_sync import (
@@ -3148,7 +3149,7 @@ class TestFixtureConfondibile(unittest.TestCase):
         n = fx.n
 
         with self.assertLogs(main.log, level="INFO") as cm:
-            main._log_plain_summary(
+            pipeline_riepilogo._log_plain_summary(
                 [fx.durata_sezione] * n,
                 list(range(1, n + 1)),
                 fx.durata_totale,
@@ -3741,38 +3742,38 @@ class TestArtifactVerified(unittest.TestCase):
     OK: ClassVar[dict[str, object]] = {"checked": 3, "coherent": 3, "mismatches": []}
 
     def test_full_check_without_mismatch_verifies(self):
-        from main import _artifact_verified
+        from pipeline_riepilogo import _artifact_verified
 
         self.assertTrue(_artifact_verified(self.OK, 3))
 
     def test_no_check_does_not_verify(self):
-        from main import _artifact_verified
+        from pipeline_riepilogo import _artifact_verified
 
         self.assertFalse(_artifact_verified(None, 3))
 
     def test_zero_segments_does_not_verify(self):
         # Un run senza segmenti non può essere "verificato": eviterebbe che
         # l'avviso del motore spari del tutto.
-        from main import _artifact_verified
+        from pipeline_riepilogo import _artifact_verified
 
         self.assertFalse(_artifact_verified(self.OK, 0))
 
     def test_partial_check_does_not_verify(self):
         # 2 segmenti controllati su 3: il terzo non è guardato, non importa
         # che i due controllati siano coerenti.
-        from main import _artifact_verified
+        from pipeline_riepilogo import _artifact_verified
 
         self.assertFalse(_artifact_verified({"checked": 2, "coherent": 2, "mismatches": []}, 3))
 
     def test_mismatch_does_not_verify(self):
-        from main import _artifact_verified
+        from pipeline_riepilogo import _artifact_verified
 
         check = {"checked": 3, "coherent": 2, "mismatches": [{"slide": 2}]}
         self.assertFalse(_artifact_verified(check, 3))
 
     def test_more_checked_than_total_still_verifies(self):
         # Difesa: un frame check che copre piu' dei segmenti attesi resta valido.
-        from main import _artifact_verified
+        from pipeline_riepilogo import _artifact_verified
 
         self.assertTrue(_artifact_verified({"checked": 5, "coherent": 5, "mismatches": []}, 3))
 
@@ -3943,7 +3944,7 @@ class TestAllTransitionsAnchored(unittest.TestCase):
     """
 
     def test_tutte_le_transizioni_ancorate(self):
-        from main import _all_transitions_anchored
+        from pipeline_riepilogo import _all_transitions_anchored
 
         self.assertTrue(
             _all_transitions_anchored(
@@ -3952,7 +3953,7 @@ class TestAllTransitionsAnchored(unittest.TestCase):
         )
 
     def test_una_transizione_senza_ancora_basta_a_negarlo(self):
-        from main import _all_transitions_anchored
+        from pipeline_riepilogo import _all_transitions_anchored
 
         self.assertFalse(
             _all_transitions_anchored(
@@ -3961,7 +3962,7 @@ class TestAllTransitionsAnchored(unittest.TestCase):
         )
 
     def test_dato_incoerente_non_vale_come_tutto_ancorato(self):
-        from main import _all_transitions_anchored
+        from pipeline_riepilogo import _all_transitions_anchored
 
         # anchored == transitions ma una slide elencata come senza ancora: non
         # si decide, si resta prudenti.
@@ -3978,7 +3979,7 @@ class TestAllTransitionsAnchored(unittest.TestCase):
         )
 
     def test_senza_report_non_si_presume(self):
-        from main import _all_transitions_anchored
+        from pipeline_riepilogo import _all_transitions_anchored
 
         # Nessuna slide da cambiare (1 sola slide) o report assente: non è
         # "tutto ancorato", è "non lo so".
@@ -4004,10 +4005,9 @@ class TestWarnSyncUncertainty(unittest.TestCase):
         reset_weak_signal_flag()
 
     def test_con_tutte_le_ancore_non_dice_che_le_durate_sono_stimate(self):
-        import main
 
         with self.assertLogs("slide2video", level="INFO") as logs:
-            main._warn_sync_uncertainty(
+            pipeline_riepilogo._warn_sync_uncertainty(
                 {"checked": 3, "coherent": 3, "mismatches": []}, 3, all_anchored=True
             )
         out = "\n".join(logs.output)
@@ -4018,10 +4018,9 @@ class TestWarnSyncUncertainty(unittest.TestCase):
         self.assertIn("ha guardato tutti i pezzi", out)
 
     def test_con_confini_stimati_avvisa_come_prima(self):
-        import main
 
         with self.assertLogs("slide2video", level="INFO") as logs:
-            main._warn_sync_uncertainty(None, 3)
+            pipeline_riepilogo._warn_sync_uncertainty(None, 3)
         out = "\n".join(logs.output)
         self.assertIn("ha stimato le durate delle slide", out)
         self.assertNotIn("ma i tempi sono certi", out)
@@ -4055,7 +4054,7 @@ class TestWeakSignalSurvivesFrameCheck(unittest.TestCase):
         reset_weak_signal_flag()
 
     def _render(self, **kwargs):
-        from main import _log_plain_summary
+        from pipeline_riepilogo import _log_plain_summary
 
         with self.assertLogs("slide2video", level="INFO") as logs:
             _log_plain_summary([60.0, 60.0, 60.0], [1, 2, 3], 180.0, **kwargs)
@@ -4134,7 +4133,7 @@ class TestPlainSummary(unittest.TestCase):
 
     def _render(self, **kwargs):
         """Testo del riepilogo, catturato dal logger reale della pipeline."""
-        from main import _log_plain_summary
+        from pipeline_riepilogo import _log_plain_summary
 
         with self.assertLogs("slide2video", level="INFO") as logs:
             _log_plain_summary(
@@ -4384,7 +4383,6 @@ class TestPlainSummary(unittest.TestCase):
 
     def test_annuncio_lontano_dal_confine_diventa_un_dubbio(self):
         # Caso reale del 14/10: annuncio a 16m56s, confine dichiarato a 17m38s.
-        import main
 
         anchors = {
             "anchored": 8,
@@ -4393,7 +4391,7 @@ class TestPlainSummary(unittest.TestCase):
             "mentions_off": [{"slide": 3, "mention": 1016.5, "declared": 1058.2}],
         }
         with self.assertLogs("slide2video", level="INFO") as logs:
-            main._log_plain_summary(
+            pipeline_riepilogo._log_plain_summary(
                 [60.0, 60.0, 60.0],
                 [1, 2, 3],
                 180.0,
@@ -4407,7 +4405,6 @@ class TestPlainSummary(unittest.TestCase):
 
     def test_annunci_al_confine_niente_dubbio(self):
         # Nessuna contraddizione fra annunci e confini: nessun dubbio inventato.
-        import main
 
         anchors = {
             "anchored": 2,
@@ -4416,7 +4413,7 @@ class TestPlainSummary(unittest.TestCase):
             "mentions_off": [],
         }
         with self.assertLogs("slide2video", level="INFO") as logs:
-            main._log_plain_summary(
+            pipeline_riepilogo._log_plain_summary(
                 [60.0, 60.0, 60.0],
                 [1, 2, 3],
                 180.0,
@@ -4431,7 +4428,6 @@ class TestPlainSummary(unittest.TestCase):
         self.assertIn("Il video finito non è stato controllato", out)
 
     def test_dubbio_sui_confini_allega_l_anteprima(self):
-        import main
 
         anchors = {
             "anchored": 1,
@@ -4447,7 +4443,7 @@ class TestPlainSummary(unittest.TestCase):
             ],
         }
         with self.assertLogs("slide2video", level="INFO") as logs:
-            main._log_plain_summary(
+            pipeline_riepilogo._log_plain_summary(
                 [60.0, 60.0, 60.0],
                 [1, 2, 3],
                 180.0,
@@ -6473,7 +6469,7 @@ class TestConfiniStimatiNonSostenuti(unittest.TestCase):
     """
 
     def test_durata_molto_sotto_la_mediana_su_confine_stimato(self):
-        from main import _estimated_boundary_facts
+        from pipeline_riepilogo import _estimated_boundary_facts
 
         # Durate reali della run del 14/10 (slide 10 = 63.1s su mediana 110.6s).
         durations = [135.0, 121.25, 108.4, 112.72, 110.39, 101.22, 110.84, 100.42, 157.94, 63.07]
@@ -6485,7 +6481,7 @@ class TestConfiniStimatiNonSostenuti(unittest.TestCase):
         self.assertLess(float(fatti[0]["ratio"]), 0.6)
 
     def test_confine_ancorato_non_entra(self):
-        from main import _estimated_boundary_facts
+        from pipeline_riepilogo import _estimated_boundary_facts
 
         durations = [100.0, 60.0, 100.0]
         # La slide 2 è corta ma il suo inizio è un annuncio pronunciato: non è
@@ -6493,7 +6489,7 @@ class TestConfiniStimatiNonSostenuti(unittest.TestCase):
         self.assertEqual(_estimated_boundary_facts(durations, [1, 2, 3], set(), []), [])
 
     def test_confine_sostenuto_e_durata_normale_non_entrano(self):
-        from main import _estimated_boundary_facts
+        from pipeline_riepilogo import _estimated_boundary_facts
 
         durations = [100.0, 100.0, 100.0]
         refine = [
@@ -6502,7 +6498,7 @@ class TestConfiniStimatiNonSostenuti(unittest.TestCase):
         self.assertEqual(_estimated_boundary_facts(durations, [1, 2, 3], {2}, refine), [])
 
     def test_confine_non_sostenuto_entra_anche_se_la_durata_e_normale(self):
-        from main import _estimated_boundary_facts
+        from pipeline_riepilogo import _estimated_boundary_facts
 
         durations = [100.0, 100.0, 100.0]
         refine = [
@@ -6519,7 +6515,7 @@ class TestConfiniStimatiNonSostenuti(unittest.TestCase):
         self.assertEqual(fatti[0]["sigma"], 0.5)
 
     def test_confine_non_misurabile_entra_col_motivo(self):
-        from main import _estimated_boundary_facts, _weak_estimate_text
+        from pipeline_riepilogo import _estimated_boundary_facts, _weak_estimate_text
 
         durations = [100.0, 100.0]
         refine = [
@@ -6533,7 +6529,7 @@ class TestConfiniStimatiNonSostenuti(unittest.TestCase):
         self.assertIn("non è annunciato a voce", testo)
 
     def test_indice_misto_non_perde_le_decisioni_per_slide(self):
-        from main import _estimated_boundary_facts
+        from pipeline_riepilogo import _estimated_boundary_facts
 
         refine = [
             {"slide": 2, "sigma": 0.5, "decision": "tenuto: margine dentro il rumore"},
@@ -6557,7 +6553,7 @@ class TestConfiniStimatiNonSostenuti(unittest.TestCase):
         self.assertEqual([f["sigma"] for f in fatti], [0.5, 0.5, 0.4])
 
     def test_diagnosi_indicizzata_di_altra_occorrenza_non_finita_al_caso(self):
-        from main import _estimated_boundary_facts
+        from pipeline_riepilogo import _estimated_boundary_facts
 
         refine = [
             {
@@ -6578,7 +6574,7 @@ class TestConfiniStimatiNonSostenuti(unittest.TestCase):
         self.assertEqual(fatti[0]["duration"], 100.0)
 
     def test_durata_garantita_dal_pavimento_esclusa(self):
-        from main import _estimated_boundary_facts
+        from pipeline_riepilogo import _estimated_boundary_facts
 
         # La durata della slide 2 è una scelta di leggibilità (il pavimento
         # anti-flicker l'ha allungata): non è una misura da confrontare con la
@@ -6595,7 +6591,6 @@ class TestConfiniStimatiNonSostenuti(unittest.TestCase):
         )
 
     def test_il_riepilogo_stampa_il_confine_stimato_non_sostenuto(self):
-        import main
 
         refine = [
             {
@@ -6608,7 +6603,7 @@ class TestConfiniStimatiNonSostenuti(unittest.TestCase):
         ]
         anchors = {"unanchored_slides": [3], "anchored": 1, "transitions": 2}
         with self.assertLogs("slide2video", level="INFO") as logs:
-            main._log_plain_summary(
+            pipeline_riepilogo._log_plain_summary(
                 [100.0, 100.0, 60.0],
                 [1, 2, 3],
                 260.0,
@@ -6621,11 +6616,10 @@ class TestConfiniStimatiNonSostenuti(unittest.TestCase):
         self.assertIn("contro una media di", out)
 
     def test_senza_diagnostica_il_riepilogo_non_inventa_dubbi(self):
-        import main
 
         anchors = {"unanchored_slides": [3], "anchored": 1, "transitions": 2}
         with self.assertLogs("slide2video", level="INFO") as logs:
-            main._log_plain_summary([100.0, 100.0, 100.0], [1, 2, 3], 300.0, anchors=anchors)
+            pipeline_riepilogo._log_plain_summary([100.0, 100.0, 100.0], [1, 2, 3], 300.0, anchors=anchors)
         out = "\n".join(logs.output)
         self.assertNotIn("il contenuto non la conferma abbastanza", out)
         # Nessuna diagnostica del raffinamento: il confine stimato non viene

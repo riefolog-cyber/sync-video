@@ -513,10 +513,9 @@ class TestEtichetteRiepilogoPromemoria(unittest.TestCase):
         ]
         self.assertTrue(etichette, "nessuna etichetta citata nella checklist del promemoria")
 
-        sorgente_main = (RADICE / "src" / "main.py").read_text(encoding="utf-8")
-        inizio = sorgente_main.index("def _log_plain_summary(")
-        fine = sorgente_main.index("def _frame_check_video(", inizio)
-        sorgente_riepilogo = sorgente_main[inizio:fine]
+        sorgente_modulo = (RADICE / "src" / "pipeline_riepilogo.py").read_text(encoding="utf-8")
+        inizio = sorgente_modulo.index("def _log_plain_summary(")
+        sorgente_riepilogo = sorgente_modulo[inizio:]
 
         mancanti = [etichetta for etichetta in etichette if etichetta not in sorgente_riepilogo]
         self.assertEqual(

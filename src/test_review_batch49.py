@@ -31,6 +31,7 @@ import main
 import ocr
 import pipeline_cache
 import pipeline_review
+import pipeline_riepilogo
 import riepilogo
 import semantic_sync
 import timeline
@@ -90,7 +91,7 @@ class TestOrchestrazione(unittest.TestCase):
         ]
         for anchors in casi:
             with self.subTest(anchors=anchors):
-                in_main = main._all_transitions_anchored(anchors)
+                in_main = pipeline_riepilogo._all_transitions_anchored(anchors)
                 nel_riepilogo = riepilogo._tutte_ancorate(anchors)
                 self.assertEqual(in_main, nel_riepilogo)
                 elencate = anchors.get("unanchored_slides")
@@ -104,7 +105,7 @@ class TestOrchestrazione(unittest.TestCase):
                 "anchored": 2,
                 "unanchored_slides": sporco,
             }
-            self.assertFalse(main._all_transitions_anchored(sporco_anchors))
+            self.assertFalse(pipeline_riepilogo._all_transitions_anchored(sporco_anchors))
             self.assertFalse(riepilogo._tutte_ancorate(sporco_anchors))
 
     def test_riepilogo_con_valori_non_finiti(self) -> None:

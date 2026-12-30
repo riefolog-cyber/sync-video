@@ -22,6 +22,7 @@ import machine_setup
 import main
 import pipeline_inputs
 import pipeline_review
+import pipeline_riepilogo
 import transcription
 import verifica_pc
 from aiuti_test import isola_cache_di_main
@@ -364,14 +365,14 @@ class TestScriptELauncher(unittest.TestCase):
         # che main.py emetta ANCORA la riga che la regex del .ps1 sa leggere.
         import re
 
-        produttore = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
+        produttore = (ROOT / "src" / "pipeline_riepilogo.py").read_text(encoding="utf-8")
         self.assertIn("somiglianza media ", produttore)
         # La regex e' quella VERA estratta dallo script, non una riscritta
         # nel test; la riga e' costruita con la format string attuale di main.
         motif = re.search(r"Get-Sim.*?'([^']*somiglianza[^']*)'", testo, re.DOTALL)
         self.assertIsNotNone(motif)
         assert motif is not None
-        riga = main._quality_phrase(
+        riga = pipeline_riepilogo._quality_phrase(
             {"avg_z": 1.477, "min_avg_z": 0.450, "avg_sim": 0.836}, False
         )
         trovato = re.search(motif.group(1), riga)
