@@ -291,6 +291,27 @@ class TestPulisciLezioni(unittest.TestCase):
         )
         self.assertIn("echo   e in lezioni\\*\\.cache", testo)
 
+    def test_elenchi_di_spazio_pulibile_allineati_a_pulisci_bat(self) -> None:
+        # spazio_pulibile() decide quanto dire prima della conferma: i suoi
+        # elenchi devono restare quelli che il launcher cancella davvero.
+        import cache_maintenance as cm
+
+        testo = (STRUMENTI / "pulisci.bat").read_text(encoding="utf-8")
+        righe_prodotti = [
+            r for r in testo.splitlines() if r.lstrip().startswith("for %%F in (")
+        ]
+        self.assertEqual(len(righe_prodotti), 1)
+        prodotti = tuple(re.findall(r'"([^"]+)"', righe_prodotti[0]))
+        self.assertEqual(prodotti, cm._PRODOTTI_PULITA)
+        for nome in cm._CARTELLE_PULITA:
+            with self.subTest(cartella=nome):
+                self.assertIn(nome.replace("/", "\\"), testo)
+        for pattern in cm._PATTERN_RADICE_PULITA:
+            with self.subTest(pattern=pattern):
+                self.assertIn(f'"{pattern}"', testo)
+        self.assertIn('"%%~L\\*.tmp.mp4"', testo)
+        self.assertIn('"%%~C\\*.tmp"', testo)
+
     def test_pulisce_i_video_temporanei(self) -> None:
         # Un encoding interrotto lascia video_finale.<id>.tmp.mp4: il nome e'
         # unico, video.py lo toglie solo dopo 24 ore, pulisci.bat subito.
@@ -321,6 +342,14 @@ class TestPulisciLezioni(unittest.TestCase):
             )
             (root / "video_finale.anteprime.png").write_bytes(b"png")
             (root / "video_finale.123.456.tmp.mp4").write_bytes(b"tmp video")
+            # I backup del video dell'utente NON sono prodotti rigenerabili.
+            (root / "video_finale (precedente).mp4").write_bytes(b"backup")
+            # Log ruotati da --log-file e cache di ruff in strumenti/.
+            (root / "run.log").write_text("log", encoding="utf-8")
+            (root / "run.log.1").write_text("log vecchio", encoding="utf-8")
+            (root / "run.log.3").write_text("log vecchio", encoding="utf-8")
+            (root / "strumenti" / ".ruff_cache").mkdir(exist_ok=True)
+            (root / "strumenti" / ".ruff_cache" / "x").write_bytes(b"x")
             cache = root / ".cache"
             for nome in ("embedding_model", "huggingface", "whisper_openvino_small"):
                 (cache / nome).mkdir(parents=True)
@@ -328,6 +357,7 @@ class TestPulisciLezioni(unittest.TestCase):
             (cache / "slides_orfano.json").write_text("{}", encoding="utf-8")
             lezione = root / "lezioni" / "alfa"
             (lezione / "temp_slides").mkdir(parents=True)
+            (lezione / "video_finale (precedente).mp4").write_bytes(b"backup")
             (lezione / "temp_slides" / "slide1.png").write_bytes(b"png")
             verify = lezione / ".cache" / "verify_frames"
             verify.mkdir(parents=True)
@@ -401,6 +431,17 @@ class TestPulisciLezioni(unittest.TestCase):
             self.assertFalse((root / "video_finale.anteprime.png").exists())
             self.assertFalse((root / "video_finale.123.456.tmp.mp4").exists())
             self.assertFalse((lezione / "video_finale.789.1.tmp.mp4").exists())
+            self.assertFalse((root / "run.log").exists())
+            self.assertFalse((root / "run.log.1").exists())
+            self.assertFalse((root / "run.log.3").exists())
+            self.assertFalse((root / "strumenti" / ".ruff_cache").exists())
+            # I backup (precedente) restano: sono la copia dell'utente.
+            self.assertEqual(
+                (root / "video_finale (precedente).mp4").read_bytes(), b"backup"
+            )
+            self.assertEqual(
+                (lezione / "video_finale (precedente).mp4").read_bytes(), b"backup"
+            )
             for nome in ("embedding_model", "huggingface", "whisper_openvino_small"):
                 self.assertTrue((cache / nome / "pesi.bin").is_file(), nome)
             self.assertFalse((cache / "slides_orfano.json").exists())
@@ -628,6 +669,82 @@ class TestPulisciLezioni(unittest.TestCase):
             self.assertIn("Pulizia finita", si.stdout)
             self.assertFalse((cache / "embedding_model").exists())
             self.assertFalse((cache / "slides_orfano.json").exists())
+
+    @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
+    def test_conferma_da_stdin_in_cartella_con_spazi_e_accenti(self) -> None:
+        """La conferma [S/n] funziona anche con spazi e accenti nel percorso."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "Sync Video \u00e0\u00e8"
+            ignora = shutil.ignore_patterns(
+                "__pycache__", "*.pyc", ".ruff_cache", ".mypy_cache"
+            )
+            shutil.copytree(RADICE / "src", root / "src", ignore=ignora)
+            shutil.copytree(STRUMENTI, root / "strumenti", ignore=ignora)
+            (root / "requirements.txt").write_text("", encoding="utf-8")
+            (root / "presentazione.pdf").write_bytes(b"pdf")
+            (root / "podcast.m4a").write_bytes(b"audio")
+            (root / "temp_slides").mkdir()
+            (root / "temp_slides" / "slide1.png").write_bytes(b"png")
+
+            env = os.environ.copy()
+            env.pop("SYNC_VIDEO_CACHE_DIR", None)
+            appoggio = Path(tmp) / "temp"
+            appoggio.mkdir()
+            for variabile in ("TEMP", "TMP", "TMPDIR"):
+                env[variabile] = str(appoggio)
+            env["SYNC_VIDEO_NO_VENV"] = "1"
+            env["SYNC_VIDEO_NO_PYTHON_INSTALL"] = "1"
+            env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
+
+            def _esegui(risposta: str, *extra: str) -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    [
+                        "cmd.exe", "/c", str(root / "strumenti" / "pulisci.bat"),
+                        *extra, "--no-pause",
+                    ],
+                    cwd=str(root),
+                    input=risposta,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=120,
+                    check=False,
+                    env=env,
+                )
+
+            no = _esegui("n\n")
+            self.assertEqual(no.returncode, 0, no.stdout + no.stderr)
+            self.assertIn("Procedi?", no.stdout)
+            self.assertIn("Spazio che verra' liberato", no.stdout)
+            self.assertIn("Pulizia annullata", no.stdout)
+            self.assertTrue((root / "temp_slides" / "slide1.png").is_file())
+
+            # Invio vuoto: il default di [S/n] e' si', quindi cancella.
+            vuoto = _esegui("\n")
+            self.assertEqual(vuoto.returncode, 0, vuoto.stdout + vuoto.stderr)
+            self.assertIn("Pulizia finita", vuoto.stdout)
+            self.assertFalse((root / "temp_slides").exists())
+
+            (root / "temp_slides").mkdir()
+            (root / "temp_slides" / "slide1.png").write_bytes(b"png")
+            si = _esegui("s\n")
+            self.assertEqual(si.returncode, 0, si.stdout + si.stderr)
+            self.assertIn("Pulizia finita", si.stdout)
+            self.assertFalse((root / "temp_slides").exists())
+            self.assertEqual((root / "presentazione.pdf").read_bytes(), b"pdf")
+            self.assertEqual((root / "podcast.m4a").read_bytes(), b"audio")
+
+            # Con --forza si salta la domanda e anche la riga dello spazio
+            # liberabile (serve solo per decidere): niente input, nessun prompt.
+            (root / "temp_slides").mkdir()
+            (root / "temp_slides" / "slide1.png").write_bytes(b"png")
+            forza = _esegui("", "--forza")
+            self.assertEqual(forza.returncode, 0, forza.stdout + forza.stderr)
+            self.assertIn("Pulizia finita", forza.stdout)
+            self.assertNotIn("Spazio che verra' liberato", forza.stdout)
+            self.assertNotIn("Procedi?", forza.stdout)
+            self.assertFalse((root / "temp_slides").exists())
 
     @unittest.skipUnless(os.name == "nt", "i .bat sono launcher Windows")
     def test_genera_video_e_prova_in_cartella_con_spazi_e_accenti(self) -> None:

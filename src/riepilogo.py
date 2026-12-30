@@ -295,9 +295,9 @@ body {
   -webkit-tap-highlight-color: transparent;
   background-color: var(--bg);
   background-image:
-    radial-gradient(680px 420px at 92% -4%, color-mix(in srgb, var(--accento2) 16%, transparent), transparent 70%),
-    radial-gradient(520px 360px at 2% 8%, color-mix(in srgb, var(--accento) 14%, transparent), transparent 65%),
-    linear-gradient(170deg, var(--bg2), var(--bg) 520px);
+    radial-gradient(760px 460px at 96% -8%, color-mix(in srgb, var(--accento) 18%, transparent), transparent 68%),
+    radial-gradient(600px 420px at -4% 6%, color-mix(in srgb, var(--accento2) 16%, transparent), transparent 64%),
+    linear-gradient(165deg, var(--bg2), var(--bg) 540px);
   font: 16px/1.62 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -310,41 +310,40 @@ body {
    altrimenti la tastiera "sparisce" fuori schermo. */
 .salta:focus { top: 14px; }
 main { max-width: 1060px; margin: 0 auto; padding: 40px 24px 96px; }
-h1 { font: italic 600 clamp(2rem, 4.6vw, 2.9rem)/1.08 ui-serif, "Iowan Old Style",
-    "Palatino Linotype", Palatino, Georgia, serif; margin: 0 0 10px; letter-spacing: -.015em; }
-h2 { display: flex; align-items: center; gap: 10px; font-size: .7rem; font-weight: 780;
-  letter-spacing: .2em; text-transform: uppercase; color: var(--tenue); margin: 0 0 18px; }
-h2::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 0 100% 0 100%;
+h1 { font: 800 clamp(1.9rem, 4.4vw, 2.7rem)/1.05 ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; margin: 0 0 10px; letter-spacing: -.03em; }
+h2 { display: flex; align-items: center; gap: 10px; font-size: .7rem; font-weight: 800;
+  letter-spacing: .22em; text-transform: uppercase; color: var(--tenue); margin: 0 0 18px; }
+h2::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 2px; transform: rotate(45deg);
   background: linear-gradient(135deg, var(--accento), var(--accento2)); }
 h2::after { content: ""; flex: 1; height: 1px;
-  background: repeating-linear-gradient(90deg, var(--bordo2) 0 6px, transparent 6px 12px); }
+  background: linear-gradient(90deg, var(--bordo2), transparent); }
 code { font: .88em ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
   background: color-mix(in srgb, var(--tenue) 14%, transparent); padding: .12em .42em;
-  border-radius: 8px; overflow-wrap: break-word; overflow-wrap: anywhere; }
+  border-radius: 6px; overflow-wrap: break-word; overflow-wrap: anywhere; }
 a { color: var(--accento); text-decoration-color: color-mix(in srgb, var(--accento) 55%, transparent);
   text-underline-offset: 2px; }
 a:focus-visible, summary:focus-visible { outline: 2px solid var(--accento); outline-offset: 3px; }
 .occhiello { display: flex; align-items: center; gap: 9px; margin: 0 0 10px; color: var(--accento);
   font-size: .7rem; letter-spacing: .2em; text-transform: uppercase; font-weight: 760; }
-/* Marchio: una foglia in CSS (due angoli morbidi e la nervatura), nessuna immagine. */
-.marchio { flex: none; position: relative; display: inline-block; width: 17px; height: 17px;
-  vertical-align: -3px; border-radius: 0 100% 0 100%; transform: rotate(-8deg);
+/* Marchio: una losanga in CSS (quadrato ruotato con la faccia interna), nessuna immagine. */
+.marchio { flex: none; position: relative; display: inline-block; width: 15px; height: 15px;
+  vertical-align: -2px; border-radius: 3px; transform: rotate(45deg);
   background: linear-gradient(135deg, var(--accento), var(--accento2)); }
-.marchio::before { content: ""; position: absolute; left: 7px; top: 3px; width: 2px; height: 10px;
-  border-radius: 1px; background: color-mix(in srgb, var(--bg) 70%, transparent);
-  transform: rotate(-40deg); }
-.hero { position: relative; display: grid; gap: 8px; padding: 28px 30px 26px 34px; overflow: hidden;
-  border: 1px solid var(--bordo); border-left: 6px solid var(--accento);
-  border-radius: 6px 26px 6px 26px;
-  background: linear-gradient(150deg, var(--pannello-alto), var(--pannello) 64%);
+.marchio::before { content: ""; position: absolute; left: 5px; top: 5px; width: 5px; height: 5px;
+  border-radius: 1px; background: color-mix(in srgb, var(--bg) 72%, transparent); }
+.hero { position: relative; display: grid; gap: 8px; padding: 28px 30px 26px; overflow: hidden;
+  border: 1px solid var(--bordo); border-top: 4px solid var(--accento);
+  border-radius: var(--raggio);
+  background: linear-gradient(160deg, var(--pannello-alto), var(--pannello) 68%);
   box-shadow: var(--ombra); }
-.hero::before { content: ""; position: absolute; right: -70px; top: -90px; width: 260px; height: 260px;
-  border-radius: 0 100% 0 100%; pointer-events: none; transform: rotate(18deg);
-  background: color-mix(in srgb, var(--accento2) 16%, transparent); }
-.hero::after { content: ""; position: absolute; right: 40px; bottom: -120px; width: 240px; height: 240px;
-  border-radius: 50%; pointer-events: none;
-  background: radial-gradient(circle at 45% 45%,
-    color-mix(in srgb, var(--accento) 20%, transparent), transparent 66%); }
+.hero::before { content: ""; position: absolute; right: -80px; top: -100px; width: 280px; height: 280px;
+  pointer-events: none; transform: rotate(45deg);
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--accento) 15%, transparent), transparent 60%); }
+.hero::after { content: ""; position: absolute; right: 46px; bottom: 0; width: 150px; height: 3px;
+  pointer-events: none; border-radius: 2px;
+  background: linear-gradient(90deg, var(--accento2), transparent); }
 .hero > div { position: relative; }
 .hero[data-stato="ok"] { border-left-color: var(--ok); }
 .hero[data-stato="prova"] { border-left-color: var(--prova); }
@@ -361,18 +360,19 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--accento); outl
 .meta a:hover { border-bottom-color: var(--accento); }
 /* Il video e' l'artefatto principale: un pulsante, non un link fra il testo. */
 .meta a.video-link { display: inline-flex; align-items: center; gap: .45rem; margin-left: .15rem;
-  padding: .32rem .85rem; border: 0; border-radius: 999px; text-decoration: none;
+  padding: .36rem .95rem; border: 0; border-radius: 8px; text-decoration: none;
   max-width: 100%; vertical-align: middle; overflow-wrap: break-word; overflow-wrap: anywhere;
-  font-weight: 730; color: var(--su-ancora);
+  font-weight: 760; color: var(--su-ancora);
   background: linear-gradient(135deg, var(--accento), var(--accento2));
-  box-shadow: 0 8px 18px color-mix(in srgb, var(--accento) 26%, transparent); }
+  box-shadow: 0 6px 0 color-mix(in srgb, var(--accento) 28%, transparent); }
 .meta a.video-link::before { content: ""; width: 0; height: 0; margin-left: 1px;
   border-left: 7px solid currentColor; border-top: 4.5px solid transparent;
   border-bottom: 4.5px solid transparent; }
 .meta a.video-link:hover { filter: brightness(1.06); border-bottom-color: transparent; }
-.stato { display: inline-flex; align-items: center; gap: .45rem; margin: 0; padding: .36rem .85rem;
-  border-radius: 999px; font-weight: 720; font-size: .84rem; border: 1px solid; line-height: 1.35; }
-.stato::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.stato { display: inline-flex; align-items: center; gap: .45rem; margin: 0; padding: .34rem .8rem;
+  border-radius: 8px; font-weight: 720; font-size: .84rem; border: 1px solid; line-height: 1.35; }
+.stato::before { content: ""; width: 7px; height: 7px; border-radius: 1px; transform: rotate(45deg);
+  background: currentColor; }
 .stato.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent);
   border-color: color-mix(in srgb, var(--ok) 42%, transparent); }
 .stato.prova { color: var(--prova); background: color-mix(in srgb, var(--prova) 13%, transparent);
@@ -381,42 +381,42 @@ a:focus-visible, summary:focus-visible { outline: 2px solid var(--accento); outl
   border-color: color-mix(in srgb, var(--attesa) 42%, transparent); }
 .stato.ko { color: var(--ko); background: color-mix(in srgb, var(--ko) 13%, transparent);
   border-color: color-mix(in srgb, var(--ko) 42%, transparent); }
-.motivo { margin: 16px 0 0; padding: .75rem 1rem; border-left: 5px solid var(--ko);
-  background: color-mix(in srgb, var(--ko) 10%, transparent); border-radius: 4px 16px 16px 4px; font-size: .92rem; }
-.avviso { margin: 16px 0 0; padding: .75rem 1rem; border-left: 5px solid var(--attesa);
-  background: color-mix(in srgb, var(--attesa) 10%, transparent); border-radius: 4px 16px 16px 4px; font-size: .92rem; }
+.motivo { margin: 16px 0 0; padding: .75rem 1rem; border-left: 4px solid var(--ko);
+  background: color-mix(in srgb, var(--ko) 10%, transparent); border-radius: 8px; font-size: .92rem; }
+.avviso { margin: 16px 0 0; padding: .75rem 1rem; border-left: 4px solid var(--attesa);
+  background: color-mix(in srgb, var(--attesa) 10%, transparent); border-radius: 8px; font-size: .92rem; }
 /* Barra sticky: stato a sinistra, sezioni al centro, tema a destra. Una barra sola. */
 .striscia { position: -webkit-sticky; position: sticky; top: 12px; z-index: 5;
   display: flex; gap: 12px; align-items: center;
   flex-wrap: wrap; margin: 22px 0 10px; padding: 10px 16px;
   background: var(--vetro);
-  border: 1px solid var(--bordo); border-radius: 999px;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, .18); }
+  border: 1px solid var(--bordo); border-radius: 12px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .22); }
 .striscia .stato { flex: none; }
 .nav { display: flex; gap: 4px; flex-wrap: wrap; margin: 0; padding: 0; }
 .nav a { color: var(--tenue); text-decoration: none; font-size: .82rem; font-weight: 660;
-  padding: .28rem .68rem; border: 1px solid transparent; border-radius: 999px;
+  padding: .28rem .68rem; border: 1px solid transparent; border-radius: 8px;
   transition: color .15s, border-color .15s, background .15s; }
 .nav a:hover { color: var(--testo); border-color: var(--bordo2);
   background: color-mix(in srgb, var(--pannello-alto) 80%, transparent); }
 .tema { display: flex; gap: 2px; margin-left: auto; align-items: center; padding: 3px;
-  border: 1px solid var(--bordo); border-radius: 999px;
+  border: 1px solid var(--bordo); border-radius: 10px;
   background: color-mix(in srgb, var(--pannello) 75%, transparent); }
 .tema input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .tema label { cursor: pointer; font-size: .78rem; color: var(--tenue); padding: .22rem .6rem;
-  border-radius: 999px; transition: color .15s, background .15s; }
+  border-radius: 7px; transition: color .15s, background .15s; }
 .tema label:hover { color: var(--testo); }
 .tema input:focus-visible + label { outline: 2px solid var(--accento); outline-offset: 2px; }
 .tema input:checked + label { color: var(--su-ancora); font-weight: 720;
   background: linear-gradient(135deg, var(--accento), var(--accento2)); }
 .kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-top: 22px; }
 .scheda { position: relative; overflow: hidden; border: 1px solid var(--bordo);
-  border-radius: 16px; background: linear-gradient(170deg, var(--pannello-alto), var(--pannello) 78%);
-  padding: 14px 15px 15px; box-shadow: var(--ombra); transition: border-color .16s; }
+  border-radius: 12px; background: linear-gradient(170deg, var(--pannello-alto), var(--pannello) 78%);
+  padding: 16px 15px 15px; box-shadow: var(--ombra); transition: border-color .16s; }
 .scheda:hover { border-color: var(--bordo2); }
-.scheda::before { content: ""; position: absolute; right: 12px; top: 12px; width: 11px; height: 11px;
-  border-radius: 0 100% 0 100%; background: linear-gradient(135deg, var(--accento), var(--accento2));
-  opacity: .85; }
+.scheda::before { content: ""; position: absolute; right: 14px; top: 14px; width: 18px; height: 3px;
+  border-radius: 2px; background: linear-gradient(90deg, var(--accento), var(--accento2));
+  opacity: .9; }
 .scheda .etichetta { display: block; color: var(--tenue); font-size: .64rem; font-weight: 720;
   letter-spacing: .12em; text-transform: uppercase; }
 .scheda .valore { display: block; margin-top: 5px; font-size: 1.3rem; font-weight: 800;
@@ -476,7 +476,8 @@ section[id] { scroll-margin-top: 96px; }
 /* Riga di tempo in SVG: le posizioni sono numeri, non percentuali di flex. */
 .tempo-svg { display: block; width: 100%; height: auto; margin-top: 4px; overflow: visible;
   padding: 8px 6px 2px; border: 1px solid color-mix(in srgb, var(--bordo) 75%, transparent);
-  border-radius: 14px; background: color-mix(in srgb, var(--bg2) 62%, transparent); }
+  border-top: 2px solid var(--accento2);
+  border-radius: 8px; background: color-mix(in srgb, var(--bg2) 62%, transparent); }
 .tempo-svg .segmento { stroke: var(--bg2); stroke-width: 2; transition: opacity .15s; }
 .tempo-svg .segmento.ancora { fill: var(--ancora); }
 .tempo-svg .segmento.stimata { fill: var(--stimata); }
@@ -522,11 +523,11 @@ section[id] { scroll-margin-top: 96px; }
 .dubbi li:last-child { margin-bottom: 0; }
 .dubbi.nessuno { list-style: none; padding: 13px 16px; color: var(--ok); font-weight: 660;
   background: color-mix(in srgb, var(--ok) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ok) 36%, transparent); border-radius: 6px 18px 6px 18px; }
+  border: 1px solid color-mix(in srgb, var(--ok) 36%, transparent); border-radius: 8px; }
 .dubbi.nessuno li { margin: 0; }
 .dubbi .suggerimento { display: block; margin-top: 6px; padding: 6px 10px; border-left: 3px solid var(--accento2);
   color: var(--tenue); font-size: .87rem; line-height: 1.5;
-  background: color-mix(in srgb, var(--pannello-alto) 60%, transparent); border-radius: 0 12px 12px 0; }
+  background: color-mix(in srgb, var(--pannello-alto) 60%, transparent); border-radius: 0 8px 8px 0; }
 .tempi { list-style: none; margin: 0; padding: 0; display: grid; gap: 11px; }
 .tempi li { display: grid; grid-template-columns: minmax(90px, 128px) 1fr 64px; align-items: center; gap: 12px; }
 .tempi .traccia { height: 9px; border-radius: 999px; background: var(--bordo); overflow: hidden; }
@@ -536,7 +537,8 @@ section[id] { scroll-margin-top: 96px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .chips li { background: var(--pannello-alto); border: 1px solid var(--bordo); border-radius: 999px;
   padding: .26rem .72rem; font-size: .84rem; }
-.leggi { margin-top: 42px; padding: 18px 22px; border: 1px dashed var(--bordo2); border-radius: 18px 6px 18px 6px;
+.leggi { margin-top: 42px; padding: 18px 22px; border: 1px solid var(--bordo);
+  border-top: 3px solid var(--accento2); border-radius: var(--raggio);
   color: var(--tenue); font-size: .86rem; background: color-mix(in srgb, var(--pannello) 55%, transparent); }
 .leggi summary { cursor: pointer; color: var(--testo); font-weight: 660; margin-bottom: 8px; }
 .leggi p { margin: 6px 0; max-width: 78ch; }
@@ -568,9 +570,9 @@ section[id] { scroll-margin-top: 96px; }
     --bg: #fff; --bg2: #fff; --pannello: #fff; --pannello-alto: #fff;
     --bordo: #cbd5e1; --bordo2: #94a3b8;
     --testo: #000; --tenue: #475569;
-    --accento: #0c5c8a; --accento2: #4c3db8;
-    --ok: #06634a; --attesa: #8a4b06; --ko: #9b1c1c; --prova: #4c3db8;
-    --ancora: #0b6fa4; --su-ancora: #fff; --stimata: #cbd5e1;
+    --accento: #8a2f0f; --accento2: #0e5a70;
+    --ok: #166b46; --attesa: #7a5200; --ko: #a11f3a; --prova: #5335a8;
+    --ancora: #8a2f0f; --su-ancora: #fff; --stimata: #cbd5e1;
     --ombra: none; --vetro: transparent;
   }
   .salta { display: none; }
@@ -581,9 +583,9 @@ section[id] { scroll-margin-top: 96px; }
   .copertina { display: block; break-after: page; min-height: 60vh; padding-top: 10mm; }
   /* Titolo della copertina stampata: stesso aspetto dell'h1, ma non un secondo
      titolo di primo livello (la pagina ne ha uno solo, quello della testata). */
-  .copertina-titolo { margin: 0 0 10px; letter-spacing: -.015em;
-    font: italic 600 2.5rem/1.08 ui-serif, "Iowan Old Style", "Palatino Linotype",
-      Palatino, Georgia, serif; }
+  .copertina-titolo { margin: 0 0 10px; letter-spacing: -.03em;
+    font: 800 2.5rem/1.05 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+      "Helvetica Neue", Arial, sans-serif; }
   main { padding-top: 10mm; max-width: none; }
   .hero { border: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
   .hero::before, .hero::after { display: none; }

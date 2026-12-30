@@ -213,13 +213,18 @@ def print_timing(
     log.info("%s", riga_tempi("TOTALE", t_total, forte=True))
     log.info("%s", ui.colora("╚" + "═" * (ui.LARGHEZZA - 2) + "╝", ui.CIANO))
     with suppress(Exception):
-        from cache_maintenance import cache_disk_usage, format_bytes
+        from cache_maintenance import cache_disk_usage, format_bytes, parziali_modelli_bytes
 
         righe = cache_disk_usage(cd)
         if righe:
             totale = sum(peso for _, peso in righe)
             dettaglio = ", ".join(f"{nome.rstrip('/')} {format_bytes(peso)}" for nome, peso in righe[:3])
-            log.info("   💾 Cache: %s (%s)", format_bytes(totale), dettaglio)
+            # Come in --cache-du: i download incompleti stanno dentro le cartelle
+            # modello, che la pulizia tiene. Senza questa nota il totale non
+            # spiega perche' --clean-cache liberi spazio senza toccare i modelli.
+            incompleti = parziali_modelli_bytes(cd)
+            nota = f", download incompleti {format_bytes(incompleti)}" if incompleti else ""
+            log.info("   💾 Cache: %s (%s%s)", format_bytes(totale), dettaglio, nota)
     with suppress(Exception):
         fisici = _physical_cpus()
         sorgente = f"{fisici} fisici" if fisici else "logici"

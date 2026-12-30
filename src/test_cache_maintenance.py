@@ -21,7 +21,9 @@ from cache_maintenance import (
     format_bytes,
     lezioni_cache_dirs,
     lezioni_disk_usage,
+    parziali_modelli_bytes,
     riepilogo_svuotamento,
+    spazio_pulibile,
     spazio_recuperabile,
     svuota_cache,
 )
@@ -113,6 +115,74 @@ class TestCacheDu(unittest.TestCase):
 
     def test_spazio_recuperabile_senza_cache(self) -> None:
         self.assertEqual(spazio_recuperabile(Path(tempfile.gettempdir()) / "non-esiste-xyz"), 0)
+
+
+class TestParzialiModelliDu(unittest.TestCase):
+    def test_conta_solo_i_file_incompleti_dei_modelli(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            modello = base / "embedding_model" / "sotto"
+            modello.mkdir(parents=True)
+            (modello / "pesi.onnx").write_bytes(b"x" * 100)
+            (modello / "pesi.onnx.incomplete").write_bytes(b"y" * 30)
+            (modello / "altro.part").write_bytes(b"z" * 20)
+            # Un incompleto fuori dalle cartelle modello non conta qui.
+            (base / "fuori.incomplete").write_bytes(b"w" * 50)
+            self.assertEqual(parziali_modelli_bytes(base), 50)
+
+    def test_senza_modelli_e_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(parziali_modelli_bytes(Path(tmp)), 0)
+
+
+class TestSpazioPulibile(unittest.TestCase):
+    def test_somma_cache_prodotti_e_lezioni(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            cache = base / ".cache"
+            (cache / "embedding_model").mkdir(parents=True)
+            (cache / "embedding_model" / "pesi.onnx").write_bytes(b"x" * 100)
+            (cache / "embedding_model" / "pesi.onnx.incomplete").write_bytes(b"y" * 40)
+            (cache / "slides.json").write_bytes(b"z" * 10)
+            (base / "temp_slides").mkdir()
+            (base / "temp_slides" / "slide1.png").write_bytes(b"p" * 25)
+            (base / "video_finale.mp4").write_bytes(b"v" * 300)
+            (base / "video_finale (precedente).mp4").write_bytes(b"b" * 999)
+            lezione = base / "lezioni" / "alfa"
+            (lezione / "temp_slides").mkdir(parents=True)
+            (lezione / "temp_slides" / "s.png").write_bytes(b"q" * 5)
+            (lezione / "video_finale.1.2.tmp.mp4").write_bytes(b"t" * 7)
+            # 10 + 40 (incompleto del modello) + 25 + 300 + 5 + 7; il backup
+            # (precedente) e i pesi del modello NON si contano.
+            self.assertEqual(spazio_pulibile(base, cache), 387)
+            # Con --modelli anche i pesi del modello si contano.
+            self.assertEqual(spazio_pulibile(base, cache, tieni_modelli=False), 487)
+
+    def test_cartelle_assenti(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            self.assertEqual(spazio_pulibile(base, base / ".cache"), 0)
+
+    def test_link_e_giunzioni_non_si_contano(self) -> None:
+        # Un link punta fuori dalla cartella: contarlo sembra spazio liberato
+        # che non esiste, e seguirlo farebbe sommare il bersaglio.
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch(
+                "cache_maintenance._e_link",
+                side_effect=lambda p: p.name == "collegamento",
+            ),
+        ):
+            base = Path(tmp)
+            fuori = base / "fuori"
+            fuori.mkdir()
+            (fuori / "peso.bin").write_bytes(b"x" * 500)
+            cache = base / ".cache"
+            cache.mkdir()
+            (cache / "collegamento").mkdir()
+            (cache / "collegamento" / "peso.bin").write_bytes(b"y" * 900)
+            (cache / "dato.json").write_bytes(b"z" * 10)
+            self.assertEqual(spazio_pulibile(base, cache), 10)
 
 
 class TestCleanCache(unittest.TestCase):

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Tema di console "Bosco": un banner, una palette, una larghezza.
+"""Tema di console "Quarzo": un banner, una palette, una larghezza.
 
 La "UI" di questo programma e' cio' che si legge in console: l'intestazione
 della run, i riquadri del riepilogo tempi e il banner dei launcher `.bat`.
 Qui c'e' una sola geometria — 66 colonne, entra in un cmd 80x25 — e una sola
-palette, la stessa della pagina `riepilogo.html` (ambra e verde menta su
-verde bosco).
+palette, la stessa della pagina `riepilogo.html` (lavanda e corallo su
+grafite, con turchese di servizio).
 
 Regole:
 
@@ -36,10 +36,12 @@ LARGHEZZA = 66
 RESET = "\033[0m"
 GRASSETTO = "\033[1m"
 GRIGIO = "\033[90m"
-CIANO = "\033[96m"
-# Titolo del banner: ambra luminosa del tema Bosco, stacca dal bordo verde
-# menta anche su console con palette scura.
-CHIARO = "\033[93m"
+# Bordo e struttura: lavanda del tema Quarzo (il nome resta CIANO perche'
+# molti chiamanti e test lo usano cosi').
+CIANO = "\033[95m"
+# Titolo del banner: perla luminosa, stacca dal bordo lavanda anche su
+# console con palette chiara.
+CHIARO = "\033[97m"
 # Usati dal formatter del log (config._LivelloColorato) e dagli esiti di
 # verifica_pc (colorati solo su terminale, mai nel bundle diagnostico).
 VERDE = "\033[32m"

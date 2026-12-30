@@ -84,7 +84,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2723 test)
+# Test (suite completa, unittest - 2736 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Copertura dei test (informativa, senza soglia: dice dove i test non arrivano;
@@ -152,7 +152,7 @@ sorvegliato.
 | `video_finale.capitoli.txt` | Capitoli del video dai confini delle slide, nel formato `MM:SS Titolo`; la stessa sequenza è incorporata nell'MP4 come capitoli del contenitore (menu dei lettori, YouTube) |
 | `video_finale.anteprime.png` | Foglio di anteprime: tutte le slide in una griglia PNG (fino a 60 celle, 480 px l'una) con «Slide N · m:ss», per controllare o documentare l'ordine del video in un colpo d'occhio |
 | `lezioni/NOME/` | Cartella di una lezione con `--lezione`: input copiati, video, riepilogo, sottotitoli, slide e cache locale |
-| `riepilogo.html` | La lezione come pagina web autoconsistente (tema Bosco): stato e motivo, anello dei confini misurati, riga di tempo in SVG (asse, tacche, scarti, salto al minuto del video), elenco delle slide in tabella con l'anteprima di ogni pagina (miniature JPEG inline, con tetto di numero e peso, riusate dalla cache finché il file della slide non cambia), verifica del video, suggerimenti pratici per ogni dubbio (`--review`, link al punto del video, `--skip-slides N`) e pagine poco parlate o mai discusse (`--solo-riepilogo` la rigenera, ritrovando le anteprime in `.cache/anteprime_slide.json`) |
+| `riepilogo.html` | La lezione come pagina web autoconsistente (tema Quarzo): stato e motivo, anello dei confini misurati, riga di tempo in SVG (asse, tacche, scarti, salto al minuto del video), elenco delle slide in tabella con l'anteprima di ogni pagina (miniature JPEG inline, con tetto di numero e peso, riusate dalla cache finché il file della slide non cambia), verifica del video, suggerimenti pratici per ogni dubbio (`--review`, link al punto del video, `--skip-slides N`) e pagine poco parlate o mai discusse (`--solo-riepilogo` la rigenera, ritrovando le anteprime in `.cache/anteprime_slide.json`) |
 | `riepilogo_condiviso.html` | Copia condivisibile del riepilogo: stessi numeri e grafici, ma senza sorgenti, percorsi, nomi dei file, titoli delle slide, anteprime e correzioni (`--riepilogo-condivisibile`) |
 | `riepilogo.json` | Lo stesso riepilogo in forma macchina-leggibile: `schema` (1), `stato` (`video_pronto`, `dry_run`, `video_assente`, `interrotta`), `verdetto`, pagine/parlato, ancore, segmenti, `da_guardare`, `verifica_video`, `tempi`, correzioni dei nomi, `confronto_precedente`
 (la frase del confronto con la run precedente; stringa vuota se lo snapshot manca o è il marcatore di una run interrotta). Lo scrive la run accanto a `riepilogo.html` (non la copia condivisibile) e si può riscrivere da solo con `--riepilogo-json`. Per controllare molte lezioni da uno script senza leggere l'HTML; l'indice `lezioni/index.html` lo usa per la pillola dell'esito («tutto verificato» / «N da guardare» / «run interrotta») |
@@ -179,13 +179,15 @@ lezione (`lezioni/NOME/.cache/parziali/`), non in quella condivisa: sono
 materiale di quella lezione. Modelli e embedding restano nella cache condivisa.
 
 `pulisci.bat` svuota la cache di contenuto del progetto (anche se spostata da
-`.env`) tenendo i modelli ML, e fa lo stesso per le cache di ogni lezione
-(`lezioni/NOME/.cache`). Rimuove poi `temp_slides`, i `verify_frames` delle
-lezioni, i video temporanei `*.tmp.mp4` rimasti da un'encoding interrotto
-(radice e `lezioni/*`) e i file `.tmp` rimasti nella cache del progetto e in
-quelle delle lezioni (compresa `ppt_pdf`). Nelle cartelle dei modelli tenute
+`.env`) tenendo i modelli ML. Nelle cache delle lezioni (`lezioni/NOME/.cache`)
+non svuota il contenuto: cancella solo `verify_frames`, i file `.tmp` (compresa
+`ppt_pdf`) e i video temporanei `*.tmp.mp4`. Nella radice rimuove `temp_slides`,
+`.mypy_cache`, `.ruff_cache` (anche in `strumenti`), `__pycache__`, i prodotti
+della run, i log con le copie ruotate `.log.1-.log.3` e i video temporanei
+`*.tmp.mp4`. Nelle cartelle dei modelli tenute
 elimina anche i download incompiuti (`.part`, `.incomplete`, `.download`,
-`.tmp`) senza toccare i pesi.
+`.tmp`) senza toccare i pesi. Prima di chiedere conferma mostra quanto spazio
+libererà (`cache_maintenance.spazio_pulibile`, stessi pattern del launcher).
 
 ---
 

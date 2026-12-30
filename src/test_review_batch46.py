@@ -197,9 +197,14 @@ class TestScriptECI(unittest.TestCase):
                 self.assertNotIn("exit /b 9009", testo)
 
     def test_pulisci_non_usa_call_dinamico(self) -> None:
+        # La sonda unica scrive "cache|spazio" su un file temporaneo e lo
+        # rilegge con for /f: niente call dinamici, che nasconderebbero i salti.
         testo = (ROOT / "strumenti" / "pulisci.bat").read_text(encoding="utf-8")
         self.assertNotIn("call !PY_CMD!", testo)
-        self.assertIn("set /p \"CACHE_REALE=\"", testo)
+        self.assertIn('for /f "usebackq tokens=1,2 delims=|"', testo)
+        self.assertIn('set "CACHE_REALE=%%A"', testo)
+        # Con --forza la sonda non calcola lo spazio (non serve a nessuna domanda).
+        self.assertIn('"!FORZA!"', testo)
 
     def test_ci_esegue_diagnostica_hardware(self) -> None:
         testo = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")

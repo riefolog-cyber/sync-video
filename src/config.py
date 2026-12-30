@@ -746,6 +746,12 @@ def versione_programma() -> str:
     return "sconosciuta"
 
 
+# Tetto del file di log: oltre questa dimensione diventa .1, .2, ... (max 3
+# copie). Senza, un --log-file usato a ogni run cresce all'infinito.
+LOG_FILE_MAX_BYTES = 5_000_000
+LOG_FILE_BACKUP_COUNT = 3
+
+
 def _rimuovi_handler_log_file(path: Path | None = None) -> None:
     """Rimuove gli handler su file installati da `parse_args`.
 
@@ -4203,7 +4209,14 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
             # nuovo o non scrivibile esplodeva in un traceback grezzo prima
             # ancora del bootstrap.
             log_path.parent.mkdir(parents=True, exist_ok=True)
-            file_handler = logging.FileHandler(log_path, encoding="utf-8")
+            from logging.handlers import RotatingFileHandler
+
+            file_handler = RotatingFileHandler(
+                log_path,
+                maxBytes=LOG_FILE_MAX_BYTES,
+                backupCount=LOG_FILE_BACKUP_COUNT,
+                encoding="utf-8",
+            )
             file_handler.setFormatter(logging.Formatter("%(asctime)s | %(levelname)-5s | %(message)s"))
             file_handler.addFilter(_log_file_una_volta)
             # parse_args puo' essere chiamata piu' volte nello stesso processo:

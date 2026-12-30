@@ -59,12 +59,13 @@ def _voce_e_modello(nome: str) -> bool:
     return nome in _MODELLI_TENUTI or nome.startswith(OPENVINO_MODEL_PREFIX)
 
 
-def _rimuovi_parziali_modello(cartella: Path) -> tuple[int, int]:
-    """Elimina i file di download incompiuti sotto ``cartella``.
+def _file_incompleti(cartella: Path) -> tuple[list[Path], int]:
+    """Percorsi dei download incompiuti sotto ``cartella`` ed errori di lettura.
 
-    Non segue symlink ne' giunzioni. Ritorna ``(rimossi, errori)``.
+    Non segue symlink ne' giunzioni. Ogni voce illeggibile conta come errore.
     """
-    rimossi = errori = 0
+    trovati: list[Path] = []
+    errori = 0
     pila = [cartella]
     while pila:
         corrente = pila.pop()
@@ -88,14 +89,45 @@ def _rimuovi_parziali_modello(cartella: Path) -> tuple[int, int]:
                 elif voce.is_file(follow_symlinks=False) and voce.name.lower().endswith(
                     PARZIALI_MODELLO
                 ):
-                    try:
-                        percorso.unlink()
-                        rimossi += 1
-                    except OSError:
-                        errori += 1
+                    trovati.append(percorso)
             except OSError:
                 errori += 1
+    return trovati, errori
+
+
+def _rimuovi_parziali_modello(cartella: Path) -> tuple[int, int]:
+    """Elimina i file di download incompiuti sotto ``cartella``.
+
+    Ritorna ``(rimossi, errori)``.
+    """
+    trovati, errori = _file_incompleti(cartella)
+    rimossi = 0
+    for percorso in trovati:
+        try:
+            percorso.unlink()
+            rimossi += 1
+        except OSError:
+            errori += 1
     return rimossi, errori
+
+
+def _peso_parziali_sotto(cartella: Path) -> int:
+    """Byte dei file di download incompiuti sotto ``cartella`` (senza link)."""
+    trovati, _ = _file_incompleti(cartella)
+    totale = 0
+    for percorso in trovati:
+        with contextlib.suppress(OSError):
+            totale += percorso.lstat().st_size
+    return totale
+
+
+def parziali_modelli_bytes(cache_dir: Path) -> int:
+    """Byte dei download incompleti dei modelli tenuti in ``cache_dir``.
+
+    Sono proprio i file che ``svuota_cache`` toglie mentre tiene i pesi ML:
+    ``--cache-du`` senza questa voce non mostrava dove finiva quello spazio.
+    """
+    return sum(_peso_parziali_sotto(cache_dir / nome) for nome in _model_dirs(cache_dir))
 
 
 def _e_link(voce: Path) -> bool:
@@ -273,6 +305,125 @@ def spazio_recuperabile(cache_dir: Path) -> int:
     scadenza = time.time() - PARZIALI_MAX_GIORNI * 86400
     with contextlib.suppress(OSError):
         totale += sum(_byte(f, scadenza) for f in (cache_dir / PARZIALI_DIR).glob("*"))
+    return totale
+
+
+# Elenchi condivisi con pulisci.bat: `test_bat.py` confronta questi valori con
+# il sorgente del launcher, cosi' i due non possono divergere in silenzio.
+# Prodotti in radice: elenco chiuso del `for %%F in (...)`, storici compresi.
+_PRODOTTI_PULITA = (
+    "video_finale.mp4",
+    "video_finale.srt",
+    "video_finale.vtt",
+    "video_finale.capitoli.txt",
+    "video_finale.anteprime.png",
+    "riepilogo.html",
+    "riepilogo_condiviso.html",
+    "riepilogo.json",
+    "riepilogo.md",
+    "transcript_raw.txt",
+    "temp_vosk_audio.wav",
+)
+# Cartelle temporanee in radice cancellate con rd /s /q.
+_CARTELLE_PULITA = (
+    ".mypy_cache",
+    ".ruff_cache",
+    "src/.mypy_cache",
+    "strumenti/.ruff_cache",
+    "__pycache__",
+    "temp_slides",
+    ".analysis_frames",
+    ".analysis_refs",
+)
+# Pattern di file in radice cancellati con del. I .log.1-.log.3 sono le copie
+# ruotate da --log-file (config.LOG_FILE_BACKUP_COUNT = 3).
+_PATTERN_RADICE_PULITA = (
+    "*.tmp.mp4",
+    "*.log",
+    "*.log.1",
+    "*.log.2",
+    "*.log.3",
+    "diagnostica-*.zip",
+)
+
+
+def spazio_pulibile(base_dir: Path, cache_dir: Path, *, tieni_modelli: bool = True) -> int:
+    """Byte che ``pulisci.bat`` libererebbe da ``base_dir`` (stima).
+
+    Rispecchia i pattern del launcher: cache senza modelli (con i soli
+    download incompleti), temporanei, prodotti della run, cartelle delle
+    lezioni. Serve a mostrare quanto spazio si libera PRIMA di confermare.
+    Ignora link e cartelle illeggibili.
+    """
+
+    def _voce(percorso: Path) -> int:
+        try:
+            if not percorso.exists() or _e_link(percorso):
+                return 0
+            if percorso.is_dir():
+                return _dir_size(percorso)
+            return percorso.lstat().st_size
+        except OSError:
+            return 0
+
+    def _glob(percorso: Path, pattern: str) -> int:
+        try:
+            return sum(_voce(p) for p in percorso.glob(pattern))
+        except OSError:
+            return 0
+
+    totale = 0
+    if cache_dir.is_dir():
+        try:
+            voci_cache = list(cache_dir.iterdir())
+        except OSError:
+            voci_cache = []
+        for voce in voci_cache:
+            if tieni_modelli and voce.is_dir() and _voce_e_modello(voce.name):
+                totale += _peso_parziali_sotto(voce)
+            else:
+                totale += _voce(voce)
+    for nome in _CARTELLE_PULITA:
+        totale += _voce(base_dir / nome)
+    src = base_dir / "src"
+    if src.is_dir():
+        for corrente, cartelle, file_src in os.walk(src, followlinks=False):
+            for nome_dir in list(cartelle):
+                if nome_dir == "__pycache__":
+                    totale += _voce(Path(corrente) / nome_dir)
+                    cartelle.remove(nome_dir)
+            for nome_file in file_src:
+                if nome_file.endswith(".pyc"):
+                    totale += _voce(Path(corrente) / nome_file)
+    for nome in _PRODOTTI_PULITA:
+        totale += _voce(base_dir / nome)
+    for pattern in _PATTERN_RADICE_PULITA:
+        totale += _glob(base_dir, pattern)
+    try:
+        for p in base_dir.glob("diagnostica-*"):
+            if p.is_dir():
+                totale += _voce(p)
+    except OSError:
+        pass
+    try:
+        cartelle_lezioni = list((base_dir / "lezioni").iterdir())
+    except OSError:
+        cartelle_lezioni = []
+    for lezione in cartelle_lezioni:
+        try:
+            if (
+                lezione.name.startswith(".")
+                or lezione.is_symlink()
+                or not lezione.is_dir()
+            ):
+                continue
+        except OSError:
+            continue
+        totale += _voce(lezione / "temp_slides")
+        totale += _voce(lezione / ".cache" / "verify_frames")
+        totale += _glob(lezione, "*.tmp.mp4")
+        for cartella in (lezione / ".cache", lezione / ".cache" / "ppt_pdf"):
+            totale += _glob(cartella, "*.tmp")
     return totale
 
 

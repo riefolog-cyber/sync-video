@@ -441,7 +441,7 @@ class TestPaginaHtml(unittest.TestCase):
         blocco = pagina[inizio : pagina.index("@media (prefers-reduced-motion", inizio)]
         self.assertIn("--pannello: #fff", blocco)
         self.assertIn("--tenue: #475569", blocco)
-        self.assertIn("--ok: #06634a", blocco)
+        self.assertIn("--ok: #166b46", blocco)
 
     def test_l_orologio_non_diventa_negativo(self) -> None:
         self.assertEqual(riepilogo._orologio(-5.0), "0:00")
@@ -921,6 +921,45 @@ class TestEncoderNelRiepilogo(unittest.TestCase):
         out = self._hardware("boh")
         self.assertIn("(non verificato)", out)
         self.assertNotIn("(GPU)", out)
+
+
+class TestCacheIncompletaNelRiepilogo(unittest.TestCase):
+    """La riga Cache del riepilogo tempi segnala i download incompleti.
+
+    Stanno dentro le cartelle modello tenute dalla pulizia: senza la nota il
+    totale non spiega perche' --clean-cache liberi spazio senza toccare i modelli.
+    """
+
+    def test_mostra_i_download_incompleti(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            (cache / "huggingface" / "blobs").mkdir(parents=True)
+            (cache / "huggingface" / "blobs" / "pesi.bin").write_bytes(b"x" * 4096)
+            (cache / "huggingface" / "blobs" / "pesi.bin.incomplete").write_bytes(b"x" * 2048)
+            with self.assertLogs("slide2video", level="INFO") as logs:
+                print_timing(
+                    1.0, 2.0, 3.0, 0.0, 0.0, 5.0, 11.0,
+                    history_fn=lambda *_a, **_k: None,
+                    cache_dir=cache,
+                )
+            testo = "\n".join(str(r) for r in logs.output)
+            self.assertIn("Cache:", testo)
+            self.assertIn("download incompleti 2.0 KB", testo)
+
+    def test_senza_incompleti_nessuna_nota(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            (cache / "embedding_model").mkdir()
+            (cache / "embedding_model" / "modello.onnx").write_bytes(b"x" * 1024)
+            with self.assertLogs("slide2video", level="INFO") as logs:
+                print_timing(
+                    1.0, 2.0, 3.0, 0.0, 0.0, 5.0, 11.0,
+                    history_fn=lambda *_a, **_k: None,
+                    cache_dir=cache,
+                )
+            testo = "\n".join(str(r) for r in logs.output)
+            self.assertIn("Cache:", testo)
+            self.assertNotIn("download incompleti", testo)
 
 
 class TestAutoEncoderSenzaAutoSetup(unittest.TestCase):

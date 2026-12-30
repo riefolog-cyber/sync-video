@@ -61,6 +61,9 @@ if not "%~1"=="" for %%A in (%*) do (
     if /i "%%A"=="--modelli" set "MODELLI=1"
     if /i "%%A"=="--no-pause" set "PAUSE_IT=0"
 )
+rem Con --modelli si passa tieni_modelli=0 a svuota_cache.
+set "TIENI_MODELLI=1"
+if "%MODELLI%"=="1" set "TIENI_MODELLI=0"
 
 rem --- Scelta Python: helper condiviso (preferisce .venv, vedi _python.bat) ---
 rem Serve anche per risolvere la cache dal .env: usare il `python` del PATH
@@ -88,7 +91,8 @@ echo   file .tmp rimasti nella cache del progetto (anche spostata da .env)
 echo   e in lezioni\*\.cache
 echo   video_finale.mp4, video_finale.srt, video_finale.vtt,
 echo   video_finale.capitoli.txt, video_finale.anteprime.png,
-echo   riepilogo.html, riepilogo_condiviso.html, riepilogo.json, *.log,
+echo   riepilogo.html, riepilogo_condiviso.html, riepilogo.json, *.log
+echo   (anche le copie ruotate .log.1-.log.3),
 echo   diagnostica-* (zip e cartelle rimaste), .analysis_frames, .analysis_refs,
 echo   video *.tmp.mp4 rimasti da un'encoding interrotto (radice e lezioni\*)
 echo.
@@ -97,7 +101,24 @@ if "%MODELLI%"=="0" echo I modelli ML NON verranno toccati (per rimuoverli: --mo
 echo NON verranno toccati: .venv, tessdata, gli input.
 echo.
 
+rem Sonda unica: stampa "cache|spazio liberabile" su una riga sola (ne' il
+rem percorso ne' le cifre possono contenere `|`). La risposta va su un file
+rem temporaneo e si rilegge con for /f: niente call dinamici.
+set "CACHE_REALE="
+set "SPAZIO_LIBERO="
+set "SONDA=%TEMP%\sync_video_sonda.txt"
+rem Con --forza lo spazio non serve (nessuna domanda): la sonda salta il calcolo.
+!PY_CMD! -c "import sys; sys.path.insert(0,'src'); from config import CACHE_DIR, BASE_DIR; from cache_maintenance import spazio_pulibile, format_bytes; print(str(CACHE_DIR) + '|' + ('' if sys.argv[2]=='1' else format_bytes(spazio_pulibile(BASE_DIR, CACHE_DIR, tieni_modelli=sys.argv[1]=='1'))))" "!TIENI_MODELLI!" "!FORZA!" > "!SONDA!" 2>NUL
+if exist "!SONDA!" for /f "usebackq tokens=1,2 delims=|" %%A in ("!SONDA!") do (
+    set "CACHE_REALE=%%A"
+    set "SPAZIO_LIBERO=%%B"
+)
+if exist "!SONDA!" del /q /f "!SONDA!" >NUL 2>&1
+
 if "%FORZA%"=="1" goto cancella
+if defined SPAZIO_LIBERO if not "!SPAZIO_LIBERO!"=="" if not "!SPAZIO_LIBERO!"=="0 B" echo Spazio che verra' liberato: !SPAZIO_LIBERO!
+if defined SPAZIO_LIBERO if not "!SPAZIO_LIBERO!"=="" if not "!SPAZIO_LIBERO!"=="0 B" echo.
+
 rem Con --modelli si rimuovono GB di modelli: la domanda e' dedicata e
 rem serve un si' esplicito (default: no, niente cancellazione).
 if "%MODELLI%"=="1" goto chiedi_modelli
@@ -119,13 +140,7 @@ echo.
 echo --- cache ---
 rem La cache puo' essere spostata da SYNC_VIDEO_CACHE_DIR nel .env: cancellare
 rem sempre ".cache" faceva dire "Pulizia finita" mentre quella vera restava.
-set "CACHE_REALE="
-rem Niente `call` dinamico (i salti del file devono restare statici): la sonda
-rem scrive il percorso su un file temporaneo e lo si rilegge con set /p.
-set "CACHE_SONDA=%TEMP%\sync_video_cache_path.txt"
-!PY_CMD! -c "import sys; sys.path.insert(0,'src'); from config import CACHE_DIR; print(CACHE_DIR)" > "!CACHE_SONDA!" 2>NUL
-if exist "!CACHE_SONDA!" set /p "CACHE_REALE=" < "!CACHE_SONDA!"
-if exist "!CACHE_SONDA!" del /q /f "!CACHE_SONDA!" >NUL 2>&1
+rem CACHE_REALE l'ha gia' riempita la sonda qui sopra (anche con --forza).
 if not defined CACHE_REALE (
     echo   ERRORE: impossibile risolvere la cache dal .env: interrompo.
     set "ERRORI=1"
@@ -139,8 +154,6 @@ rem anche i 2,6 GB di modelli e la run dopo li riscaricava da zero.
 rem Con --modelli si passa tieni_modelli=0 (comportamento di prima).
 rem Cache e flag viaggiano come argomenti (sys.argv[1], sys.argv[2]) e non
 rem dentro la stringa Python: il percorso puo' avere spazi o apostrofi.
-set "TIENI_MODELLI=1"
-if "%MODELLI%"=="1" set "TIENI_MODELLI=0"
 !PY_CMD! -c "import sys; sys.path.insert(0,'src'); from pathlib import Path; from cache_maintenance import svuota_cache, riepilogo_svuotamento; print('   ' + riepilogo_svuotamento(svuota_cache(Path(sys.argv[1]), tieni_modelli=sys.argv[2]=='1')))" "!CACHE_REALE!" "!TIENI_MODELLI!"
 if errorlevel 1 (
     echo   ERRORE: pulizia della cache non riuscita
@@ -163,7 +176,7 @@ for %%C in ("!CACHE_REALE!" "!CACHE_REALE!\ppt_pdf") do (
 rem rd /s /q non chiede conferma: la domanda e' gia' stata fatta sopra.
 rem Controllare ERRORLEVEL: un file bloccato lasciava la cartella li'
 rem mentre il messaggio diceva "rimossa", e l'uscita era 0.
-for %%D in (".mypy_cache" ".ruff_cache" "src\.mypy_cache" "__pycache__" "temp_slides" ".analysis_frames" ".analysis_refs") do (
+for %%D in (".mypy_cache" ".ruff_cache" "src\.mypy_cache" "strumenti\.ruff_cache" "__pycache__" "temp_slides" ".analysis_frames" ".analysis_refs") do (
     if exist "%%~D" (
         rd /s /q "%%~D" 2>NUL
         if errorlevel 1 (
@@ -269,6 +282,18 @@ if exist "*.log" (
     if errorlevel 1 (
         echo   NON rimossi *.log
         set "ERRORI=1"
+    )
+)
+rem Log ruotati da --log-file (config.LOG_FILE_BACKUP_COUNT = 3).
+for %%L in ("*.log.1" "*.log.2" "*.log.3") do (
+    if exist "%%~L" (
+        del /q /f "%%~L" 2>NUL
+        if errorlevel 1 (
+            echo   NON rimossi %%~L
+            set "ERRORI=1"
+        ) else (
+            echo   rimossi %%~L
+        )
     )
 )
 if exist "diagnostica-*.zip" (

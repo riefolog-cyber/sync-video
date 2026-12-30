@@ -138,6 +138,25 @@ class TestBundleConFileCheScompaiono(unittest.TestCase):
         self.assertEqual(conteggio["nota"], "formato inatteso")
 
 
+class TestCacheNelBundle(unittest.TestCase):
+    def test_stato_run_riporta_pesi_cache_e_incompleti(self) -> None:
+        with TemporaryDirectory() as tmp:
+            radice = Path(tmp) / "progetto"
+            radice.mkdir()
+            cache = Path(tmp) / "cache"
+            (cache / "embedding_model").mkdir(parents=True)
+            (cache / "embedding_model" / "model.onnx").write_bytes(b"x" * 10)
+            (cache / "embedding_model" / "model.incomplete").write_bytes(b"y" * 7)
+            with mock.patch.object(diagnostica, "CACHE_DIR", cache):
+                stato = diagnostica._stato_run(radice)
+            self.assertEqual(stato["cache_download_incompleti_byte"], 7)
+            voci = {
+                v["voce"]: v["byte"]
+                for v in cast("list[dict[str, object]]", stato["cache"])
+            }
+            self.assertEqual(voci["embedding_model/"], 17)
+
+
 class TestOscuraHome(unittest.TestCase):
     def test_varianti_con_barra_e_backslash(self) -> None:
         finta = Path(r"C:\Users\Mario")

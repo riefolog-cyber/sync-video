@@ -525,6 +525,22 @@ class TestEtichetteRiepilogoPromemoria(unittest.TestCase):
         )
 
 
+class TestCacheLezioniDocumentata(unittest.TestCase):
+    """La doc non deve promettere lo svuotamento delle cache delle lezioni.
+
+    `pulisci.bat` svuota la cache del progetto, ma in `lezioni/NOME/.cache`
+    toglie solo verify_frames, *.tmp (anche ppt_pdf) e *.tmp.mp4: il resto
+    (trascrizioni, JSON) resta. La frase vecchia diceva "fa lo stesso" e
+    prometteva piu' di quello che il launcher fa davvero.
+    """
+
+    def test_non_promette_lo_svuotamento_delle_cache_lezioni(self) -> None:
+        testo = (RADICE / "docs" / "struttura.md").read_text(encoding="utf-8")
+        self.assertNotIn("fa lo stesso per le cache di ogni lezione", testo)
+        self.assertIn("Nelle cache delle lezioni", testo)
+        self.assertIn("verify_frames", testo)
+
+
 class TestProdottiPulisciDocumentati(unittest.TestCase):
     """Ogni prodotto che pulisci.bat cancella deve risultare nelle doc.
 
