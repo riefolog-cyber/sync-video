@@ -24,6 +24,8 @@ lezioni/
 # (o dentro src/, se il test gira con quella cartella di lavoro).
 tmp*/
 run.lock
+# Cartelle temporanee di pip quando manca una cartella temp scrivibile.
+pip-*/
 
 # Segreti
 .env
