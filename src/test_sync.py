@@ -6739,7 +6739,7 @@ class TestOffsetParlato(unittest.TestCase):
     """
 
     def test_offset_zero_non_tocca_nulla(self):
-        from main import _apply_slide_offset
+        from pipeline_slides import _apply_slide_offset
 
         ancore = {2: 10.0, 3: 20.0}
         self.assertEqual(_apply_slide_offset(ancore, 0, 15), ancore)
@@ -6747,13 +6747,13 @@ class TestOffsetParlato(unittest.TestCase):
         self.assertIsNot(_apply_slide_offset(ancore, 0, 15), ancore)
 
     def test_offset_positivo_sposta_i_tempi_sulle_pagine_dopo(self):
-        from main import _apply_slide_offset
+        from pipeline_slides import _apply_slide_offset
 
         spostate = _apply_slide_offset({3: 220.7, 4: 332.6, 5: 448.3}, 1, 15)
         self.assertEqual(spostate, {4: 220.7, 5: 332.6, 6: 448.3})
 
     def test_offset_scarta_slide_uno_e_pagine_inesistenti(self):
-        from main import _apply_slide_offset
+        from pipeline_slides import _apply_slide_offset
 
         # -1 manderebbe la slide 2 sulla 1 (non e' una transizione); +1
         # manderebbe la 15 sulla 16, che non esiste.
@@ -6796,7 +6796,7 @@ class TestTracceOffset(unittest.TestCase):
     """
 
     def test_ogni_ancora_mostra_pagina_e_titolo(self):
-        from main import _offset_targets
+        from pipeline_slides import _offset_targets
 
         righe = _offset_targets(
             {2: 107.7, 3: 220.1},
@@ -6810,7 +6810,7 @@ class TestTracceOffset(unittest.TestCase):
         )
 
     def test_pagina_fuori_dal_deck_non_compare(self):
-        from main import _offset_targets
+        from pipeline_slides import _offset_targets
 
         self.assertEqual(_offset_targets({1: 5.0}, -1, ["Copertina", "Due"], 2), [])
         self.assertEqual(_offset_targets({2: 9.0}, 5, ["Copertina", "Due"], 2), [])
@@ -6819,7 +6819,7 @@ class TestTracceOffset(unittest.TestCase):
         self.assertEqual(_offset_targets({2: 9.0}, -1, ["Copertina", "Due"], 2), [])
 
     def test_titolo_lungo_non_allunga_la_riga(self):
-        from main import _short_title
+        from pipeline_slides import _short_title
 
         titolo = _short_title("parola " * 40)
         self.assertLessEqual(len(titolo), 60)
@@ -6867,7 +6867,7 @@ class TestPagineMaiDiscusse(unittest.TestCase):
         return parole
 
     def test_pagina_mai_citata_viene_segnalata(self):
-        from main import _never_discussed_slides
+        from pipeline_slides import _never_discussed_slides
 
         trovate = _never_discussed_slides(self.SLIDES, self._words(self.PARLATO))
         self.assertEqual([p for p, _ in trovate], [2])
@@ -6875,14 +6875,14 @@ class TestPagineMaiDiscusse(unittest.TestCase):
         self.assertEqual(trovate[0][1], 0.0)
 
     def test_deck_tutto_discusso_non_produce_allarmi(self):
-        from main import _never_discussed_slides
+        from pipeline_slides import _never_discussed_slides
 
         # Il parlato nomina anche Socrate: nessuna pagina resta fuori.
         parlato = self._words([*self.PARLATO, "socrate, oracolo di delfi e maieutica"])
         self.assertEqual(_never_discussed_slides(self.SLIDES, parlato), [])
 
     def test_pagine_discusse_non_finiscono_nel_sospetto(self):
-        from main import _never_discussed_slides
+        from pipeline_slides import _never_discussed_slides
 
         # Deck di 4 pagine: il parlato copre pendolo, Agostino e Anselmo,
         # quindi Socrate resta l'unica fuori. Fissa che il metro e' la
@@ -6893,7 +6893,7 @@ class TestPagineMaiDiscusse(unittest.TestCase):
         self.assertEqual([p for p, _ in trovate], [2])
 
     def test_senza_parlato_o_con_poche_pagine_non_giudica(self):
-        from main import _never_discussed_slides
+        from pipeline_slides import _never_discussed_slides
 
         self.assertEqual(_never_discussed_slides(self.SLIDES, []), [])
         # OCR troppo povero (meno di 8 parole): non si giudica.
@@ -6903,7 +6903,7 @@ class TestPagineMaiDiscusse(unittest.TestCase):
         )
 
     def test_la_pagina_gia_saltata_non_si_ripete(self):
-        from main import _never_discussed_note
+        from pipeline_slides import _never_discussed_note
 
         parlato = self._words(self.PARLATO)
         self.assertEqual(

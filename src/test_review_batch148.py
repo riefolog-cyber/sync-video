@@ -238,19 +238,19 @@ class TestBloccoInterruzione(unittest.TestCase):
         self.assertIn("ESECUZIONE INTERROTTA", righe[1])
 
     def test_messaggio_lungo_va_a_capo_senza_perdere_parole(self) -> None:
-        import main
+        import pipeline_slides
 
         messaggio = " ".join(f"parola{i}" for i in range(40))
-        righe = main._righe_a_capo(messaggio, 62)
+        righe = pipeline_slides._righe_a_capo(messaggio, 62)
         self.assertGreater(len(righe), 1)
         for riga in righe:
             self.assertLessEqual(len(riga), 62)
         self.assertEqual(" ".join(righe), messaggio)
 
     def test_parola_lunghissima_spezzata(self) -> None:
-        import main
+        import pipeline_slides
 
-        righe = main._righe_a_capo("C:\\" + "x" * 150, 62)
+        righe = pipeline_slides._righe_a_capo("C:\\" + "x" * 150, 62)
         self.assertTrue(all(len(riga) <= 62 for riga in righe))
         self.assertEqual("".join(righe), "C:\\" + "x" * 150)
 

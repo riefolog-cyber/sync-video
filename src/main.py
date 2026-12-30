@@ -4,7 +4,6 @@ Orchestratore principale del pipeline slide-audio.
 Gestisce cache/resume, dry-run, e coordina tutte le fasi.
 """
 
-import bisect
 import hashlib
 import importlib.util
 import json
@@ -44,7 +43,6 @@ from config import (
     DEFAULT_WHISPER_BEAM_ACCURATE,
     DEFAULT_WHISPER_THREADS,
     IS_ARM,
-    STOPWORDS_ITA,
     WHISPER_REVISIONI,
     _cache_hub_huggingface,
     atomic_write_text,
@@ -105,9 +103,11 @@ _MODULI_IMPORTATI_SUBITO = ("moviepy", "numpy", "PIL", "pymupdf")
 _dipendenze_verificate = False
 
 
+
 def _comando_senza_effetti(argv: Sequence[str]) -> bool:
     """True se argv chiede solo informazioni, senza toccare l'ambiente."""
     return any(flag in argv for flag in _FLAG_SENZA_EFFETTI)
+
 
 
 def _moduli_gia_presenti() -> bool:
@@ -119,6 +119,7 @@ def _moduli_gia_presenti() -> bool:
     Se mancano, l'installazione va fatta anche per un comando di ispezione.
     """
     return all(importlib.util.find_spec(nome) is not None for nome in _MODULI_IMPORTATI_SUBITO)
+
 
 
 def installa_dipendenze_se_mancano(argv: Sequence[str] | None = None) -> bool:
@@ -229,6 +230,19 @@ from pipeline_review import (
 from pipeline_review import (
     _review_boundary_doubts as _review_boundary_doubts_impl,
 )
+from pipeline_slides import (  # noqa: F401 - nomi usati da main e dai test
+    _apply_slide_offset,
+    _log_offset_targets,
+    _never_discussed_note,
+    _never_discussed_slides,
+    _offset_targets,
+    _righe_a_capo,
+    _segment_content_verdict,
+    _short_title,
+    _slide_tokens,
+    _speech_tokens_in_window,
+    _token_f1,
+)
 from semantic_sync import (
     SemanticOptions,
     alignment_quality_from_words,
@@ -302,6 +316,7 @@ def _clean_orphan_cache(active_keys: set[str]) -> int:
     return _clean_orphan_cache_impl(active_keys, cache_dir=CACHE_DIR)
 
 
+
 def _save_final_timeline(
     timeline: dict[int, float],
     total_duration: float,
@@ -317,6 +332,7 @@ def _save_final_timeline(
         # Il contratto dei chiamanti e' `except OSError`: un dato non valido
         # non deve sfuggire come crash.
         raise OSError(f"timeline non valida: {e}") from e
+
 
 
 def _save_sync_report(report: dict[str, object]) -> bool:
@@ -337,14 +353,17 @@ def _save_sync_report(report: dict[str, object]) -> bool:
     return scritto
 
 
+
 def _cache_path(key: str) -> Path:
     """Wrapper shim: vedi pipeline_cache.cache_path (inietta CACHE_DIR)."""
     return _cache_path_impl(key, cache_dir=CACHE_DIR)
 
 
+
 def _load_cache(key: str) -> dict | None:
     """Wrapper shim: vedi pipeline_cache.load_cache (inietta CACHE_DIR)."""
     return _load_cache_impl(key, cache_dir=CACHE_DIR)
+
 
 
 def _save_cache(key: str, data: dict) -> None:
@@ -385,12 +404,14 @@ def _rimuovi_timeline_non_renderizzata() -> None:
             dst.unlink()
 
 
+
 def _elimina_timeline_invalida() -> None:
     """Abort prima del rendering: via la timeline E la sua copia diagnostica."""
     with suppress(OSError):
         (CACHE_DIR / "timeline_finale.json").unlink(missing_ok=True)
     with suppress(OSError):
         (CACHE_DIR / "timeline_non_renderizzata.json").unlink(missing_ok=True)
+
 
 
 def _invalida_artefatti_run(
@@ -487,29 +508,6 @@ def _invalida_artefatti_run(
             log.debug("   Riepilogo non aggiornato dopo l'abort (%s).", e)
 
 
-def _righe_a_capo(testo: str, larghezza: int) -> list[str]:
-    """Spezza ``testo`` in righe di al massimo ``larghezza`` caratteri.
-
-    Va a capo sulle parole; una parola sola piu' lunga della riga (un percorso
-    di Windows, un URL) viene spezzata a meta' invece di uscire dal riquadro.
-    """
-    righe: list[str] = []
-    for paragrafo in str(testo).splitlines() or [""]:
-        resto = paragrafo.strip()
-        if not resto:
-            righe.append("")
-            continue
-        while len(resto) > larghezza:
-            taglio = resto.rfind(" ", 0, larghezza + 1)
-            if taglio <= 0:
-                righe.append(resto[:larghezza])
-                resto = resto[larghezza:].lstrip()
-                continue
-            righe.append(resto[:taglio].rstrip())
-            resto = resto[taglio + 1 :].lstrip()
-        righe.append(resto)
-    return righe or [""]
-
 
 def _abort(
     message: str,
@@ -561,6 +559,7 @@ def _abort(
     log.error("%s", ui.colora("╚" + "═" * (ui.LARGHEZZA - 2) + "╝", ui.ROSSO))
     log.error("")
     sys.exit(1)
+
 
 
 def _build_video_con_gestione(
@@ -637,6 +636,7 @@ def _build_video_con_gestione(
         )
 
 
+
 def _correzioni_effettive(
     correzioni: Sequence[str], words: Sequence[Any]
 ) -> list[str]:
@@ -670,6 +670,7 @@ def _correzioni_effettive(
         ):
             valide.append(correzione)
     return valide
+
 
 
 def _abort_senza_video(
@@ -722,6 +723,7 @@ def _abort_senza_video(
     )
 
 
+
 def _verifica_audio_invariato(
     report: dict[str, object],
     audio_path: Path,
@@ -754,6 +756,7 @@ def _verifica_audio_invariato(
     report["audio_invariato_durante_la_run"] = True
 
 
+
 def _audio_cambiato_durante_la_run(audio_path: Path, audio_hash: str) -> bool:
     """True se l'audio sul disco non e' piu' quello letto all'inizio della run.
 
@@ -766,6 +769,7 @@ def _audio_cambiato_durante_la_run(audio_path: Path, audio_hash: str) -> bool:
         return _file_hash(audio_path) != audio_hash
     except OSError:
         return True
+
 
 
 def _coda_audio_senza_parole(words: Sequence[Word], durata: float) -> float:
@@ -785,6 +789,7 @@ def _coda_audio_senza_parole(words: Sequence[Word], durata: float) -> float:
     return max(0.0, durata - ultima)
 
 
+
 def _percorso_override(indicato: str, output: Path) -> Path:
     """Dove stanno le correzioni manuali, e cosa fare se il file non c'e'.
 
@@ -801,6 +806,7 @@ def _percorso_override(indicato: str, output: Path) -> Path:
         return accanto
     nella_radice = BASE_DIR / "timeline_override.json"
     return nella_radice if nella_radice.exists() else accanto
+
 
 
 def _carica_glossario(indicato: str, *, accanto: Path | None = None) -> Glossario:
@@ -850,6 +856,7 @@ def _carica_glossario(indicato: str, *, accanto: Path | None = None) -> Glossari
     return glossario
 
 
+
 def _stessa_copia(sorgente: Path, copia: Path) -> bool:
     """True se i due file hanno stessa dimensione e mtime (copy2 li conserva).
 
@@ -860,6 +867,7 @@ def _stessa_copia(sorgente: Path, copia: Path) -> bool:
     except OSError:
         return True
     return a.st_size == b.st_size and a.st_mtime_ns == b.st_mtime_ns
+
 
 
 def _allinea_la_copia_della_lezione(cartella: Path, scelto: Path, aggiorna: bool) -> bool:
@@ -898,6 +906,7 @@ def _allinea_la_copia_della_lezione(cartella: Path, scelto: Path, aggiorna: bool
     return False
 
 
+
 def _copia_file_atomica(sorgente: Path, destinazione: Path) -> None:
     """Copia un file con temporaneo unico + ``os.replace``.
 
@@ -919,6 +928,7 @@ def _copia_file_atomica(sorgente: Path, destinazione: Path) -> None:
         raise
 
 
+
 def _copia_atomica(sorgente: Path, destinazione: Path) -> bool:
     """``_copia_file_atomica`` best-effort: True se la copia e' riuscita."""
     try:
@@ -926,6 +936,7 @@ def _copia_atomica(sorgente: Path, destinazione: Path) -> bool:
         return True
     except OSError:
         return False
+
 
 
 def _pdf_convertito_da_riusare(
@@ -967,6 +978,7 @@ def _pdf_convertito_da_riusare(
     if not _cartella_valida(destinazione_ppt):
         return None, copiati
     return destinazione_ppt / nome_pdf, copiati
+
 
 
 def _riusa_cache_del_progetto(
@@ -1028,6 +1040,7 @@ def _riusa_cache_del_progetto(
     return copiati
 
 
+
 def _rimuovi_vecchie_trascrizioni(cartella: Path, audio: Path) -> None:
     """Rimuove dalla cache della lezione le voci del vecchio audio.
 
@@ -1072,11 +1085,13 @@ def _rimuovi_vecchie_trascrizioni(cartella: Path, audio: Path) -> None:
         )
 
 
+
 def _trova_input_cartella(directory: Path) -> tuple[Path | None, Path | None, str]:
     """``trova_input_cartella`` con i nomi di main.py (patchabili dai test)."""
     return trova_input_cartella(
         directory, presentazione=find_presentation_file, audio=find_audio_file
     )
+
 
 
 def _chiavi_cache_attive(
@@ -1141,6 +1156,7 @@ def _chiavi_cache_attive(
     }
 
 
+
 def _presentazione_di_ripiego(cartella_corrente: Path) -> Path | None:
     """Presentazione dal progetto quando manca nella cartella della lezione.
 
@@ -1157,6 +1173,7 @@ def _presentazione_di_ripiego(cartella_corrente: Path) -> Path | None:
     return trovato
 
 
+
 def _chiavi_e_motivo_lezione(
     lezione: Path, cache_lezione: Path, args: Any
 ) -> tuple[set[str], str]:
@@ -1170,6 +1187,7 @@ def _chiavi_e_motivo_lezione(
         return _chiavi_cache_attive(pdf_qui, audio_qui, args, cache_lezione), ""
     except (OSError, TypeError, ValueError, AttributeError, RuntimeError):
         return set(), "i file di input della lezione"
+
 
 
 def _prepara_cartella_lezione(args: Any) -> None:
@@ -1282,11 +1300,13 @@ def _prepara_cartella_lezione(args: Any) -> None:
     log.info("   [Lezione] Cartella della lezione: %s", cartella)
 
 
+
 def _lingua_sottotitoli(lang: object) -> str:
     """Tag ISO 639-2 della traccia sottotitoli (``ita`` se non riconosciuto)."""
     from sottotitoli import codice_lingua_sottotitoli
 
     return codice_lingua_sottotitoli(str(lang or "ita"))
+
 
 
 def _sottotitoli_dal_video(
@@ -1301,6 +1321,7 @@ def _sottotitoli_dal_video(
     return srt_da_parole(list(words), durata=inizio)
 
 
+
 def _vtt_dal_video(
     words: Sequence[Mapping[str, Any]], durations: Sequence[float]
 ) -> str:
@@ -1311,6 +1332,7 @@ def _vtt_dal_video(
     for durata in durations:
         inizio += float(durata)
     return vtt_da_parole(list(words), durata=inizio)
+
 
 
 def _scrivi_foglio_anteprime(
@@ -1341,6 +1363,7 @@ def _scrivi_foglio_anteprime(
         return
     if scritto is not None:
         log.info("   Foglio anteprime: %s", ui.link(str(scritto), scritto))
+
 
 
 def _rigenera_accessori(output_path: str | Path, *, cache_dir: Path | None = None) -> int:
@@ -1411,6 +1434,7 @@ def _rigenera_accessori(output_path: str | Path, *, cache_dir: Path | None = Non
     return 0
 
 
+
 def _capitoli_dal_video(
     slide_ids: Sequence[int],
     durations: Sequence[float],
@@ -1430,6 +1454,7 @@ def _capitoli_dal_video(
         if 1 <= numero <= len(slide_texts):
             titoli.setdefault(numero, _short_title(slide_texts[numero - 1]))
     return capitoli_da_sequenza(list(slide_ids), list(durations), titoli)
+
 
 
 def _scrivi_file_accessori(
@@ -1481,6 +1506,7 @@ def _scrivi_file_accessori(
 # sopra): _clean_orphan_cache, _save_final_timeline,
 # _save_sync_report, _file_hash, _cache_path, _load_cache, _save_cache,
 # _format_time, _print_timing, _append_timing_history, _slide_list_text.
+
 
 
 def _print_timing(
@@ -1555,6 +1581,7 @@ def _transizioni_senza_ancora(anchors: dict[str, object] | None) -> list[int]:
     return sorted({intero_sicuro(s, 0) for s in elencate})
 
 
+
 def _all_transitions_anchored(anchors: dict[str, object] | None) -> bool:
     """True se OGNI cambio di slide è un'ancora "slide N" pronunciata.
 
@@ -1611,6 +1638,7 @@ _DECISION_PHRASES = {
         "il candidato migliore è troppo lontano per essere una rifinitura"
     ),
 }
+
 
 
 def _estimated_boundary_facts(
@@ -1705,6 +1733,7 @@ def _estimated_boundary_facts(
     return fatti
 
 
+
 def _median_duration(durations: Sequence[float]) -> float:
     """Durata mediana (metà delle slide sopra, metà sotto)."""
     ordered = sorted(float(d) for d in durations)
@@ -1712,6 +1741,7 @@ def _median_duration(durations: Sequence[float]) -> float:
     if not n:
         return 0.0
     return ordered[n // 2] if n % 2 else (ordered[n // 2 - 1] + ordered[n // 2]) / 2
+
 
 
 def _weak_estimate_text(f: dict[str, object]) -> str:
@@ -1746,6 +1776,7 @@ def _weak_estimate_text(f: dict[str, object]) -> str:
     )
 
 
+
 def _artifact_verified(frame_check: dict[str, object] | None, total_segments: int) -> bool:
     """True se il frame check ha verificato TUTTI i segmenti, senza mismatch.
 
@@ -1772,6 +1803,7 @@ def _artifact_verified(frame_check: dict[str, object] | None, total_segments: in
     coherent = intero_sicuro(frame_check.get("coherent") or 0, 0)
     mismatches = cast("Sequence[dict[str, object]]", frame_check.get("mismatches") or [])
     return checked >= total_segments and coherent >= checked and not mismatches
+
 
 
 def _warn_sync_uncertainty(
@@ -1833,6 +1865,7 @@ def _warn_sync_uncertainty(
         "--require-full-anchors: la run si ferma invece di produrre un video "
         "con durate stimate."
     )
+
 
 
 def _log_plain_summary(
@@ -2312,6 +2345,7 @@ def _log_plain_summary(
     log.info("=" * 70)
 
 
+
 def _quality_phrase(
     quality: dict[str, float] | None, weak: bool, *, all_anchored: bool = False
 ) -> str:
@@ -2365,6 +2399,7 @@ def _quality_phrase(
     )
 
 
+
 def _slide_files_per_verifica(
     slide_ids: Sequence[int], slide_files_allineati: Sequence[str]
 ) -> list[str]:
@@ -2406,6 +2441,7 @@ ANTEPRIME_MAX_SLIDE = 40
 ANTEPRIME_MAX_PIXEL = 60_000_000
 
 
+
 def _firme_slide(
     slide_files: Sequence[str], slide_ids: Sequence[int]
 ) -> dict[str, list[int]]:
@@ -2422,6 +2458,7 @@ def _firme_slide(
             continue
         firme[str(int(numero))] = [int(info.st_size), int(info.st_mtime_ns)]
     return firme
+
 
 
 def _anteprime_slide(
@@ -2491,6 +2528,7 @@ def _anteprime_slide(
     return fuori
 
 
+
 def _frame_check_video(
     video_path: Path,
     slide_ids: Sequence[int],
@@ -2544,6 +2582,7 @@ def _frame_check_video(
 # (Corpi in pipeline_review, re-esportati sopra con gli import.)
 
 
+
 def _review_boundary_doubts(video_path: Path) -> int:
     """Wrapper shim: vedi pipeline_review._review_boundary_doubts (inietta CACHE_DIR)."""
     return _review_boundary_doubts_impl(
@@ -2551,6 +2590,7 @@ def _review_boundary_doubts(video_path: Path) -> int:
         cache_dir=CACHE_DIR,
         interattivo=sys.stdin.isatty() and sys.stdout.isatty(),
     )
+
 
 
 def _repair_durations_from_frames(
@@ -2606,6 +2646,7 @@ def _repair_durations_from_frames(
         )
         return None
     return new_durations, applied
+
 
 
 def _find_anomalous_durations(
@@ -2673,6 +2714,7 @@ _FLOOR_TOLERANCE_SECONDS = 0.05
 # soglie non possono più contraddirsi.
 
 
+
 def _timeline_durations(
     timeline: dict[int, float], total_duration: float
 ) -> dict[int, float]:
@@ -2682,6 +2724,7 @@ def _timeline_durations(
         s: (timeline[ordered[i + 1]] if i + 1 < len(ordered) else total_duration) - timeline[s]
         for i, s in enumerate(ordered)
     }
+
 
 
 def _floor_report(
@@ -2743,6 +2786,7 @@ def _floor_report(
     }
 
 
+
 def _floor_map(
     floor_report: dict[str, object] | None, chiave: str, campo: str
 ) -> dict[int, float]:
@@ -2770,6 +2814,7 @@ def _floor_map(
     return mappa
 
 
+
 def _floor_before(floor_report: dict[str, object] | None) -> dict[int, float]:
     """Durata NATURALE delle slide che il pavimento ha allungato.
 
@@ -2780,6 +2825,7 @@ def _floor_before(floor_report: dict[str, object] | None) -> dict[int, float]:
     nasconde, la copre.
     """
     return _floor_map(floor_report, "guaranteed", "before")
+
 
 
 def _starved_slides(floor_report: dict[str, object] | None, min_seconds: float) -> list[int]:
@@ -2799,6 +2845,7 @@ def _starved_slides(floor_report: dict[str, object] | None, min_seconds: float) 
     if min_seconds <= 0:
         return []
     return sorted(s for s, was in _floor_before(floor_report).items() if was < min_seconds * 0.5)
+
 
 
 def _floor_split(
@@ -2830,6 +2877,7 @@ def _floor_split(
     return guaranteed, unguaranteed, min_seconds
 
 
+
 def _floor_shortened(floor_report: dict[str, object] | None) -> dict[int, float]:
     """Slide che hanno PERSO tempo per il pavimento anti-flicker delle vicine.
 
@@ -2840,65 +2888,6 @@ def _floor_shortened(floor_report: dict[str, object] | None) -> dict[int, float]
     return _floor_map(floor_report, "shortened", "duration")
 
 
-def _slide_tokens(text: str) -> list[str]:
-    """Token lessicali puliti di una slide (minuscoli, >=3 char, no stopwords)."""
-    return [
-        t
-        for t in re.findall(r"[a-zà-ù]+", text.lower())
-        if len(t) >= 3 and t not in STOPWORDS_ITA
-    ]
-
-
-def _speech_tokens_in_window(
-    words_raw: Sequence[Word], start: float, end: float
-) -> list[str]:
-    """Token lessicali del parlato nell'intervallo [start, end)."""
-    return [
-        t
-        for w in words_raw
-        if start <= w["start"] < end
-        for t in re.findall(r"[a-zà-ù]+", w["word"].lower())
-        if len(t) >= 3 and t not in STOPWORDS_ITA
-    ]
-
-
-def _token_f1(a: Collection[str], b: Collection[str]) -> float:
-    """F1 sull'intersezione degli insiemi di token (0 se disgiunti)."""
-    if not a or not b:
-        return 0.0
-    a_set, b_set = set(a), set(b)
-    inter = len(a_set & b_set)
-    if inter == 0:
-        return 0.0
-    precision = inter / len(a_set)
-    recall = inter / len(b_set)
-    return 2 * precision * recall / (precision + recall)
-
-
-def _segment_content_verdict(
-    speech_tokens: list[str],
-    all_slide_tokens: Sequence[list[str]],
-    displayed_slide: int,
-) -> str:
-    """Verdetto di contenuto per un segmento di durata anomala.
-
-    Confronta il parlato del segmento con TUTTE le slide: se la slide più
-    simile lessicalmente è quella mostrata -> 'coerente' (durata anomala
-    reale: il podcast si è soffermato); se vince una slide DIVERSA ->
-    'disallineata' (probabile errore di sincronizzazione); se il segnale è
-    troppo debole -> 'incerto' (si conserva l'avviso generico).
-    """
-    if not speech_tokens or not all_slide_tokens:
-        return "incerto"
-    scores = [_token_f1(speech_tokens, st) for st in all_slide_tokens]
-    best_idx = max(range(len(scores)), key=lambda i: scores[i])
-    if scores[best_idx] < 0.10:
-        return "incerto"
-    if best_idx + 1 == displayed_slide:
-        return "coerente"
-    return "disallineata"
-
-
 # Numero STAMPATO in cima alla pagina: "3. Titolo", "3) Titolo", "3 - Titolo".
 # Solo se è plausibile come indice di slide: un anno ("2024. Lezioni") o
 # qualsiasi numero più grande del numero di pagine non è un'etichetta.
@@ -2906,6 +2895,7 @@ _NUMERO_STAMPATO = re.compile(r"^\s*(\d{1,3})\s*[.):\-]\s")
 # Il prompt del progetto mette il numero in basso a sinistra: dopo la
 # normalizzazione finisce in CODA al testo, non in testa.
 _NUMERO_STAMPATO_FINE = re.compile(r"\s(\d{1,3})\s*[.):\-]\s*$")
+
 
 
 def _numeri_stampati(slide_texts: Sequence[str]) -> list[int | None]:
@@ -2921,6 +2911,7 @@ def _numeri_stampati(slide_texts: Sequence[str]) -> list[int | None]:
         n = int(m.group(1)) if m else None
         trovati.append(n if n is not None and 1 <= n <= len(slide_texts) else None)
     return trovati
+
 
 
 def _check_numerazione_stampata(slide_texts: Sequence[str]) -> str | None:
@@ -2964,6 +2955,7 @@ def _check_numerazione_stampata(slide_texts: Sequence[str]) -> str | None:
         "uno. Perche' etichetta e numero annunciato coincidano, il deck deve "
         "numerare dalla 1 anche la prima pagina, oppure non avere la copertina."
     )
+
 
 
 def _validate_anomalous_segments(
@@ -3018,6 +3010,7 @@ def _validate_anomalous_segments(
     return verdicts
 
 
+
 def _first_section_verdict(
     slide_ids: Sequence[int],
     durations: Sequence[float],
@@ -3042,6 +3035,7 @@ def _first_section_verdict(
         durations,
         all_slide_tokens=all_slide_tokens,
     ).get(0)
+
 
 
 def _build_sync_report(
@@ -3107,6 +3101,7 @@ def _openvino_model_fingerprint(args: Any) -> str:
     return hashlib.sha1(identita.encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
 
 
+
 def _transcript_engine_params(args: Any, beam: int | None = None) -> tuple[str, list[object]]:
     """Motore RISOLTO e parametri che cambiano il TESTO della trascrizione.
 
@@ -3142,6 +3137,7 @@ def _transcript_engine_params(args: Any, beam: int | None = None) -> tuple[str, 
     return engine, engine_params
 
 
+
 def _transcript_params(audio_hash: str, args: Any, beam: int | None = None) -> dict[str, str]:
     """Parametri che determinano il TESTO prodotto da una trascrizione.
 
@@ -3158,6 +3154,7 @@ def _transcript_params(audio_hash: str, args: Any, beam: int | None = None) -> d
         "engine": engine,
         "engine_params": ",".join(str(p) for p in engine_params),
     }
+
 
 
 def _trascrizione_equivalente(chiave: str, params: dict[str, str]) -> str | None:
@@ -3187,6 +3184,7 @@ def _trascrizione_equivalente(chiave: str, params: dict[str, str]) -> str | None
         if dati.get("params") == params:
             return nome
     return None
+
 
 
 def _transcript_cache_key(audio_hash: str, args: Any, beam: int | None = None) -> str:
@@ -3250,6 +3248,7 @@ _CAMPI_CHIAVE_OPENVINO = (
 )
 
 
+
 def _spiega_trascrizione_rifatta(cache_key: str, audio_hash: str) -> str:
     """Perché il testo si rifà invece di arrivare dalla cache, in una riga.
 
@@ -3300,6 +3299,7 @@ def _spiega_trascrizione_rifatta(cache_key: str, audio_hash: str) -> str:
     return "nessuna trascrizione in cache per questo audio"
 
 
+
 def _beam_auto_enabled(args: Any) -> bool:
     """True se la pipeline può scegliere da sola il beam.
 
@@ -3308,6 +3308,7 @@ def _beam_auto_enabled(args: Any) -> bool:
     nulla da rifare.
     """
     return bool(getattr(args, "auto_beam", True)) and int(args.whisper_beam) <= 1
+
 
 
 def _needs_accurate_beam(pinned_slides: int, total_slides: int) -> bool:
@@ -3328,6 +3329,7 @@ def _needs_accurate_beam(pinned_slides: int, total_slides: int) -> bool:
     return pinned_ratio < AUTO_BEAM_PINNED_RATIO
 
 
+
 def _beam_escalation_threshold(min_coverage: float) -> float:
     """Copertura sotto la quale si paga la decodifica accurata dell'audio intero.
 
@@ -3343,6 +3345,7 @@ def _beam_escalation_threshold(min_coverage: float) -> float:
     if declared <= 0:
         return AUTO_BEAM_PINNED_RATIO
     return max(AUTO_BEAM_PINNED_RATIO, declared)
+
 
 
 def _accurate_beam_worth_it(pinned_slides: int, total_slides: int, min_coverage: float) -> bool:
@@ -3384,6 +3387,7 @@ def _accurate_beam_worth_it(pinned_slides: int, total_slides: int, min_coverage:
     return pinned_slides / transitions < _beam_escalation_threshold(min_coverage)
 
 
+
 def _same_words(a: list[Word], b: list[Word]) -> bool:
     """True se due trascrizioni hanno le stesse parole negli stessi tempi.
 
@@ -3402,6 +3406,7 @@ def _same_words(a: list[Word], b: list[Word]) -> bool:
         if abs(float(x.get("start", 0.0) or 0.0) - float(y.get("start", 0.0) or 0.0)) > 0.01:
             return False
     return True
+
 
 
 def _beam_ab_cache_key(slides_key: str, audio_hash: str, args: Any) -> str:
@@ -3459,6 +3464,7 @@ def _beam_ab_cache_key(slides_key: str, audio_hash: str, args: Any) -> str:
     return f"beamab_{slides_key}_{audio_hash[:12]}_{impronta}"
 
 
+
 def _ab_confusability(ab: dict[str, object]) -> float | None:
     """Confondibilità del deck nella misura A/B (``None`` se non disponibile).
 
@@ -3475,6 +3481,7 @@ def _ab_confusability(ab: dict[str, object]) -> float | None:
         if valore is not None:
             values.append(valore)
     return max(values) if values else None
+
 
 
 def _use_accurate_transcript(
@@ -3524,6 +3531,7 @@ def _use_accurate_transcript(
     if delta >= AUTO_BEAM_AB_MARGIN:
         return True, f"l'accurata ha il segnale migliore (Δ {delta:+.3f})"
     return False, f"la veloce ha il segnale migliore (Δ {delta:+.3f})"
+
 
 
 def _compare_transcript_alignment(
@@ -3605,6 +3613,7 @@ def _compare_transcript_alignment(
     if cache_key and not args.no_cache:
         _save_cache(cache_key, {"ab": note})
     return note
+
 
 
 def _transcribe_with_accurate_beam(
@@ -3690,6 +3699,7 @@ def _detect_flow(transcript: str, words: list[Word] | None) -> str | None:
         return None
 
 
+
 def _resolve_flow(
     args: Any, transcript: str, words: list[Word] | None
 ) -> tuple[str, bool]:
@@ -3765,6 +3775,7 @@ _STATO_RUN = threading.local()
 _SECONDI_MINIMI_PER_PAGINA = 30.0
 
 
+
 def _avviso_materiale_poco_denso(n_slide: int, durata: float) -> None:
     """Avvisa se il parlato e' poco rispetto alle pagine.
 
@@ -3787,6 +3798,7 @@ def _avviso_materiale_poco_denso(n_slide: int, durata: float) -> None:
         )
 
 
+
 def _anchor_coverage_ok(n_anchored: int, total_slides: int, minimum: float) -> bool:
     """True se la copertura delle ancore raggiunge la soglia minima.
 
@@ -3797,6 +3809,7 @@ def _anchor_coverage_ok(n_anchored: int, total_slides: int, minimum: float) -> b
     if transitions <= 0 or minimum <= 0:
         return True
     return n_anchored / transitions >= minimum
+
 
 
 def _coverage_gate_fails(
@@ -3813,6 +3826,7 @@ def _coverage_gate_fails(
     if flow_assumed:
         return False
     return minimum > 0 and not _anchor_coverage_ok(n_anchored, total_slides, minimum)
+
 
 
 def _thin_slide_advice() -> str:
@@ -3847,6 +3861,7 @@ class ZoneRecovery(NamedTuple):
     tried: list[str]
 
 
+
 def _zone_hash(words: Sequence[Word], lo: float, hi: float) -> str:
     """Impronta del CONTENUTO di una zona cieca.
 
@@ -3864,6 +3879,7 @@ def _zone_hash(words: Sequence[Word], lo: float, hi: float) -> str:
         ("|".join(dentro) + f"@{lo:.1f}-{hi:.1f}").encode("utf-8"),
         usedforsecurity=False,
     ).hexdigest()[:16]
+
 
 
 def _recover_anchor_zones(
@@ -4072,6 +4088,7 @@ def _recover_anchor_zones(
     )
 
 
+
 def _deferred_zone_recovery(
     words: list[Word],
     flow_anchors: dict[int, float],
@@ -4116,6 +4133,7 @@ def _deferred_zone_recovery(
         correzioni_nomi=correzioni_nomi,
         glossario=glossario,
     )
+
 
 
 def _recovery_attempts_note(recovered: list[int], accurate_beam_tried: bool) -> str:
@@ -4296,6 +4314,7 @@ def _prefetch_models(args: Any) -> bool:
 # (Helper nomi-file in pipeline_inputs, re-esportati sopra con gli import.)
 
 
+
 def _primo_avvio_senza_materiali(
     args: Any, *, manca_presentazione: bool, manca_audio: bool
 ) -> None:
@@ -4384,166 +4403,6 @@ def _primo_avvio_senza_materiali(
     log.info("\n".join(righe))
 
 
-def _apply_slide_offset(
-    anchors: dict[int, float], offset: int, total_slides: int
-) -> dict[int, float]:
-    """Applica al deck l'offset forzato dall'utente (--slide-offset).
-
-    Serve quando la numerazione parlata e' sfasata in modo sistematico ma
-    l'euristica automatica non puo' deciderlo: basta UNA ancora rumorosa per
-    rendere gli offset "misti" e far rinunciare alla regola dell'offset
-    uniforme. Chi ha visto il video sa qual e' lo sfasamento vero, e questo
-    lo applica in modo esatto invece di indovinarlo.
-
-    La slide 1 non e' una transizione (il video parte da 0.0) e le pagine
-    fuori dal deck non esistono: meglio un confine stimato dal contenuto che
-    un vincolo su una pagina sbagliata.
-    """
-    if offset == 0:
-        return dict(anchors)
-    spostate: dict[int, float] = {}
-    for s, tempo in anchors.items():
-        target = s + offset
-        if target <= 1 or target > total_slides:
-            continue
-        spostate[target] = tempo
-    return spostate
-
-def _short_title(text: str, limit: int = 58) -> str:
-    """Titolo leggibile di una pagina: testo su una riga, accorciato a parola."""
-    flat = " ".join(str(text or "").split())
-    if not flat:
-        return "senza testo"
-    if len(flat) <= limit:
-        return flat
-    return flat[:limit].rsplit(" ", 1)[0] + "…"
-
-
-def _offset_targets(
-    anchors: dict[int, float],
-    offset: int,
-    slide_texts: Sequence[str],
-    total_slides: int,
-) -> list[tuple[int, float, int, str]]:
-    """Dove finisce ogni annuncio con l'offset: (parlato, tempo, pagina, titolo).
-
-    L'offset e' una correzione alla cieca: se e' sbagliato lo si scopre solo dal
-    video finito (run del 01/11: +1 sembrava giusto e mise Socrate mentre si
-    parlava del pendolo). Con pagina e titolo sotto ogni annuncio l'errore si
-    legge nel log, senza guardare il video.
-    """
-    righe: list[tuple[int, float, int, str]] = []
-    for s in sorted(anchors):
-        target = s + offset
-        # Stesso criterio di `_apply_slide_offset`: la pagina 1 non e' una
-        # transizione e verrebbe scartata. Loggare "slide 2 -> pagina 1"
-        # faceva credere che la correzione fosse stata applicata.
-        if not 1 < target <= total_slides:
-            continue
-        titolo = ""
-        if 1 <= target <= len(slide_texts):
-            titolo = _short_title(slide_texts[target - 1])
-        righe.append((s, float(anchors[s]), target, titolo))
-    return righe
-
-
-def _log_offset_targets(
-    anchors: dict[int, float],
-    offset: int,
-    slide_texts: Sequence[str],
-    total_slides: int,
-) -> None:
-    """Scrive nel log la destinazione di ogni annuncio spostato."""
-    righe = _offset_targets(anchors, offset, slide_texts, total_slides)
-    if not righe:
-        return
-    log.info("   [Ancore] Dove finiscono gli annunci con offset %+d:", offset)
-    for parlato, tempo, pagina, titolo in righe:
-        log.info(
-            '      "slide %d" (%s) -> pagina %d: %s',
-            parlato,
-            _format_time(tempo),
-            pagina,
-            titolo or "(titolo non letto)",
-        )
-
-
-def _never_discussed_slides(
-    slide_texts: Sequence[str],
-    words_raw: Sequence[Word],
-    window_seconds: float = 45.0,
-    step_seconds: float = 15.0,
-    min_tokens: int = 8,
-    min_similarity: float = 0.20,
-    max_ratio: float = 0.65,
-) -> list[tuple[int, float]]:
-    """Pagine che il parlato non sembra citare mai: (pagina, somiglianza max).
-
-    Il confronto e' con finestre di TUTTO l'audio, non con il segmento della
-    pagina: una pagina che nessuno discute non vince mai, pero' resta a schermo
-    perche' un'ancora "slide N" le ha dato un tempo (run del 01/11: la pagina
-    Socrate, mai nominata, mostrata mentre si parlava del pendolo e di
-    Agostino). La soglia e' anche relativa alla mediana del deck: su
-    presentazioni concise tutte le pagine stanno basse, e una soglia assoluta
-    le segnalerebbe tutte.
-    """
-    pagine = [set(_slide_tokens(str(t))) for t in slide_texts]
-    utili = [i for i, p in enumerate(pagine) if len(p) >= min_tokens]
-    if not words_raw or len(utili) < 4:
-        return []
-    fine = max(float(w["start"]) for w in words_raw) + window_seconds
-    # Le finestre sono contigue e sovrapposte: ogni parola cade in poche
-    # finestre consecutive. Ogni parola viene tokenizzata UNA volta e messa
-    # nelle finestre che la contengono: prima ogni finestra riscannava TUTTE
-    # le parole (O(parole x finestre): 320k confronti su un podcast da 20
-    # minuti). Stesso risultato, un ordine di grandezza in meno.
-    starts: list[float] = []
-    t = 0.0
-    while t < fine:
-        starts.append(t)
-        t += step_seconds
-    if not starts:
-        return []
-    finestre: list[set[str]] = [set() for _ in starts]
-    for w in words_raw:
-        ts = float(w["start"])
-        tokens = [
-            tok
-            for tok in re.findall(r"[a-zà-ù]+", str(w["word"]).lower())
-            if len(tok) >= 3 and tok not in STOPWORDS_ITA
-        ]
-        if not tokens:
-            continue
-        # Finestre con inizio in (ts - window, ts]: sono consecutive, e le
-        # trovo con due ricerche binarie invece di scandire tutte le finestre.
-        primo = bisect.bisect_right(starts, ts - window_seconds)
-        ultimo = bisect.bisect_right(starts, ts)
-        for k in range(primo, ultimo):
-            finestre[k].update(tokens)
-    punteggi = {
-        i: max(_token_f1(pagine[i], w) for w in finestre) for i in utili
-    }
-    mediana = sorted(punteggi.values())[len(punteggi) // 2]
-    soglia = min(min_similarity, max_ratio * mediana)
-    return [(i + 1, round(v, 3)) for i, v in sorted(punteggi.items()) if v < soglia]
-
-
-def _never_discussed_note(
-    slide_texts: Sequence[str], words_raw: Sequence[Word], skip_slides: str | None
-) -> list[tuple[int, float, str]]:
-    """Pagine mai discusse con il titolo, saltando quelle gia' nascoste a video."""
-    salta = {int(x) for x in str(skip_slides or "").split(",") if x.strip().isdigit()}
-    fuori: list[tuple[int, float, str]] = []
-    for pagina, sim in _never_discussed_slides(slide_texts, words_raw):
-        if pagina in salta:
-            continue
-        titolo = ""
-        if 1 <= pagina <= len(slide_texts):
-            titolo = _short_title(slide_texts[pagina - 1])
-        fuori.append((pagina, sim, titolo))
-    return fuori
-
-
 # Versione della cache dei testi slide. Cambia quando cambia CIO' che i testi
 # contengono, non solo come si chiamano: dalla v2 le pagine con testo digitale
 # usano quello e non l'OCR. Senza questo, una cache gia' scritta continuerebbe
@@ -4553,9 +4412,11 @@ def _never_discussed_note(
 _SLIDE_CACHE_VERSION = "v2"
 
 
+
 def _cache_key_slides(pdf_hash: str, dpi: int, lang: str) -> str:
     """Chiave della cache testi+immagini slide (stessa nei due punti d'uso)."""
     return f"slides_{pdf_hash[:12]}_{dpi}_{lang}_{_SLIDE_CACHE_VERSION}"
+
 
 
 def _risolvi_encoder_video(args: Any) -> str:
@@ -4596,6 +4457,7 @@ def _risolvi_encoder_video(args: Any) -> str:
     return risolto
 
 
+
 def _avvisa_verifica_non_eseguita(args: Any, motivo: str) -> None:
     """--verify-video richiesto ma la verifica dei frame non e' raggiungibile."""
     if getattr(args, "verify_video", False):
@@ -4605,6 +4467,7 @@ def _avvisa_verifica_non_eseguita(args: Any, motivo: str) -> None:
             "stato generato.",
             motivo,
         )
+
 
 
 def _main_impl(argv: list | None = None) -> None:
@@ -7430,6 +7293,7 @@ def _main_impl(argv: list | None = None) -> None:
             potatura_cache_embedding(cache_dir=CACHE_DIR)
 
 
+
 def _apri_pagina() -> None:
     """Apre `riepilogo.html` nel browser (`--apri-report`), se c'e'.
 
@@ -7459,6 +7323,7 @@ def _apri_pagina() -> None:
         webbrowser.open(pagina.as_uri())
     except Exception as e:  # noqa: BLE001 - cortesia: non sporca l'esito
         log.debug("   Pagina non aperta: %s", e)
+
 
 
 def main(argv: list | None = None) -> None:
@@ -7516,6 +7381,7 @@ _WORKER_POOL_FUNC = "_worker"
 _GRACE_CHIUSURA_SECONDS = 5.0
 
 
+
 def _aspetta_che_si_chiudano(threads: list[threading.Thread], secondi: float) -> list[threading.Thread]:
     """Rivuota `threads` di quelli che chiudono da soli entro `secondi`.
 
@@ -7531,6 +7397,7 @@ def _aspetta_che_si_chiudano(threads: list[threading.Thread], secondi: float) ->
             return []
         time.sleep(0.05)
     return [t for t in threads if t.is_alive()]
+
 
 
 def _in_coda_su_un_pool(t: threading.Thread) -> bool:
@@ -7558,6 +7425,7 @@ def _in_coda_su_un_pool(t: threading.Thread) -> bool:
         return Path(frame.f_code.co_filename).resolve() == _WORKER_POOL_FILE
     except OSError:
         return False
+
 
 
 def _force_clean_exit() -> None:
