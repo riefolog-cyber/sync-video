@@ -20,6 +20,7 @@ pipeline_floor.py        ← Pavimento anti-flicker: durate minime, referto del 
 pipeline_beam.py         ← Scelta del beam automatico e decisione A/B fra le trascrizioni (estratto da main)
 pipeline_accessori.py    ← Sottotitoli, capitoli incorporati e foglio anteprime del video (estratto da main)
 pipeline_riepilogo.py    ← Riepilogo finale in parole semplici (cosa e' certo, cosa no, cosa ha deciso il programma)
+pipeline_verifica.py     ← Verifica del video, anteprime slide, durate anomale e report (estratto da main)
 sottotitoli.py           ← Sottotitoli `.srt` e capitoli `.capitoli.txt` dal lavoro già fatto
 lezioni.py               ← `--elenca-lezioni`, elenco delle cartelle in `lezioni/` e indice `lezioni/index.html`
 riepilogo.py             ← `riepilogo.html` accanto al video (una pagina per lezione)

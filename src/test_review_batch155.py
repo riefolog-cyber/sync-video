@@ -2,7 +2,7 @@
 """Batch 155: anteprime delle slide dentro riepilogo.html (data URI).
 
 Verifica:
-- `main._anteprime_slide` produce JPEG ridotti in data URI, rispetta il tetto
+- `pipeline_verifica._anteprime_slide` produce JPEG ridotti in data URI, rispetta il tetto
   di byte, salta le slide illeggibili;
 - la pagina mette la colonna "Anteprima" con `<img class="anteprima">` solo
   quando ci sono anteprime valide, e la copia condivisibile non le porta mai;
@@ -22,8 +22,8 @@ from pathlib import Path
 
 from PIL import Image
 
-import main
 import pipeline_cache
+import pipeline_verifica
 import riepilogo
 from riepilogo import riepilogo_html, scrivi_riepilogo
 
@@ -52,22 +52,22 @@ class TestAnteprimeDaSlide(unittest.TestCase):
             base = Path(tmp)
             prima = self._slide(base, "a.png")
             seconda = self._slide(base, "b.png")
-            mini = main._anteprime_slide([str(prima), str(seconda)], [1, 2])
+            mini = pipeline_verifica._anteprime_slide([str(prima), str(seconda)], [1, 2])
         self.assertEqual(sorted(mini), [1, 2])
         for dato in mini.values():
             self.assertTrue(dato.startswith("data:image/jpeg;base64,"))
             immagine = Image.open(io.BytesIO(base64.b64decode(dato.split(",", 1)[1])))
-            self.assertLessEqual(max(immagine.size), main.ANTEPRIMA_LARGHEZZA)
+            self.assertLessEqual(max(immagine.size), pipeline_verifica.ANTEPRIMA_LARGHEZZA)
 
     def test_tetto_di_byte(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             prima = self._slide(base, "a.png")
             seconda = self._slide(base, "b.png")
-            piene = main._anteprime_slide([str(prima), str(seconda)], [1, 2])
+            piene = pipeline_verifica._anteprime_slide([str(prima), str(seconda)], [1, 2])
             tetto = len(piene[1]) + 10
-            nessuna = main._anteprime_slide([str(prima), str(seconda)], [1, 2], max_byte=10)
-            una = main._anteprime_slide([str(prima), str(seconda)], [1, 2], max_byte=tetto)
+            nessuna = pipeline_verifica._anteprime_slide([str(prima), str(seconda)], [1, 2], max_byte=10)
+            una = pipeline_verifica._anteprime_slide([str(prima), str(seconda)], [1, 2], max_byte=tetto)
         self.assertEqual(nessuna, {})
         self.assertEqual(sorted(una), [1])
 
@@ -77,14 +77,14 @@ class TestAnteprimeDaSlide(unittest.TestCase):
             buona = self._slide(base, "buona.png")
             rotta = base / "rotta.png"
             rotta.write_bytes(b"non e' un png")
-            mini = main._anteprime_slide([str(rotta), str(buona)], [1, 2])
+            mini = pipeline_verifica._anteprime_slide([str(rotta), str(buona)], [1, 2])
         self.assertEqual(sorted(mini), [2])
 
     def test_limite_numero_slide(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             slides = [str(self._slide(base, f"s{i}.png")) for i in range(3)]
-            mini = main._anteprime_slide(slides, [1, 2, 3], max_slide=2)
+            mini = pipeline_verifica._anteprime_slide(slides, [1, 2, 3], max_slide=2)
         self.assertEqual(sorted(mini), [1, 2])
 
 

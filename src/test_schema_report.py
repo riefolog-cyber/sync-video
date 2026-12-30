@@ -6,8 +6,8 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-import main
 import pipeline_report
+import pipeline_verifica
 import riepilogo
 
 
@@ -24,7 +24,7 @@ def _report_minimo(schema: object = None, *, presente: bool = True) -> dict[str,
 
 class TestSchemaReport(unittest.TestCase):
     def test_il_report_nuovo_dichiara_lo_schema(self) -> None:
-        report = main._build_sync_report([10.0, 20.0], [1, 2], 30.0)
+        report = pipeline_verifica._build_sync_report([10.0, 20.0], [1, 2], 30.0)
         self.assertEqual(report["schema_report"], pipeline_report.SCHEMA_REPORT)
 
     def test_schema_uguale_nessun_avviso(self) -> None:

@@ -25,6 +25,7 @@ import _debug_hardware
 import config
 import main
 import ocr
+import pipeline_verifica
 import riepilogo
 import timeline
 import timeline_override
@@ -172,9 +173,9 @@ class TestOrchestrazione(unittest.TestCase):
         # sorgente (che potrebbe stare in una chiamata morta).
         parole: list[Word] = [{"word": "ciao", "start": 0.0}]
         with mock.patch.object(
-            main, "repair_segments_from_frames_from_words", return_value=([], [])
+            pipeline_verifica, "repair_segments_from_frames_from_words", return_value=([], [])
         ) as ripara:
-            main._repair_durations_from_frames(
+            pipeline_verifica._repair_durations_from_frames(
                 [10.0, 10.0], [1, 2], [], parole, ["a", "b"],
                 main.SemanticOptions(), anchors={2: 10.0},
             )

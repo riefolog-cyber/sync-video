@@ -83,27 +83,27 @@ class TestAnteprimeRiusate(unittest.TestCase):
         return percorso
 
     def test_firma_coincidente_riusa_senza_ricodificare(self) -> None:
-        import main
+        import pipeline_verifica
 
         with tempfile.TemporaryDirectory() as tmp:
             slide = self._slide(Path(tmp), "a.png")
-            firme = main._firme_slide([str(slide)], [1])
+            firme = pipeline_verifica._firme_slide([str(slide)], [1])
             self.assertEqual(list(firme), ["1"])
             self.assertEqual(len(firme["1"]), 2)
             finta = "data:image/jpeg;base64,FINTA"
             firma = firme["1"]
-            mini = main._anteprime_slide(
+            mini = pipeline_verifica._anteprime_slide(
                 [str(slide)], [1], riusabili={"1": (firma[0], firma[1], finta)}
             )
         # Il data URI finto torna tale e quale: nessuna decodifica dell'immagine.
         self.assertEqual(mini, {1: finta})
 
     def test_firma_diversa_ricalcola(self) -> None:
-        import main
+        import pipeline_verifica
 
         with tempfile.TemporaryDirectory() as tmp:
             slide = self._slide(Path(tmp), "a.png")
-            mini = main._anteprime_slide(
+            mini = pipeline_verifica._anteprime_slide(
                 [str(slide)],
                 [1],
                 riusabili={"1": (1, 1, "data:image/jpeg;base64,VECCHIA")},
@@ -112,13 +112,13 @@ class TestAnteprimeRiusate(unittest.TestCase):
         self.assertNotEqual(mini[1], "data:image/jpeg;base64,VECCHIA")
 
     def test_riuso_rispetta_il_tetto_di_byte(self) -> None:
-        import main
+        import pipeline_verifica
 
         with tempfile.TemporaryDirectory() as tmp:
             slide = self._slide(Path(tmp), "a.png")
-            firme = main._firme_slide([str(slide)], [1])
+            firme = pipeline_verifica._firme_slide([str(slide)], [1])
             firma = firme["1"]
-            mini = main._anteprime_slide(
+            mini = pipeline_verifica._anteprime_slide(
                 [str(slide)],
                 [1],
                 max_byte=10,
@@ -128,14 +128,14 @@ class TestAnteprimeRiusate(unittest.TestCase):
         self.assertEqual(mini, {})
 
     def test_slide_oltre_il_tetto_pixel_saltata(self) -> None:
-        import main
+        import pipeline_verifica
 
         with (
-            mock.patch.object(main, "ANTEPRIME_MAX_PIXEL", 100),
+            mock.patch.object(pipeline_verifica, "ANTEPRIME_MAX_PIXEL", 100),
             tempfile.TemporaryDirectory() as tmp,
         ):
             slide = self._slide(Path(tmp), "a.png")  # 40x30 = 1200 pixel
-            mini = main._anteprime_slide([str(slide)], [1])
+            mini = pipeline_verifica._anteprime_slide([str(slide)], [1])
         self.assertEqual(mini, {})
 
 

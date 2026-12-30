@@ -25,6 +25,7 @@ from unittest import mock
 import chunks
 import config
 import main
+import pipeline_verifica
 import semantic_sync
 import timeline_override
 
@@ -177,7 +178,7 @@ class TestOrchestrazione(unittest.TestCase):
 
     def test_riferimenti_frame_usano_le_slide_mostrate(self) -> None:
         file_show = ["/tmp/second.png", "/tmp/third.png"]
-        riferimenti = main._slide_files_per_verifica([2, 3], file_show)
+        riferimenti = pipeline_verifica._slide_files_per_verifica([2, 3], file_show)
         self.assertEqual(riferimenti, ["/tmp/second.png", "/tmp/second.png", "/tmp/third.png"])
 
 

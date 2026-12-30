@@ -15,7 +15,7 @@ risposta che sappiamo essere giusta.
 import unittest
 from typing import ClassVar
 
-import main
+import pipeline_verifica
 from chunks import Word
 
 SLIDE1 = (
@@ -57,7 +57,7 @@ class TestPrimaSezione(unittest.TestCase):
 
     def _verdetto(self, introduzione: str) -> str | None:
         durations = [self.DUR, 60.0, 60.0, 60.0]
-        return main._validate_anomalous_segments(
+        return pipeline_verifica._validate_anomalous_segments(
             [(0, 1, self.DUR)], self.SLIDE_TEXTS, _parla(introduzione, self.DUR), durations
         ).get(0)
 
@@ -98,7 +98,7 @@ class TestPrimaSezioneDallaPipeline(unittest.TestCase):
 
     def test_prima_sezione_coerente(self) -> None:
         self.assertEqual(
-            main._first_section_verdict(
+            pipeline_verifica._first_section_verdict(
                 self.SLIDE_IDS, self._durations(), self.SLIDE_TEXTS, _parla(INTRO_REALE, self.DUR)
             ),
             "coerente",
@@ -106,14 +106,14 @@ class TestPrimaSezioneDallaPipeline(unittest.TestCase):
 
     def test_prima_sezione_sulla_pagina_sbagliata(self) -> None:
         self.assertEqual(
-            main._first_section_verdict(
+            pipeline_verifica._first_section_verdict(
                 self.SLIDE_IDS, self._durations(), self.SLIDE_TEXTS, _parla(INTRO_PAGINA2, self.DUR)
             ),
             "disallineata",
         )
 
     def test_senza_sezioni_nessun_verdetto(self) -> None:
-        self.assertIsNone(main._first_section_verdict([], [], self.SLIDE_TEXTS, []))
+        self.assertIsNone(pipeline_verifica._first_section_verdict([], [], self.SLIDE_TEXTS, []))
 
 
 if __name__ == "__main__":

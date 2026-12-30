@@ -3669,10 +3669,10 @@ class TestRepairGlue(unittest.TestCase):
     def _call(repaired, applied, durations=(60.0, 60.0)):
         from unittest.mock import patch
 
-        from main import _repair_durations_from_frames
+        from pipeline_verifica import _repair_durations_from_frames
         from semantic_sync import SemanticOptions
 
-        with patch("main.repair_segments_from_frames_from_words") as patched:
+        with patch("pipeline_verifica.repair_segments_from_frames_from_words") as patched:
             patched.return_value = (repaired, applied)
             return _repair_durations_from_frames(
                 list(durations),
@@ -4458,7 +4458,7 @@ class TestAnomalousDurations(unittest.TestCase):
 
     @staticmethod
     def _find(durations, slide_ids):
-        from main import _find_anomalous_durations
+        from pipeline_verifica import _find_anomalous_durations
 
         # Il risultato porta anche la POSIZIZIONE del segmento: si verifica
         # qui che le triple siano coerenti con l'input, così i test restano
@@ -4483,7 +4483,7 @@ class TestAnomalousDurations(unittest.TestCase):
         # La posizione è ciò che permette a chi consuma il risultato di sapere
         # QUALE occorrenza della slide è anomala (la stessa slide può comparire
         # più volte nella sequenza mostrata).
-        from main import _find_anomalous_durations
+        from pipeline_verifica import _find_anomalous_durations
 
         out = _find_anomalous_durations([100.0, 100.0, 100.0, 400.0], [1, 2, 3, 4])
         self.assertEqual(out, [(3, 4, 400.0)])
@@ -4493,7 +4493,7 @@ class TestAnomalousDurations(unittest.TestCase):
         # anti-flicker (8s) si toccavano, e una durata di 8.0s veniva dichiarata
         # anomala mentre una di 8.1s no. Il pavimento è conosciuto: passandolo,
         # le due soglie non possono più contraddirsi.
-        from main import _find_anomalous_durations
+        from pipeline_verifica import _find_anomalous_durations
 
         # Durate reali della run: mediana 32.2s -> soglia breve 8.05s.
         durations = [13.8, 62.6, 39.7, 52.1, 32.2, 8.0, 15.6, 127.0, 141.1, 27.9, 8.1, 8.0, 8.0, 58.9, 222.2]
@@ -4514,7 +4514,7 @@ class TestAnomalousDurations(unittest.TestCase):
     def test_floor_exclusion_does_not_swallow_a_genuinely_short_slide(self):
         # Escludere il pavimento non deve nascondere una slide VERAMENTE breve:
         # una durata sotto il pavimento non è concessa, è un problema.
-        from main import _find_anomalous_durations
+        from pipeline_verifica import _find_anomalous_durations
 
         out = _find_anomalous_durations([100.0, 100.0, 100.0, 2.0], [1, 2, 3, 4], min_seconds=8.0)
         self.assertEqual(out, [(3, 4, 2.0)])
@@ -4539,7 +4539,7 @@ class TestAnomalousContentValidation(unittest.TestCase):
 
     @staticmethod
     def _validate(anomalous, durations, slide_ids, words_raw):
-        from main import _validate_anomalous_segments
+        from pipeline_verifica import _validate_anomalous_segments
 
         # `anomalous` resta in forma (slide, durata) per leggibilità: la
         # posizione si ricava cercando la slide nella sequenza mostrata.
@@ -4601,7 +4601,7 @@ class TestAnomalousContentValidation(unittest.TestCase):
         # era solo "la posizione sbagliata": produceva un falso "tutto regola"
         # su un allineamento errato, cioè nascondeva il difetto che il
         # guard-rail esiste per trovare.
-        from main import (
+        from pipeline_verifica import (
             _find_anomalous_durations,
             _validate_anomalous_segments,
         )
@@ -4647,7 +4647,7 @@ class TestAnomalousContentValidation(unittest.TestCase):
     def test_sync_report_lists_segments_and_verdicts(self):
         # Il report è l'artefatto verificabile: una voce per slide con
         # inizio/fine/durata e il verdetto dei soli segmenti anomali.
-        from main import _build_sync_report
+        from pipeline_verifica import _build_sync_report
 
         report = _build_sync_report(
             [100.0, 50.0, 150.0],
@@ -4672,7 +4672,7 @@ class TestAnomalousContentValidation(unittest.TestCase):
     def test_sync_report_carries_notes(self):
         # Le scelte della run (es. motore usato, segnale debole) devono restare
         # sull'artefatto: prima esistevano solo nei log e andavano perse.
-        from main import _build_sync_report
+        from pipeline_verifica import _build_sync_report
 
         report = _build_sync_report(
             [60.0, 40.0],
