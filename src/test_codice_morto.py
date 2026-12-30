@@ -287,6 +287,71 @@ def _funzioni_di_main_solo_test() -> list[tuple[str, int, str]]:
     return orfane
 
 
+def _reexport_morti_di_main(
+    sorgente_main: str, altri_testi: Sequence[str]
+) -> list[tuple[int, str, str]]:
+    """[(riga, modulo, nome)] dei ``from X import nome`` di main.py senza uso.
+
+    Un nome importato in main.py serve solo se qualcuno lo usa ATTRAVERSO main:
+    il corpo di main lo chiama, oppure altrove si scrive ``main.nome``,
+    ``from main import nome``, la stringa ``"main.nome"`` (mock.patch) o
+    ``patch.object(main, "nome")``. Gli alias ``... as _X_impl`` restano fuori:
+    sono il dettaglio interno degli shim.
+
+    Serve dopo le tappe di estrazione: il blocco di re-export ha
+    ``# noqa: F401`` e ruff non vede i nomi rimasti orfani, mentre
+    ``_funzioni_orfane`` li vede vivi perche' a nominarli e' il modulo nuovo.
+    """
+    albero = ast.parse(sorgente_main)
+    usati_in_main: set[str] = set()
+    for nodo in ast.walk(albero):
+        if isinstance(nodo, ast.Name):
+            usati_in_main.add(nodo.id)
+        elif isinstance(nodo, ast.Import):
+            for alias in nodo.names:
+                usati_in_main.add(alias.asname or alias.name.split(".")[0])
+    esterni: set[str] = set()
+    for testo in altri_testi:
+        try:
+            altro = ast.parse(testo)
+        except SyntaxError:
+            continue
+        for nodo in ast.walk(altro):
+            if (
+                isinstance(nodo, ast.Attribute)
+                and isinstance(nodo.value, ast.Name)
+                and nodo.value.id == "main"
+            ):
+                esterni.add(nodo.attr)
+            elif isinstance(nodo, ast.ImportFrom) and nodo.module == "main":
+                for alias in nodo.names:
+                    esterni.add(alias.name)
+            elif isinstance(nodo, ast.Constant) and isinstance(nodo.value, str):
+                if nodo.value.startswith("main."):
+                    esterni.add(nodo.value.split(".", 1)[1].split(".")[0])
+            elif (
+                isinstance(nodo, ast.Call)
+                and len(nodo.args) >= 2
+                and isinstance(nodo.args[0], ast.Name)
+                and nodo.args[0].id == "main"
+                and isinstance(nodo.args[1], ast.Constant)
+                and isinstance(nodo.args[1].value, str)
+            ):
+                esterni.add(nodo.args[1].value)
+    morti: list[tuple[int, str, str]] = []
+    for nodo in albero.body:
+        if not isinstance(nodo, ast.ImportFrom) or nodo.module in (None, "__future__"):
+            continue
+        for alias in nodo.names:
+            locale = alias.asname or alias.name
+            if locale.endswith("_impl"):
+                continue
+            if locale in usati_in_main or locale in esterni:
+                continue
+            morti.append((nodo.lineno, nodo.module, locale))
+    return morti
+
+
 # Globali ammessi a restare scritti-e-mai-letti: nome -> perche'. Vuoto oggi;
 # un'eccezione va motivata qui, non in un commento sparso nel modulo.
 GLOBALI_ESENTI: dict[str, str] = {}
@@ -740,6 +805,54 @@ class TestNessunoShimSoloTest(unittest.TestCase):
             citati = _nomi_citati((produzione,), includi_test=False)
             self.assertIn("usata_dal_prodotto", citati)
             self.assertNotIn("funzione_fantasma_solo_test", citati)
+
+
+class TestNessunReexportMorto(unittest.TestCase):
+    """I re-export di main.py servono solo se qualcuno li usa ATTRAVERSO main.
+
+    Le tappe di estrazione hanno lasciato in main.py nomi che nessuno chiama
+    piu' come ``main.X``: il modulo nuovo li usa direttamente e i test lo
+    importano direttamente. Ruff non li vede (il blocco di re-export ha
+    ``# noqa: F401``) e ``_funzioni_orfane`` nemmeno (in ``pipeline_*`` il
+    nome e' vivo). Qui si guarda l'unica cosa che conta: chi passa da main?
+    """
+
+    def test_ogni_reexport_di_main_e_usato_attraverso_main(self) -> None:
+        altri = [
+            path.read_text(encoding="utf-8", errors="replace")
+            for path in _sorgenti()
+            if path != SRC / "main.py"
+        ]
+        morti = _reexport_morti_di_main(
+            (SRC / "main.py").read_text(encoding="utf-8"), altri
+        )
+        dettaglio = ", ".join(f"L{riga} {modulo}:{nome}" for riga, modulo, nome in morti)
+        self.assertEqual(
+            morti,
+            [],
+            "nomi re-esportati in main.py che nessuno usa attraverso main: "
+            + dettaglio
+            + ". Si tolgono dall'import; il modulo nuovo resta la fonte.",
+        )
+
+    def test_il_rilevatore_trova_davvero(self) -> None:
+        finto_main = (
+            "from altrove import usato, morto, usato_da_test\n"
+            "from altrove import interno as _interno_impl\n"
+            "from altrove import anche_cosi, da_stringa\n"
+            "\n"
+            "\n"
+            "def f():\n"
+            "    return usato()\n"
+        )
+        test_finto = (
+            "import main\n"
+            "main.usato_da_test()\n"
+            "from main import anche_cosi\n"
+            'mock.patch("main.da_stringa")\n'
+        )
+        morti = _reexport_morti_di_main(finto_main, [test_finto])
+        self.assertEqual(morti, [(1, "altrove", "morto")])
 
 
 class TestAltroCodiceMorto(unittest.TestCase):

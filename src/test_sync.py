@@ -1697,7 +1697,7 @@ class TestThinSlideAdvice(unittest.TestCase):
     """Il rimedio per una slide troppo breve suggerisce l'ancora esplicita."""
 
     def test_advice_suggests_the_anchor(self):
-        from main import _thin_slide_advice
+        from pipeline_flow import _thin_slide_advice
 
         advice = _thin_slide_advice()
         self.assertIn("ancora esplicita", advice)
@@ -1713,28 +1713,28 @@ class TestMinAnchorCoverage(unittest.TestCase):
     """
 
     def test_run_06_10_sotto_soglia(self):
-        from main import _anchor_coverage_ok
+        from pipeline_flow import _anchor_coverage_ok
 
         self.assertFalse(_anchor_coverage_ok(4, 14, 0.5))
 
     def test_meta_transizioni_ok(self):
-        from main import _anchor_coverage_ok
+        from pipeline_flow import _anchor_coverage_ok
 
         self.assertTrue(_anchor_coverage_ok(7, 14, 0.5))
 
     def test_copertura_piena_ok(self):
-        from main import _anchor_coverage_ok
+        from pipeline_flow import _anchor_coverage_ok
 
         self.assertTrue(_anchor_coverage_ok(13, 14, 0.5))
 
     def test_soglia_zero_disattiva(self):
-        from main import _anchor_coverage_ok
+        from pipeline_flow import _anchor_coverage_ok
 
         self.assertTrue(_anchor_coverage_ok(0, 14, 0))
 
     def test_una_sola_slide_sempre_ok(self):
         # Nessuna transizione: copertura vacua, niente da ancorare.
-        from main import _anchor_coverage_ok
+        from pipeline_flow import _anchor_coverage_ok
 
         self.assertTrue(_anchor_coverage_ok(0, 1, 0.5))
 
@@ -2059,12 +2059,12 @@ class TestNotaTentativiDiRecupero(unittest.TestCase):
     """`_recovery_attempts_note`: l'avviso dice cosa è stato già provato."""
 
     def test_niente_tentato_nota_vuota(self):
-        from main import _recovery_attempts_note
+        from pipeline_flow import _recovery_attempts_note
 
         self.assertEqual(_recovery_attempts_note([], False), "")
 
     def test_ancore_recuperate_elencate(self):
-        from main import _recovery_attempts_note
+        from pipeline_flow import _recovery_attempts_note
 
         nota = _recovery_attempts_note([7, 10], False)
         self.assertIn("slide 7", nota)
@@ -2073,14 +2073,14 @@ class TestNotaTentativiDiRecupero(unittest.TestCase):
         self.assertNotIn("decodifica accurata", nota)
 
     def test_recupero_a_vuoto_dichiarato(self):
-        from main import _recovery_attempts_note
+        from pipeline_flow import _recovery_attempts_note
 
         nota = _recovery_attempts_note([], True)
         self.assertIn("nessuna ancora recuperata", nota)
         self.assertIn("decodifica accurata", nota)
 
     def test_entrambi_i_tentativi(self):
-        from main import _recovery_attempts_note
+        from pipeline_flow import _recovery_attempts_note
 
         nota = _recovery_attempts_note([3], True)
         self.assertIn("slide 3", nota)
@@ -6677,7 +6677,7 @@ class TestFlussoAssunto(unittest.TestCase):
             main._resolve_flow(self._args(require_flow=True), "una chiacchierata", None)
 
     def test_la_soglia_non_ferma_il_flusso_assunto(self):
-        from main import _coverage_gate_fails
+        from pipeline_flow import _coverage_gate_fails
 
         # Zero ancore su 14 transizioni: senza il fallback la soglia del 50%
         # fermerebbe la run sempre, cioe' il fallback non esisterebbe.

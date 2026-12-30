@@ -12,21 +12,38 @@ timeline.py              ← Ancore "slide N" + riconciliazione timeline
 semantic_sync.py         ← Sincronizzazione semantica (embeddings, DP, raffinamento confini)
 embedder.py              ← Interfaccia embedding (Protocol `Embedder`, backend fastembed)
 video.py                 ← Fase 4: Assemblaggio MP4 (1080p)
+hardware.py              ← Probe hardware (RAM, core, encoder ffmpeg) e scelta encoder
+machine_setup.py         ← Setup automatico della macchina (motore, encoder, thread, batch)
+boundary_snap.py         ← Aggancia i confini stimati a una pausa o a un confine di parola
+timeline_override.py     ← Correzioni manuali della timeline (--timeline-override, --fix-slide)
+video_riuso.py           ← Riuso del video già renderizzato se gli input non sono cambiati
+blocco_run.py            ← Blocco fra run concorrenti sulla stessa cartella
 pipeline_cache.py        ← Hash/caricamento/salvataggio cache (estratto da main)
 pipeline_report.py       ← Formattazione tempi + report (estratto da main)
 pipeline_progress.py     ← Avanzamento per fase, stima del tempo e checkpoint
 pipeline_slides.py       ← Testo delle slide, ancore spostate, pagine mai discusse (estratto da main)
 pipeline_floor.py        ← Pavimento anti-flicker: durate minime, referto del pavimento, numerazione stampata (estratto da main)
 pipeline_beam.py         ← Scelta del beam automatico e decisione A/B fra le trascrizioni (estratto da main)
+pipeline_flow.py         ← Flusso di sincronizzazione, copertura delle ancore, impronta delle zone e avvisi (estratto da main)
 pipeline_accessori.py    ← Sottotitoli, capitoli incorporati e foglio anteprime del video (estratto da main)
 pipeline_riepilogo.py    ← Riepilogo finale in parole semplici (cosa e' certo, cosa no, cosa ha deciso il programma)
 pipeline_verifica.py     ← Verifica del video, anteprime slide, durate anomale e report (estratto da main)
+pipeline_inputs.py       ← Ricerca di presentazione e audio nella cartella del progetto
+pipeline_review.py       ← `--review`: rilegge report e trascrizione e rigenera solo le anteprime
 sottotitoli.py           ← Sottotitoli `.srt` e capitoli `.capitoli.txt` dal lavoro già fatto
+anteprime.py             ← Foglio anteprime `<video>.anteprime.png`: tutte le slide in una griglia
 lezioni.py               ← `--elenca-lezioni`, elenco delle cartelle in `lezioni/` e indice `lezioni/index.html`
+lezioni_batch.py         ← `--tutte-le-lezioni`: esecuzione in blocco di tutte le lezioni
 riepilogo.py             ← `riepilogo.html` accanto al video (una pagina per lezione)
 tema.py                  ← Token dei temi (scuro, chiaro, contrasto) delle due pagine: unica fonte
 numeri_json.py           ← Lettura numerica sicura da JSON sporchi (numero_finito, intero_sicuro, float_sicuro)
 cache_maintenance.py     ← `--cache-du` / `--clean-cache` (peso e pulizia sicura)
+updates.py               ← Controllo aggiornamenti pacchetti al primo avvio (solo notifica)
+aggiornamenti.py         ← Aggiornamento dei pacchetti non pinnati (script standalone)
+pulizia_bat.py           ← Misura, conferma e pulizia di `strumenti/pulisci.bat` in un processo
+diagnostica.py           ← Pacchetto di diagnosi da inviare a chi assiste (senza contenuti)
+verifica_pc.py           ← `verifica_pc.bat`: questo PC può produrre un video?
+_debug_hardware.py       ← Debug end-to-end dell'adattamento hardware (usato da `controlli.py`)
 controlli.py             ← Verifica completa in un comando (CI + mypy 3 piattaforme + debug)
 test_sync.py             ← Suite di test unitari
 test_chunks.py           ← Test finestre temporali condivise
@@ -64,15 +81,14 @@ sync-video-architecture (in docs/) ← Diagramma architettura (generato con arch
 
 ### 🛠️ Sviluppo
 
-`main.py` resta grande (6.782 righe, 96 funzioni di modulo) perché tiene gli
-shim che iniettano `CACHE_DIR` nelle primitive di `pipeline_*`: misurato nel
-batch 110, ogni shim è chiamato dal flusso vero, quindi non è codice morto da
-togliere. Il batch 111 ha misurato anche il costo di un'estrazione: 41 delle 96
-funzioni sono referenziate dai test come `main.X`, per 150 riferimenti totali, e
-solo 7 sono un inoltro puro — spostare un blocco vuol dire riscrivere 150 punti
-e rompere il `from main import X` su cui i test si appoggiano. Meglio lasciarlo
-com'è e continuare a togliere ciò che è davvero morto (le cinque intestazioni
-vuote tolte nel batch 110).
+`main.py` tiene ancora gli **shim** che iniettano la `CACHE_DIR` del modulo nelle
+primitive di `pipeline_*` e i re-export dei nomi usati dal flusso vero. Le tappe
+di estrazione (P2) hanno spostato in `pipeline_*.py` i blocchi indipendenti (testo
+delle slide, pavimento, beam, accessori, riepilogo, verifica, flusso): i test
+importano i moduli nuovi e in `main.py` restano solo i nomi che qualcuno usa
+attraverso `main` (`main.X`, `from main import X`). `test_codice_morto.py` lo
+controlla, perché il `# noqa: F401` dei blocchi di re-export nasconderebbe a ruff
+i nomi rimasti orfani.
 
 I `.py` stanno tutti in `src/`. In radice restano solo `genera_video.bat`, il
 file che l'utente deve trovare e cliccare, e il prompt del podcast; gli altri `.bat` stanno in
@@ -90,7 +106,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2747 test)
+# Test (suite completa, unittest - 2749 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Suite veloce: salta i test che avviano davvero i launcher (piu' lenti)

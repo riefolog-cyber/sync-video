@@ -255,7 +255,7 @@ Questo README copre avvio rapido e uso quotidiano. Il resto e' in [`docs/`](.):
 | [`docs/struttura.md`](struttura.md) | Struttura progetto |
 | [`docs/funzionamento.md`](funzionamento.md) | Come funziona |
 | [`docs/troubleshooting.md`](troubleshooting.md) | Troubleshooting |
-| [`docs/PIANO_OTTIMIZZAZIONI.md`](PIANO_OTTIMIZZAZIONI.md) | Registro delle ottimizzazioni (batch 1→46: cosa è stato fatto e misurato) |
+| [`docs/PIANO_OTTIMIZZAZIONI.md`](PIANO_OTTIMIZZAZIONI.md) | Registro delle ottimizzazioni (batch 1→52: cosa è stato fatto e misurato) |
 
 | [`docs/sync-video-architecture.html`](sync-video-architecture.html) | Diagramma architettura |
 

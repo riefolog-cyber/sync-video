@@ -309,7 +309,6 @@ class TestShimMainCompatibile(_CacheTemp):
             "_clean_orphan_cache",
             "_save_final_timeline",
             "_save_sync_report",
-            "_format_time",
             "_print_timing",
             "_append_timing_history",
             "_slide_list_text",

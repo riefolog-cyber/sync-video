@@ -25,6 +25,7 @@ from typing import Any
 from unittest import mock
 
 import main
+import pipeline_flow
 from chunks import Word
 
 
@@ -126,13 +127,13 @@ class TestZoneCiecheNonRifatte(unittest.TestCase):
         parole_a: list[Word] = [{"word": "ciao", "start": 20.0}]
         parole_b: list[Word] = [{"word": "ciao", "start": 20.1}]
         self.assertNotEqual(
-            main._zone_hash(parole_a, 10.0, 30.0),
-            main._zone_hash(parole_b, 10.0, 30.0),
+            pipeline_flow._zone_hash(parole_a, 10.0, 30.0),
+            pipeline_flow._zone_hash(parole_b, 10.0, 30.0),
         )
         # Stessi limiti, stesse parole: la stessa zona.
         self.assertEqual(
-            main._zone_hash(parole_a, 10.0, 30.0),
-            main._zone_hash(parole_a, 10.0, 30.0),
+            pipeline_flow._zone_hash(parole_a, 10.0, 30.0),
+            pipeline_flow._zone_hash(parole_a, 10.0, 30.0),
         )
 
 

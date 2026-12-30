@@ -27,6 +27,7 @@ import cache_maintenance
 import config
 import main
 import pipeline_cache
+import pipeline_flow
 import timeline
 import updates
 from chunks import Word
@@ -127,7 +128,7 @@ class TestSemanticaEAb(unittest.TestCase):
                 list(parole), {2: 5.0, 4: 20.0}, 5, 100.0, Path("audio.mp3"), args, "slide-audio"
             )
         self.assertEqual(len(riuscita.tried), 1)
-        self.assertIn(main._zone_hash(list(parole), 5.0, 42.5), riuscita.tried)
+        self.assertIn(pipeline_flow._zone_hash(list(parole), 5.0, 42.5), riuscita.tried)
 
 
 class TestArtifactEReport(unittest.TestCase):
