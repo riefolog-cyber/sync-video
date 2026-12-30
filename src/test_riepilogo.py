@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from typing import ClassVar
+from typing import ClassVar, cast
 from unittest.mock import patch
 
 import riepilogo
@@ -1028,6 +1028,120 @@ class TestAutoEncoderSenzaAutoSetup(unittest.TestCase):
         args = SimpleNamespace(video_encoder="h264_qsv")
         self.assertEqual(main._risolvi_encoder_video(args), "h264_qsv")
         self.assertEqual(args.video_encoder, "h264_qsv")
+
+
+class TestDecisioniDellaRun(unittest.TestCase):
+    """La sezione «Decisioni della run»: scelte leggibili dal solo report.
+
+    Deve comparire solo se c'e' qualcosa da dire, non inventare voci e restare
+    coerente fra pagina HTML e riepilogo.json.
+    """
+
+    @staticmethod
+    def _decisioni(report: dict[str, object]) -> list[str]:
+        dati = riepilogo.riepilogo_json(report)
+        return cast("list[str]", dati.get("decisioni") or [])
+
+    def test_tutte_transizioni_ancorate(self) -> None:
+        report = _report(anchors={
+            "transitions": 2, "anchored": 2, "unanchored_slides": []
+        })
+        decisioni = self._decisioni(report)
+        self.assertTrue(decisioni)
+        self.assertIn("Tutte le 2 transizioni sono fissate", decisioni[0])
+        self.assertIn("nessun confine è stimato", decisioni[0])
+
+    def test_ancore_parziali_dicono_quante_sono_stimate(self) -> None:
+        report = _report(anchors={
+            "transitions": 3, "anchored": 1, "unanchored_slides": [2, 3]
+        })
+        decisioni = self._decisioni(report)
+        self.assertIn("1 transizioni su 3 sono fissate dagli annunci", decisioni[0])
+        self.assertIn("le altre 2 sono stimate", decisioni[0])
+
+    def test_nessuna_ancora(self) -> None:
+        report = _report(anchors={
+            "transitions": 2, "anchored": 0, "unanchored_slides": [2, 3]
+        })
+        decisioni = self._decisioni(report)
+        self.assertIn("Nessun annuncio", decisioni[0])
+        self.assertIn("motore embedding locale", decisioni[0])
+
+    def test_segnale_debole_e_flusso_assunto(self) -> None:
+        report = _report(
+            engine="embedding_weak_signal",
+            flow={"chosen": "sequenziale", "assumed": True},
+            anchors={"transitions": 2, "anchored": 0, "unanchored_slides": [2, 3]},
+        )
+        decisioni = self._decisioni(report)
+        self.assertTrue(any("segnale debole" in d for d in decisioni))
+        self.assertTrue(
+            any("Flusso di sincronizzazione assunto (sequenziale)" in d for d in decisioni)
+        )
+
+    def test_flusso_non_assunto_non_compara(self) -> None:
+        report = _report(
+            flow={"chosen": "ordinato", "assumed": False},
+            anchors={"transitions": 1, "anchored": 1, "unanchored_slides": []},
+        )
+        decisioni = self._decisioni(report)
+        self.assertFalse(any("Flusso" in d for d in decisioni))
+
+    def test_beam_accurato_da_cache_con_zone_recuperate(self) -> None:
+        report = _report(
+            beam={
+                "chosen": "accurate",
+                "accurate_from_cache": True,
+                "recovered_slides": [3, 5],
+                "zones_after_accurate": "non rifatte: la decodifica accurata copre l'audio intero",
+            },
+            trascrizione={"origine": "rifatta"},
+        )
+        decisioni = self._decisioni(report)
+        self.assertTrue(
+            any("decodifica accurata (beam alto), ripresa dalla cache" in d for d in decisioni)
+        )
+        self.assertTrue(any("Zone cieche recuperate" in d and "3, 5" in d for d in decisioni))
+        self.assertTrue(any("Zone cieche non rifatte" in d for d in decisioni))
+        self.assertFalse(any("Trascrizione rifatta" in d for d in decisioni))
+
+    def test_beam_greedy_dopo_confronto(self) -> None:
+        report = _report(beam={"chosen": "greedy"})
+        decisioni = self._decisioni(report)
+        self.assertTrue(any("decodifica veloce (greedy)" in d for d in decisioni))
+
+    def test_trascrizione_da_cache_e_override(self) -> None:
+        con_zone = _report(trascrizione={"origine": "cache_zone"})
+        da_cache = _report(trascrizione={"origine": "cache"})
+        rifatta = _report(trascrizione={"origine": "rifatta"})
+        self.assertTrue(any("zone ricucite" in d for d in self._decisioni(con_zone)))
+        self.assertTrue(any("ripresa dalla cache: nessuna decodifica" in d for d in self._decisioni(da_cache)))
+        self.assertTrue(any("rifatta in questa run" in d for d in self._decisioni(rifatta)))
+        override = _report(
+            fix_slide={"file": "override.json", "slides": [2, 4], "total": 2},
+            timeline_override={"file": "override.json", "moved": [{"slide": 2}], "over_anchors": []},
+        )
+        decisioni = self._decisioni(override)
+        self.assertTrue(any("--fix-slide applicate: slide 2, 4" in d for d in decisioni))
+        self.assertTrue(any("Timeline override applicato: 1 confini spostati a mano" in d for d in decisioni))
+
+    def test_pagina_ha_sezione_e_nav(self) -> None:
+        report = _report(
+            trascrizione={"origine": "cache"},
+            anchors={"transitions": 1, "anchored": 1, "unanchored_slides": []},
+        )
+        pagina = riepilogo_html(report, "video_finale.mp4")
+        self.assertIn('id="decisioni"', pagina)
+        self.assertIn("Decisioni della run", pagina)
+        self.assertIn('<a href="#decisioni">Decisioni</a>', pagina)
+        self.assertIn("Trascrizione ripresa dalla cache: nessuna decodifica.", pagina)
+
+    def test_report_vecchio_senza_note_non_ha_sezione(self) -> None:
+        report = _report(anchors={})
+        report.pop("notes", None)
+        pagina = riepilogo_html(report, "video_finale.mp4")
+        self.assertNotIn('id="decisioni"', pagina)
+        self.assertEqual(self._decisioni(report), [])
 
 
 if __name__ == "__main__":

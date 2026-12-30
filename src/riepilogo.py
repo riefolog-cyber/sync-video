@@ -528,6 +528,9 @@ section[id] { scroll-margin-top: 96px; }
 .dubbi .suggerimento { display: block; margin-top: 6px; padding: 6px 10px; border-left: 3px solid var(--accento2);
   color: var(--tenue); font-size: .87rem; line-height: 1.5;
   background: color-mix(in srgb, var(--pannello-alto) 60%, transparent); border-radius: 0 8px 8px 0; }
+.decisioni { margin: 0; padding-left: 22px; }
+.decisioni li { margin: 8px 0; }
+.decisioni li:last-child { margin-bottom: 0; }
 .tempi { list-style: none; margin: 0; padding: 0; display: grid; gap: 11px; }
 .tempi li { display: grid; grid-template-columns: minmax(90px, 128px) 1fr 64px; align-items: center; gap: 12px; }
 .tempi .traccia { height: 9px; border-radius: 999px; background: var(--bordo); overflow: hidden; }
@@ -656,6 +659,104 @@ section[id] { scroll-margin-top: 96px; }
   .tempo-svg a:focus rect { stroke: var(--accento); stroke-width: 3; }
 }
 """
+
+
+def _decisioni_della_run(
+    anchors: dict[str, Any],
+    notes: dict[str, Any],
+    transitions: int,
+    anchored: int,
+) -> list[str]:
+    """Le scelte fatte dalla run, in frasi brevi, lette dal solo report.
+
+    Risponde a "perche' questa timeline e' cosi'": confini annunciati o
+    stimati, flusso assunto, motore/fallback, beam e zone recuperate, cache
+    della trascrizione, override applicati. Niente dati inventati: ogni voce
+    compare solo se il report porta il dato corrispondente.
+    """
+    decisioni: list[str] = []
+    if transitions > 0:
+        if _tutte_ancorate(anchors):
+            decisioni.append(
+                f"Tutte le {transitions} transizioni sono fissate dagli annunci del "
+                "relatore: nessun confine è stimato dal contenuto."
+            )
+        elif anchored > 0:
+            mancanti = max(0, transitions - anchored)
+            decisioni.append(
+                f"{anchored} transizioni su {transitions} sono fissate dagli annunci; "
+                f"le altre {mancanti} sono stimate dal motore embedding locale."
+            )
+        else:
+            decisioni.append(
+                "Nessun annuncio «slide N»: tutti i confini sono stimati dal motore "
+                "embedding locale (offline)."
+            )
+    if notes.get("engine") == "embedding_weak_signal":
+        decisioni.append(
+            "Il motore embedding locale ha visto un segnale debole: i confini "
+            "stimati sono fragili."
+        )
+    flow = notes.get("flow")
+    if isinstance(flow, dict) and flow.get("assumed"):
+        scelto = str(flow.get("chosen") or "").strip()
+        decisioni.append(
+            "Flusso di sincronizzazione assunto"
+            + (f" ({scelto})" if scelto else "")
+            + ": nessun indizio esplicito nel testo."
+        )
+    beam = notes.get("beam")
+    beam_dict = beam if isinstance(beam, dict) else {}
+    scelta = str(beam_dict.get("chosen") or "").strip()
+    if scelta == "accurate":
+        da_cache = beam_dict.get("accurate_from_cache") is True
+        decisioni.append(
+            "Trascrizione scelta: decodifica accurata (beam alto)"
+            + (", ripresa dalla cache." if da_cache else ", rifatta in questa run.")
+        )
+    elif scelta == "greedy":
+        decisioni.append(
+            "Trascrizione scelta: decodifica veloce (greedy), dopo il confronto A/B."
+        )
+    recuperate = _lista_sicura(beam_dict.get("recovered_slides"))
+    if recuperate:
+        slides = ", ".join(str(_intero_sicuro(s)) for s in recuperate)
+        decisioni.append(
+            f"Zone cieche recuperate con la decodifica accurata: slide {slides}."
+        )
+    if beam_dict.get("zones_after_accurate"):
+        decisioni.append(
+            "Zone cieche non rifatte dopo la decodifica accurata: copre già "
+            "l'audio intero."
+        )
+    tr = notes.get("trascrizione")
+    if isinstance(tr, dict) and scelta != "accurate":
+        origine = str(tr.get("origine") or "")
+        if origine == "cache_zone":
+            decisioni.append(
+                "Trascrizione ripresa dalla cache con le zone ricucite: nessuna decodifica."
+            )
+        elif origine == "cache":
+            decisioni.append("Trascrizione ripresa dalla cache: nessuna decodifica.")
+        elif origine == "rifatta":
+            decisioni.append("Trascrizione rifatta in questa run.")
+    fix = notes.get("fix_slide")
+    if isinstance(fix, dict):
+        slide_fix = _lista_sicura(fix.get("slides"))
+        if slide_fix:
+            decisioni.append(
+                "Correzioni --fix-slide applicate: slide "
+                + ", ".join(str(_intero_sicuro(s)) for s in slide_fix)
+                + "."
+            )
+    override = notes.get("timeline_override")
+    if isinstance(override, dict):
+        mosse = _lista_sicura(override.get("moved"))
+        if mosse:
+            decisioni.append(
+                f"Timeline override applicato: {len(mosse)} confini spostati a mano."
+            )
+    return decisioni
 
 
 def _esc(valore: object) -> str:
@@ -1524,6 +1625,15 @@ def riepilogo_html(
             f'<ul class="chips">{voci}</ul></section>'
         )
 
+    decisioni = _decisioni_della_run(anchors, notes, transitions, anchored)
+    decisioni_html = ""
+    if decisioni:
+        voci_decisioni = "".join(f"<li>{_esc(d)}</li>" for d in decisioni)
+        decisioni_html = (
+            '<section id="decisioni" class="blocco"><h2>Decisioni della run</h2>'
+            f'<ul class="decisioni">{voci_decisioni}</ul></section>'
+        )
+
     sorgenti = report.get("sorgenti")
     pezzi: list[str] = []
     if condiviso:
@@ -1569,6 +1679,8 @@ def riepilogo_html(
     if salute:
         voci_nav.append(("salute", "Misurato"))
     voci_nav.append(("mano", "Da guardare"))
+    if decisioni:
+        voci_nav.append(("decisioni", "Decisioni"))
     if tempi:
         voci_nav.append(("tempi", "Tempi"))
     if correzioni:
@@ -1581,14 +1693,14 @@ def riepilogo_html(
         corpo_html = (
             '<section id="esito" class="blocco"><h2>Cosa fare</h2>'
             f'<p class="nota">{_esc(_cosa_fare(motivo))}</p></section>'
-            f"{dubbi_html}{tempi_html}{correzioni_html}"
+            f"{dubbi_html}{decisioni_html}{tempi_html}{correzioni_html}"
         )
     else:
         corpo_html = (
             f'<div class="kpi">{schede_html}</div>'
             '<div class="griglia">'
             f'<div class="colonna">{salute}{timeline}</div>'
-            f'<div class="colonna">{dubbi_html}{tempi_html}{correzioni_html}</div>'
+            f'<div class="colonna">{dubbi_html}{decisioni_html}{tempi_html}{correzioni_html}</div>'
             "</div>"
         )
 
@@ -1958,6 +2070,10 @@ def riepilogo_json(
         "da_guardare": [
             {"voce": _testo_semplice(riga), "suggerimento": _testo_semplice(sug)}
             for riga, sug in voci_da_guardare
+        ],
+        "decisioni": [
+            _testo_semplice(d)
+            for d in _decisioni_della_run(anchors, notes, transitions, anchored)
         ],
         "tempi": {
             nome: _float_sicuro(tempi[nome])

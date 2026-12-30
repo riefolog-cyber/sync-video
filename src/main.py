@@ -2565,6 +2565,10 @@ def _main_impl(argv: list | None = None) -> None:
         # contenuto non viene ritrascritta di nuovo (costa ~25s e dà lo stesso
         # risultato). Vengono dalla cache della trascrizione ricucita.
         _zones_tentate: list[str] = []
+        # Origine della trascrizione veloce, per la sezione "Decisioni della
+        # run" del riepilogo: cache, cache con zone ricucite, o rifatta ora.
+        _trascrizione_da_cache = False
+        _trascrizione_da_cache_zone = False
 
         if not args.no_cache:
             # La versione con le zone ricucite è strettamente migliore della
@@ -2598,6 +2602,8 @@ def _main_impl(argv: list | None = None) -> None:
                 # Fix A: recupera anche le parole raw dalla cache se presenti
                 if "words_raw" in cached:
                     words_raw = cached["words_raw"]
+                _trascrizione_da_cache = True
+                _trascrizione_da_cache_zone = bool(_from_gap_cache)
                 if _from_gap_cache:
                     log.info(
                         "2. [CACHE] Trascrizione con zone ricucite recuperata dalla cache: "
@@ -2700,6 +2706,15 @@ def _main_impl(argv: list | None = None) -> None:
         sync_notes: dict[str, object] = {}
         if _correzioni_nomi:
             sync_notes["correzioni_nomi"] = list(_correzioni_nomi)
+        sync_notes["trascrizione"] = {
+            "origine": (
+                "cache_zone"
+                if _trascrizione_da_cache_zone
+                else "cache"
+                if _trascrizione_da_cache
+                else "rifatta"
+            )
+        }
         # Il controllo sulla coda si fa PIU' avanti, dopo che la trascrizione
         # finale (beam accurato, zone ricucite) e' stata scelta: misurare il
         # primo greedy darebbe un falso allarme.
