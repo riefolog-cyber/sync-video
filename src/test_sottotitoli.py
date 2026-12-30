@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-import main
+import pipeline_accessori
 import sottotitoli
 from sottotitoli import (
     capitoli_da_segmenti,
@@ -257,7 +257,7 @@ class TestCapitoli(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             video = Path(tmp) / "video_finale.mp4"
             with self.assertLogs("slide2video", level="WARNING") as logs:
-                main._scrivi_file_accessori(
+                pipeline_accessori._scrivi_file_accessori(
                     video, [{"word": "Ciao", "start": 0.0}], [1, 2], [5.0, 5.0], ["A", "B"]
                 )
         self.assertIn("Capitoli (YouTube)", "\n".join(logs.output))
@@ -285,7 +285,7 @@ class TestFileAccessori(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             video = Path(tmp) / "video_finale.mp4"
             parole = [{"word": " Ciao", "start": 0.0, "end": 0.5}]
-            main._scrivi_file_accessori(video, parole, [1, 2], [30.0, 40.0], ["Apertura", "Tema"])
+            pipeline_accessori._scrivi_file_accessori(video, parole, [1, 2], [30.0, 40.0], ["Apertura", "Tema"])
             srt, capitoli = nomi_file_accessori(video)
             self.assertTrue(srt.exists())
             self.assertTrue(capitoli.exists())
@@ -298,10 +298,10 @@ class TestFileAccessori(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             video = Path(tmp) / "video_finale.mp4"
             with (
-                mock.patch.object(main, "atomic_write_text", side_effect=OSError("disco pieno")),
+                mock.patch.object(pipeline_accessori, "atomic_write_text", side_effect=OSError("disco pieno")),
                 self.assertLogs("slide2video", level="WARNING") as logs,
             ):
-                main._scrivi_file_accessori(
+                pipeline_accessori._scrivi_file_accessori(
                     video, [{"word": "Ciao", "start": 0.0}], [1], [10.0], ["Apertura"]
                 )
         self.assertIn("non scritti", "\n".join(logs.output))

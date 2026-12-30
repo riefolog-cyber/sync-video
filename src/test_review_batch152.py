@@ -269,21 +269,21 @@ class TestCapitoliRealiConFfprobe(unittest.TestCase):
 
 class TestCapitoliDalVideo(unittest.TestCase):
     def test_titoli_dalle_slide(self) -> None:
-        import main
+        import pipeline_accessori
 
-        capitoli = main._capitoli_dal_video([1, 2], [30.0, 40.0], ["Apertura", "Tema"])
+        capitoli = pipeline_accessori._capitoli_dal_video([1, 2], [30.0, 40.0], ["Apertura", "Tema"])
         self.assertEqual(
             capitoli, [(0.0, "Slide 1 — Apertura"), (30.0, "Slide 2 — Tema")]
         )
 
     def test_file_txt_e_capitoli_incorporati_coincidono(self) -> None:
-        import main
+        import pipeline_accessori
 
         with tempfile.TemporaryDirectory() as tmp:
             video = Path(tmp) / "v.mp4"
-            main._scrivi_file_accessori(video, [], [1, 2], [5.0, 5.0], ["A", "B"])
+            pipeline_accessori._scrivi_file_accessori(video, [], [1, 2], [5.0, 5.0], ["A", "B"])
             testo = (Path(tmp) / "v.capitoli.txt").read_text(encoding="utf-8")
-            capitoli = main._capitoli_dal_video([1, 2], [5.0, 5.0], ["A", "B"])
+            capitoli = pipeline_accessori._capitoli_dal_video([1, 2], [5.0, 5.0], ["A", "B"])
         self.assertEqual(testo, formatta_capitoli(capitoli))
         self.assertTrue(capitoli_ffmetadata(capitoli, 10.0).startswith(";FFMETADATA1"))
 

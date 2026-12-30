@@ -4,7 +4,7 @@
 Verifica:
 - `anteprime.foglio_anteprime` costruisce la griglia (colonne x righe), salta
   le slide illeggibili, rispetta `max_slide`, e non esplode con durate sporche;
-- `main._scrivi_foglio_anteprime` scrive il PNG accanto al video e un errore
+- `pipeline_accessori._scrivi_foglio_anteprime` scrive il PNG accanto al video e un errore
   resta un avviso (accessorio: mai fatale).
 """
 
@@ -18,7 +18,7 @@ from unittest import mock
 from PIL import Image
 
 import anteprime
-import main
+import pipeline_accessori
 
 
 def _slide(base: Path, nome: str, size: tuple[int, int] = (320, 180)) -> str:
@@ -97,7 +97,7 @@ class TestMainFoglioAnteprime(unittest.TestCase):
             video.write_bytes(b"v")
             slide = [_slide(base, "a.png"), _slide(base, "b.png")]
             with self.assertLogs("slide2video", level="INFO") as logs:
-                main._scrivi_foglio_anteprime(video, [1, 2], [10.0, 10.0], slide)
+                pipeline_accessori._scrivi_foglio_anteprime(video, [1, 2], [10.0, 10.0], slide)
             self.assertTrue((base / "video_finale.anteprime.png").is_file())
         self.assertIn("Foglio anteprime", "\n".join(str(r) for r in logs.output))
 
@@ -105,7 +105,7 @@ class TestMainFoglioAnteprime(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
             anteprime, "foglio_anteprime", side_effect=RuntimeError("disco pieno")
         ), self.assertLogs("slide2video", level="WARNING") as logs:
-            main._scrivi_foglio_anteprime(Path(tmp) / "v.mp4", [1], [1.0], ["a.png"])
+            pipeline_accessori._scrivi_foglio_anteprime(Path(tmp) / "v.mp4", [1], [1.0], ["a.png"])
         self.assertIn("non scritto", "\n".join(str(r) for r in logs.output))
 
 

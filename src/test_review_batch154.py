@@ -3,7 +3,7 @@
 
 Verifica:
 - `codice_lingua_sottotitoli` traduce `--lang` nel tag ISO 639-2 (``ita`` di
-  default) e `main._sottotitoli_dal_video` e' la stessa fonte del file `.srt`;
+  default) e `pipeline_accessori._sottotitoli_dal_video` e' la stessa fonte del file `.srt`;
 - l'impronta di riuso cambia se cambia il testo dei sottotitoli;
 - il comando ffmpeg riceve il file SRT come input, `-c:s mov_text` e il tag
   lingua, con l'indice giusto anche insieme ai capitoli;
@@ -21,7 +21,7 @@ import wave
 from pathlib import Path
 from unittest import mock
 
-import main
+import pipeline_accessori
 import video
 from sottotitoli import codice_lingua_sottotitoli, srt_da_parole
 from video_riuso import chiave_video
@@ -38,8 +38,8 @@ class TestCodiceLingua(unittest.TestCase):
         self.assertEqual(codice_lingua_sottotitoli("??"), "ita")
 
     def test_main_lingua_da_args(self) -> None:
-        self.assertEqual(main._lingua_sottotitoli("it"), "ita")
-        self.assertEqual(main._lingua_sottotitoli(None), "ita")
+        self.assertEqual(pipeline_accessori._lingua_sottotitoli("it"), "ita")
+        self.assertEqual(pipeline_accessori._lingua_sottotitoli(None), "ita")
 
 
 class TestSottotitoliDalVideo(unittest.TestCase):
@@ -49,10 +49,10 @@ class TestSottotitoliDalVideo(unittest.TestCase):
             {"word": " mondo", "start": 0.5, "end": 0.9},
         ]
         atteso = srt_da_parole(parole, durata=25.0)
-        self.assertEqual(main._sottotitoli_dal_video(parole, [10.0, 15.0]), atteso)
+        self.assertEqual(pipeline_accessori._sottotitoli_dal_video(parole, [10.0, 15.0]), atteso)
         with tempfile.TemporaryDirectory() as tmp:
             video_path = Path(tmp) / "v.mp4"
-            main._scrivi_file_accessori(video_path, parole, [1, 2], [10.0, 15.0], ["A", "B"])
+            pipeline_accessori._scrivi_file_accessori(video_path, parole, [1, 2], [10.0, 15.0], ["A", "B"])
             scritto = (Path(tmp) / "v.srt").read_text(encoding="utf-8")
         self.assertEqual(scritto, atteso)
 
