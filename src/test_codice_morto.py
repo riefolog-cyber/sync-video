@@ -173,24 +173,35 @@ def _chiamate_da_main() -> set[str]:
     return chiamati
 
 
+_CHIAMATE_NEI_TEST: dict[str, list[str]] | None = None
+
+
 def _citati_dai_test(nome: str) -> list[str]:
     """File di test che chiamano davvero il nome.
 
     Conta sia `nome(...)` sia `modulo.nome(...)`: gli oracoli si chiamano
     in tutti e due i modi e il primo controllo ne ignorava meta'.
+
+    Le chiamate dei test si raccolgono UNA volta in una mappa nome -> file:
+    la versione che ripercorreva tutti gli alberi per ogni oracolo costava
+    nove scansioni complete della suite.
     """
-    trovati: list[str] = []
-    for path in sorted(SRC.glob("test_*.py")):
-        albero = _albero(path)
-        for nodo in ast.walk(albero):
-            if not isinstance(nodo, ast.Call):
-                continue
-            func = nodo.func
-            chiamato = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
-            if chiamato == nome:
-                trovati.append(path.name)
-                break
-    return trovati
+    global _CHIAMATE_NEI_TEST
+    if _CHIAMATE_NEI_TEST is None:
+        mappa: dict[str, list[str]] = {}
+        for path in sorted(SRC.glob("test_*.py")):
+            nomi_chiamati: set[str] = set()
+            for nodo in ast.walk(_albero(path)):
+                if not isinstance(nodo, ast.Call):
+                    continue
+                func = nodo.func
+                chiamato = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+                if chiamato:
+                    nomi_chiamati.add(chiamato)
+            for nom in nomi_chiamati:
+                mappa.setdefault(nom, []).append(path.name)
+        _CHIAMATE_NEI_TEST = mappa
+    return list(_CHIAMATE_NEI_TEST.get(nome, []))
 
 
 def _sorgenti() -> list[Path]:
@@ -219,8 +230,28 @@ def _albero(path: Path) -> ast.Module:
     return albero
 
 
-_CACHE_CITATI: set[str] | None = None
-_CACHE_LETTI: set[str] | None = None
+_CACHE_NOMI_CITATI: dict[bool, set[str]] = {}
+_CACHE_LETTI: dict[bool, set[str]] = {}
+
+
+def _aggiungi_nomi_citati(albero: ast.Module, citati: set[str]) -> None:
+    """Aggiunge a ``citati`` identificatori, attributi, import e parole di stringa."""
+    for nodo in ast.walk(albero):
+        if isinstance(nodo, ast.Name):
+            citati.add(nodo.id)
+        elif isinstance(nodo, ast.Attribute):
+            citati.add(nodo.attr)
+        elif isinstance(nodo, ast.ImportFrom):
+            for alias in nodo.names:
+                # `from m import f as _f`: importarla e' gia' un uso di f,
+                # anche se poi la si chiama col nome locale.
+                citati.add(alias.name.split(".")[-1])
+                citati.add(alias.asname or alias.name.split(".")[-1])
+        elif isinstance(nodo, ast.Import):
+            for alias in nodo.names:
+                citati.add(alias.asname or alias.name.split(".")[0])
+        elif isinstance(nodo, ast.Constant) and isinstance(nodo.value, str):
+            citati.update(parola for parola in re.split(r"\W+", nodo.value) if parola)
 
 
 def _nomi_citati(extra: Sequence[Path] = (), *, includi_test: bool = True) -> set[str]:
@@ -240,32 +271,23 @@ def _nomi_citati(extra: Sequence[Path] = (), *, includi_test: bool = True) -> se
     nomina qualcuno" da "lo nomina il prodotto" (vedi
     ``_funzioni_di_main_solo_test``).
     """
-    global _CACHE_CITATI
-    if not extra and includi_test and _CACHE_CITATI is not None:
-        return _CACHE_CITATI
-    citati: set[str] = set()
-    for path in list(_sorgenti()) + list(extra):
+    base = _CACHE_NOMI_CITATI.get(includi_test)
+    if base is None:
+        base = set()
+        for path in _sorgenti():
+            if not includi_test and path.name.startswith("test_"):
+                continue
+            _aggiungi_nomi_citati(_albero(path), base)
+        _CACHE_NOMI_CITATI[includi_test] = base
+    if not extra:
+        return base
+    # I file ``extra`` sono quelli finti dei test: possono cambiare fra un
+    # test e l'altro, quindi si rileggono ogni volta sull'insieme in cache.
+    citati = set(base)
+    for path in extra:
         if not includi_test and path.name.startswith("test_"):
             continue
-        albero = _albero(path)
-        for nodo in ast.walk(albero):
-            if isinstance(nodo, ast.Name):
-                citati.add(nodo.id)
-            elif isinstance(nodo, ast.Attribute):
-                citati.add(nodo.attr)
-            elif isinstance(nodo, ast.ImportFrom):
-                for alias in nodo.names:
-                    # `from m import f as _f`: importarla e' gia' un uso di f,
-                    # anche se poi la si chiama col nome locale.
-                    citati.add(alias.name.split(".")[-1])
-                    citati.add(alias.asname or alias.name.split(".")[-1])
-            elif isinstance(nodo, ast.Import):
-                for alias in nodo.names:
-                    citati.add(alias.asname or alias.name.split(".")[0])
-            elif isinstance(nodo, ast.Constant) and isinstance(nodo.value, str):
-                citati.update(parola for parola in re.split(r"\W+", nodo.value) if parola)
-    if not extra and includi_test:
-        _CACHE_CITATI = citati
+        _aggiungi_nomi_citati(_albero(path), citati)
     return citati
 
 
@@ -452,6 +474,17 @@ def _percorsi_da_esaminare(percorsi: Sequence[Path] | None) -> list[Path]:
     return [p for p in _sorgenti() if not p.name.startswith("test_")]
 
 
+def _aggiungi_letture(albero: ast.Module, letti: set[str]) -> None:
+    """Aggiunge a ``letti`` i nomi caricati e i target di ``+=``."""
+    for nodo in ast.walk(albero):
+        if isinstance(nodo, ast.Name) and isinstance(nodo.ctx, ast.Load):
+            letti.add(nodo.id)
+        elif isinstance(nodo, ast.Attribute) and isinstance(nodo.ctx, ast.Load):
+            letti.add(nodo.attr)
+        elif isinstance(nodo, ast.AugAssign) and isinstance(nodo.target, ast.Name):
+            letti.add(nodo.target.id)
+
+
 def _letture(extra: Sequence[Path] = (), *, includi_test: bool = True) -> set[str]:
     """Nomi LETTI davvero: `X`, `modulo.X` e `X += 1`.
 
@@ -463,23 +496,21 @@ def _letture(extra: Sequence[Path] = (), *, includi_test: bool = True) -> set[st
     legge qualcuno" da "lo legge il prodotto" (vedi
     ``_globali_letti_solo_dai_test``).
     """
-    global _CACHE_LETTI
-    if not extra and includi_test and _CACHE_LETTI is not None:
-        return _CACHE_LETTI
-    letti: set[str] = set()
-    for path in list(_sorgenti()) + list(extra):
+    base = _CACHE_LETTI.get(includi_test)
+    if base is None:
+        base = set()
+        for path in _sorgenti():
+            if not includi_test and path.name.startswith("test_"):
+                continue
+            _aggiungi_letture(_albero(path), base)
+        _CACHE_LETTI[includi_test] = base
+    if not extra:
+        return base
+    letti = set(base)
+    for path in extra:
         if not includi_test and path.name.startswith("test_"):
             continue
-        albero = _albero(path)
-        for nodo in ast.walk(albero):
-            if isinstance(nodo, ast.Name) and isinstance(nodo.ctx, ast.Load):
-                letti.add(nodo.id)
-            elif isinstance(nodo, ast.Attribute) and isinstance(nodo.ctx, ast.Load):
-                letti.add(nodo.attr)
-            elif isinstance(nodo, ast.AugAssign) and isinstance(nodo.target, ast.Name):
-                letti.add(nodo.target.id)
-    if not extra and includi_test:
-        _CACHE_LETTI = letti
+        _aggiungi_letture(_albero(path), letti)
     return letti
 
 

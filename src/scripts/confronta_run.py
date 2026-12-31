@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -40,7 +41,7 @@ def _numero(valore: object) -> float | None:
     if isinstance(valore, bool) or not isinstance(valore, (int, float)):
         return None
     numero = float(valore)
-    return numero if numero == numero and abs(numero) != float("inf") else None
+    return numero if math.isfinite(numero) else None
 
 
 def _intero(valore: object) -> int | None:

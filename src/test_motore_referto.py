@@ -49,7 +49,7 @@ class TestMotoreReferto(unittest.TestCase):
         vero_import = builtins.__import__
 
         def import_(nome: str, *a: object, **k: object) -> object:
-            if nome.split(".")[0] == "openvino_genai" and not genai:
+            if nome.split(".", 1)[0] == "openvino_genai" and not genai:
                 raise ImportError("assente per test")
             return vero_import(nome, *a, **k)  # type: ignore[arg-type]
 

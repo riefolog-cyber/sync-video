@@ -139,5 +139,59 @@ class TestAnteprimeRiusate(unittest.TestCase):
         self.assertEqual(mini, {})
 
 
+class TestCacheAnteprime(unittest.TestCase):
+    """La cache ``anteprime_slide`` si valida campo per campo prima del riuso."""
+
+    DATO = "data:image/jpeg;base64,AAAA"
+
+    def _riusabili(self, dati: object) -> dict[str, tuple[int, int, str]]:
+        import pipeline_verifica
+
+        return pipeline_verifica._riusabili_da_cache(dati)
+
+    def test_cache_valida_diventa_riusabile(self) -> None:
+        dati = {"anteprime": {"1": self.DATO}, "fonti": {"1": [10, 20]}}
+        self.assertEqual(self._riusabili(dati), {"1": (10, 20, self.DATO)})
+
+    def test_cache_vecchia_senza_firme_ignorata(self) -> None:
+        self.assertEqual(self._riusabili({"anteprime": {"1": self.DATO}}), {})
+        self.assertEqual(self._riusabili({"fonti": {"1": [10, 20]}}), {})
+        self.assertEqual(self._riusabili([]), {})
+
+    def test_firma_o_dato_non_validi_esclusi(self) -> None:
+        dati = {
+            "anteprime": {
+                "1": "javascript:alert(1)",
+                "2": self.DATO,
+                "3": self.DATO,
+                "4": self.DATO,
+                "5": self.DATO,
+            },
+            "fonti": {
+                "1": [10, 20],
+                "2": [True, 20],
+                "3": [10],
+                "4": "10,20",
+                "5": [10, 20],
+            },
+        }
+        self.assertEqual(self._riusabili(dati), {"5": (10, 20, self.DATO)})
+
+
+class TestRiferimentiFrame(unittest.TestCase):
+    def test_slide_non_mostrate_ereditano_la_precedente(self) -> None:
+        import pipeline_verifica
+
+        # Prima slide mostrata la 3: gli indici 1, 2 e 4 (saltato) usano la 3;
+        # la 5 e' mostrata e chiude la lista.
+        riferimenti = pipeline_verifica._slide_files_per_verifica(
+            [3, 5], ["/tmp/terza.png", "/tmp/quinta.png"]
+        )
+        self.assertEqual(
+            riferimenti,
+            ["/tmp/terza.png"] * 4 + ["/tmp/quinta.png"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

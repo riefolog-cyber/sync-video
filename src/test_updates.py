@@ -218,8 +218,8 @@ class TestCheckUpdates(_TempCacheMixin, unittest.TestCase):
         self.cache_path.write_text(json.dumps({"ts": 0, "outdated": []}), encoding="utf-8")
         with mock.patch(
             "updates._latest_version_pypi",
-            side_effect=lambda p: {"numpy": "9.9.9", "tqdm": "1.0.0"}.get(p),
-        ), mock.patch("updates._installed_version", side_effect=lambda p: {"numpy": "1.0.0"}.get(p)):
+            side_effect={"numpy": "9.9.9", "tqdm": "1.0.0"}.get,
+        ), mock.patch("updates._installed_version", side_effect={"numpy": "1.0.0"}.get):
             result = updates.check_updates(ttl_hours=6)
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["name"], "numpy")

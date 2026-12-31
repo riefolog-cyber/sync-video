@@ -401,7 +401,7 @@ def main(argv: list[str] | None = None) -> int:
         shown_sims.append(float(sims[s - 1]))
 
     seg_sims = np.stack(raw_rows) if raw_rows else np.zeros((0, len(slide_texts)))
-    verdicts = segment_verdict(seg_sims, shown=[t["slide"] for t in tbl]) if len(tbl) else []
+    verdicts = segment_verdict(seg_sims, shown=[t["slide"] for t in tbl]) if tbl else []
 
     for i, (row, v) in enumerate(zip(tbl, verdicts, strict=True)):
         s, shown = row["slide"], row["shown"]
@@ -410,7 +410,7 @@ def main(argv: list[str] | None = None) -> int:
         order = int(v["rank"])
         if shown < 0.10:
             n_weak += 1
-            low_sim.append((s, shown, float(seg_sims[i].max() if len(tbl) else 0.0)))
+            low_sim.append((s, shown, float(seg_sims[i].max())))
         is_best = best_slide == s
         if is_best:
             n_best += 1

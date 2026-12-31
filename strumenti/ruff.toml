@@ -25,6 +25,12 @@ select = [
     "RET504", "RET505",
     "PERF401",
     "PLW2901",  # variabile di loop sovrascritta nel corpo
+    "PLW0108",  # lambda che avvolge solo una chiamata
+    "PLC1802",  # len(x) usato come condizione
+    "PLC0207",  # split con maxsplit mancante
+    "PLR0124",  # confronto di un nome con se stesso (tipico di un refuso)
+    "PLR1714",  # confronti ripetuti sulla stessa variabile
+    "PLR1730",  # if/assegnazione sostituibile con min/max
 ]
 # Le regole di complessità (PLR09xx) e l'import-outside-top-level (PLC0415,
 # volutamente usato in config.py per il bootstrap lazy) sono il backlog di

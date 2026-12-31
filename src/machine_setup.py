@@ -671,7 +671,7 @@ def _warn_ram_bassa(args: _TranscriberArgs) -> None:
 
     totale = ram_total_bytes()
     tier = memory_tier(totale)
-    if tier == "ignoto" or tier == "alto":
+    if tier in {"ignoto", "alto"}:
         return
 
     modello_embedding = str(getattr(args, "semantic_model", "") or DEFAULT_EMBEDDING_MODEL)

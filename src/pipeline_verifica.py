@@ -40,16 +40,16 @@ def _slide_files_per_verifica(
     if not mostrati:
         return list(slide_files_allineati)
     risultato: list[str] = []
+    primo = min(mostrati)
+    ultimo: int | None = None
     for numero in range(1, max(mostrati) + 1):
         if numero in mostrati:
             risultato.append(mostrati[numero])
+            ultimo = numero
             continue
         # Una slide non mostrata e' sostituita nel video dalla precedente
         # valida: usare la sua stessa PNG come riferimento non cambia il canvas.
-        precedenti = [s for s in mostrati if s < numero]
-        risultato.append(
-            mostrati[max(precedenti)] if precedenti else mostrati[min(mostrati)]
-        )
+        risultato.append(mostrati[ultimo if ultimo is not None else primo])
     return risultato
 
 
@@ -82,6 +82,37 @@ def _firme_slide(
         firme[str(int(numero))] = [int(info.st_size), int(info.st_mtime_ns)]
     return firme
 
+
+
+def _riusabili_da_cache(dati: object) -> dict[str, tuple[int, int, str]]:
+    """Anteprime riusabili lette dalla cache ``anteprime_slide``.
+
+    La cache e' un file su disco: ogni campo si valida prima di usarlo. Una
+    forma vecchia o corrotta (manca ``fonti``, firma non numerica, dato non
+    ``data:image/``) si ignora del tutto e si ricalcola, senza far fallire la
+    run. La firma e' ``(byte, mtime_ns)`` del file della slide.
+    """
+    if not isinstance(dati, Mapping):
+        return {}
+    mini = dati.get("anteprime")
+    fonti = dati.get("fonti")
+    if not isinstance(mini, Mapping) or not isinstance(fonti, Mapping):
+        return {}
+    riusabili: dict[str, tuple[int, int, str]] = {}
+    for chiave, firma in fonti.items():
+        dato = mini.get(chiave)
+        if (
+            isinstance(dato, str)
+            and dato.startswith("data:image/")
+            and isinstance(firma, list)
+            and len(firma) == 2
+            and all(
+                isinstance(valore, int) and not isinstance(valore, bool)
+                for valore in firma
+            )
+        ):
+            riusabili[str(chiave)] = (firma[0], firma[1], dato)
+    return riusabili
 
 
 def _anteprime_slide(

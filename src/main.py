@@ -296,6 +296,7 @@ from pipeline_verifica import (
     _firme_slide,
     _first_section_verdict,
     _repair_durations_from_frames,
+    _riusabili_da_cache,
     _slide_files_per_verifica,
     _validate_anomalous_segments,
 )
@@ -3786,26 +3787,12 @@ def _main_impl(argv: list | None = None) -> None:
         # calcolate per le slide il cui file non e' cambiato (stessa firma
         # byte+mtime): un rilancio con le stesse slide non ricodifica nulla.
         # La lettura della cache e' best-effort: un file vecchio o di un'altra
-        # forma ({"anteprime": ...} senza firme) si ignora e si ricalcola.
-        _riusabili: dict[str, tuple[int, int, str]] = {}
-        if not args.no_cache:
-            _cache_mini = _load_cache("anteprime_slide")
-            if isinstance(_cache_mini, dict):
-                _mini_prev = _cache_mini.get("anteprime")
-                _fonti_prev = _cache_mini.get("fonti")
-                if isinstance(_mini_prev, dict) and isinstance(_fonti_prev, dict):
-                    for _chiave, _firma in _fonti_prev.items():
-                        _dato = _mini_prev.get(_chiave)
-                        if (
-                            isinstance(_dato, str)
-                            and isinstance(_firma, list)
-                            and len(_firma) == 2
-                            and all(
-                                isinstance(_v, int) and not isinstance(_v, bool)
-                                for _v in _firma
-                            )
-                        ):
-                            _riusabili[str(_chiave)] = (_firma[0], _firma[1], _dato)
+        # forma si ignora e si ricalcola (vedi _riusabili_da_cache).
+        _riusabili = (
+            {}
+            if args.no_cache
+            else _riusabili_da_cache(_load_cache("anteprime_slide"))
+        )
         _anteprime = _anteprime_slide(slide_files, slide_ids, riusabili=_riusabili)
         _STATO_RUN.anteprime = _anteprime
         if _anteprime and not args.no_cache:

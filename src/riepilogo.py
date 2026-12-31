@@ -1429,8 +1429,7 @@ def _confronto_confini(report: dict[str, object], cache_dir: Path | None) -> str
         scarto = abs(inizio - vecchi[slide])
         if scarto >= 0.5:
             spostati += 1
-            if scarto > massimo:
-                massimo = scarto
+            massimo = max(massimo, scarto)
     pezzi: list[str] = []
     if spostati:
         pezzi.append(f"{spostati} confine/i spostato/i (max {massimo:.1f}s)")
