@@ -1917,13 +1917,14 @@ def _esegui_preview(
     log.info("\n" + "=" * 70)
     log.info(" [ANTEPRIMA TIMELINE]")
     log.info("=" * 70)
+    start = 0.0
     for i, dur in enumerate(durations):
-        start = sum(durations[:i])
         end = start + dur
         bar_len = 40
         filled = int(bar_len * dur / total_duration)
         bar = "█" * filled + "░" * (bar_len - filled)
         log.info("   Slide %2d: %6.1fs ─ %6.1fs (%6.1fs) %s", slide_ids[i], start, end, dur, bar)
+        start = end
     log.info("=" * 70)
     log.info("   Durata totale: %.1fs", total_duration)
     log.info(
@@ -4257,10 +4258,9 @@ def _main_impl(argv: list | None = None) -> None:
                 args.output_video, _review_items, CACHE_DIR / "review"
             )
             # _write_boundary_previews aggiunge la chiave "preview" agli stessi
-            # dict che sono nel report: riscrivere report e riepilogo e'
-            # obbligatorio, altrimenti --review e la pagina leggibile non
-            # vedrebbero le anteprime appena create.
-            _save_sync_report(sync_report)
+            # dict che sono nel report: il report viene riscritto subito dopo
+            # questo blocco, mentre il riepilogo va riscritto qui, altrimenti
+            # --review e la pagina leggibile non vedrebbero le anteprime.
             # La data NON puo' venire dall'mtime del video: su un rilancio il
             # vecchio e' ancora li' quando si scrive il riepilogo.
             scrivi_riepilogo(
