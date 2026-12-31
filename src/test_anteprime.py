@@ -36,6 +36,12 @@ class TestFoglioAnteprime(unittest.TestCase):
                 self.assertEqual(img.width, 128)
                 self.assertEqual(img.height, 48 + anteprime.ALTEZZA_DIDASCALIA)
 
+    def test_minuto_ignora_valori_non_finiti(self) -> None:
+        self.assertEqual(anteprime._minuto(float("inf")), "0:00")
+        self.assertEqual(anteprime._minuto(float("nan")), "0:00")
+        self.assertEqual(anteprime._minuto(-5), "0:00")
+        self.assertEqual(anteprime._minuto(90), "1:30")
+
     def test_slide_oltre_il_tetto_pixel_saltata(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

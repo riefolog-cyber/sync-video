@@ -29,7 +29,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 # Deve stare PRIMO: mette la radice del progetto nel sys.path.
 from _bootstrap import CODICE
@@ -37,6 +37,7 @@ from _bootstrap import CODICE
 sys.path.insert(0, str(CODICE))
 
 from config import CACHE_DIR
+from numeri_json import intero_sicuro, numero_finito
 from pipeline_report import format_time
 
 # La tabella in docs/verifica.md: le sei colonne che `riga` produce.
@@ -45,18 +46,28 @@ INTESTAZIONE = "| data |"
 
 def riga(report: dict[str, Any], data: str) -> str:
     """La riga markdown: data, slide, ancore, durata minima, fiducia, dubbi."""
-    segmenti = [s for s in cast("list[dict[str, Any]]", report.get("segments") or []) if isinstance(s, dict)]
-    anchors = cast("dict[str, Any]", report.get("anchors") or {})
+    segmenti_raw = report.get("segments")
+    segmenti = (
+        [s for s in segmenti_raw if isinstance(s, dict)]
+        if isinstance(segmenti_raw, list)
+        else []
+    )
+    anchors_raw = report.get("anchors")
+    anchors = anchors_raw if isinstance(anchors_raw, dict) else {}
 
-    durate = [float(s.get("duration") or 0.0) for s in segmenti]
+    durate: list[float] = []
+    for s in segmenti:
+        durata = numero_finito(s.get("duration"), stringhe=True)
+        durate.append(max(0.0, durata) if durata is not None else 0.0)
     minima = format_time(min(durate)) if durate else "?"
-    transitions = int(anchors.get("transitions") or 0)
-    anchored = int(anchors.get("anchored") or 0)
+    transitions = intero_sicuro(anchors.get("transitions"), stringhe=True)
+    anchored = intero_sicuro(anchors.get("anchored"), stringhe=True)
     ancore = f"{anchored}/{transitions}" if transitions else "0"
     # Stessa lettura della run: se ogni transizione e' annunciata i confini sono
     # misurati, altrimenti stimati.
     fiducia = "ALTO" if transitions and anchored >= transitions else "STIMATA"
-    dubbi = len(cast("list[Any]", anchors.get("mentions_off") or []))
+    menzioni = anchors.get("mentions_off")
+    dubbi = len(menzioni) if isinstance(menzioni, list) else 0
     return f"| {data} | {len(segmenti)} | {ancore} | {minima} | {fiducia} | {dubbi} |"
 
 

@@ -82,6 +82,29 @@ class TestRigaBaseline(unittest.TestCase):
             "| 31/12/2026 | 1 | 0 | 45s | STIMATA | 0 |",
         )
 
+    def test_riga_regge_report_sporco(self) -> None:
+        report = {
+            "segments": [
+                {"duration": "30"},
+                {"duration": float("inf")},
+                {"duration": "non un numero"},
+                "non un segmento",
+            ],
+            "anchors": {
+                "transitions": "2",
+                "anchored": "1",
+                "mentions_off": "non una lista",
+            },
+        }
+        self.assertEqual(
+            riga_baseline.riga(report, "31/12/2026"),
+            "| 31/12/2026 | 3 | 1/2 | 0s | STIMATA | 0 |",
+        )
+        self.assertEqual(
+            riga_baseline.riga({"segments": [], "anchors": "rotto"}, "31/12/2026"),
+            "| 31/12/2026 | 0 | 0 | ? | STIMATA | 0 |",
+        )
+
     def test_aggiorna_sostituisce_la_stessa_data(self) -> None:
         testo = (
             "| data | slide | ancore | durata minima | fiducia | dubbi |\n"

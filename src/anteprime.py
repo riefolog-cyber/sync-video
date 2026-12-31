@@ -35,6 +35,8 @@ def _minuto(secondi: float) -> str:
         valore = max(0.0, float(secondi))
     except (TypeError, ValueError, OverflowError):
         valore = 0.0
+    if not math.isfinite(valore):
+        valore = 0.0
     return f"{int(valore // 60)}:{int(valore % 60):02d}"
 
 
