@@ -212,6 +212,11 @@ class TestAnalysisSync(unittest.TestCase):
         elementi = [{"slide": 1}, {"slide": 5}, {"slide": "x"}, "non dict"]
         self.assertEqual(analysis_sync.slide_di_altro_deck(elementi, 4), [5])
         self.assertEqual(analysis_sync.slide_di_altro_deck(elementi, 5), [])
+        # Un booleano e' un intero in Python ma non e' un numero di slide.
+        self.assertEqual(analysis_sync.slide_di_altro_deck([{"slide": True}], 0), [])
+        self.assertEqual(
+            analysis_sync.slide_di_altro_deck([{"slide": float("inf")}], 4), []
+        )
 
 
 if __name__ == "__main__":

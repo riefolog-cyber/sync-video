@@ -77,9 +77,12 @@ def slide_di_altro_deck(elementi: list, n_slide: int) -> list[int]:
     for e in elementi:
         if not isinstance(e, dict) or "slide" not in e:
             continue
+        grezzo = e["slide"]
+        if isinstance(grezzo, bool):
+            continue
         try:
-            n = int(e["slide"])
-        except (TypeError, ValueError):
+            n = int(grezzo)
+        except (TypeError, ValueError, OverflowError):
             continue
         if not 1 <= n <= n_slide:
             fuori.append(n)
