@@ -11,7 +11,7 @@ from collections.abc import Collection, Sequence
 from typing import cast
 
 from config import log
-from numeri_json import intero_sicuro
+from numeri_json import float_sicuro, intero_sicuro, numero_finito
 from pipeline_floor import _floor_shortened, _floor_split, _starved_slides
 from pipeline_report import format_time as _format_time
 from pipeline_report import slide_list_text as _slide_list_text
@@ -826,9 +826,9 @@ def _quality_phrase(
                 "il programma non ha dovuto stimarli dal contenuto"
             )
         return "non lo sappiamo (misura non disponibile)"
-    avg_z = quality.get("avg_z")
-    min_z = float(quality.get("min_avg_z") or 0.0)
-    avg_sim = float(quality.get("avg_sim") or 0.0)
+    avg_z = numero_finito(quality.get("avg_z"), stringhe=True)
+    min_z = float_sicuro(quality.get("min_avg_z") or 0.0, 0.0, stringhe=True)
+    avg_sim = float_sicuro(quality.get("avg_sim") or 0.0, 0.0, stringhe=True)
     if weak:
         # Il verdetto "basso" NON nasce dal picco (che può essere alto, es. 0.75
         # su soglia 0.45) ma dal fatto che le slide sono confondibili tra loro:

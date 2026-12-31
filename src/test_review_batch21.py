@@ -14,7 +14,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from unittest import mock
 
 import config
@@ -379,6 +379,21 @@ class TestScriptELauncher(unittest.TestCase):
         self.assertIsNotNone(trovato)
         assert trovato is not None
         self.assertEqual(trovato.group(1), "0.836")
+
+    def test_quality_phrase_regge_valori_sporchi(self) -> None:
+        sporco = cast(
+            "dict[str, float]",
+            {"avg_z": "non numero", "min_avg_z": "x", "avg_sim": float("inf")},
+        )
+        frase = pipeline_riepilogo._quality_phrase(sporco, False)
+        self.assertIn("non lo sappiamo", frase)
+        numerico = cast(
+            "dict[str, float]", {"avg_z": "1.5", "min_avg_z": "0.45", "avg_sim": "0.8"}
+        )
+        frase = pipeline_riepilogo._quality_phrase(numerico, False)
+        self.assertIn("1.500", frase)
+        self.assertIn("0.450", frase)
+        self.assertIn("0.800", frase)
 
 
 if __name__ == "__main__":
