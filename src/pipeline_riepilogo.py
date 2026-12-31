@@ -137,21 +137,23 @@ def _estimated_boundary_facts(
     # Con --skip-slides lo stesso numero compare a piu' posizioni e ci sono
     # piu' voci di refine: la chiave e' l'INDICE del segmento, non il numero
     # della slide, altrimenti la seconda occorrenza copre la prima.
-    per_indice = {
-        int(cast(int, voce.get("indice"))): voce
-        for voce in refine
-        if isinstance(voce, dict) and voce.get("indice") is not None
-    }
-    # Le vecchie diagnostiche senza "indice" non indicizzano per posizione:
-    # restano senza indice e li' si usa il numero slide (comportamento storico).
-    per_slide = {
-        int(cast(int, voce.get("slide") or 0)): voce
-        for voce in refine
-        if isinstance(voce, dict)
+    per_indice: dict[int, dict[str, object]] = {}
+    per_slide: dict[int, dict[str, object]] = {}
+    for voce in refine:
+        if not isinstance(voce, dict):
+            continue
+        indice_raw = voce.get("indice")
+        if indice_raw is not None:
+            indice_n = intero_sicuro(indice_raw, -1, stringhe=True)
+            if indice_n >= 0:
+                per_indice[indice_n] = voce
+        # Le vecchie diagnostiche senza "indice" non indicizzano per posizione:
+        # restano senza indice e li' si usa il numero slide (comportamento storico).
         # Una diagnosi guidata dall'indice riguarda UNA occorrenza: non puo'
         # essere applicata alle altre con lo stesso numero di slide.
-        and (indici is None or voce.get("indice") is None)
-    }
+        if indici is None or indice_raw is None:
+            slide_n = intero_sicuro(voce.get("slide") or 0, 0, stringhe=True)
+            per_slide[slide_n] = voce
     mediana = _median_duration(durations)
     if mediana <= 0:
         return []
@@ -166,8 +168,8 @@ def _estimated_boundary_facts(
         # quella per numero slide, ma solo se appartiene ALLA STESSA slide:
         # con --skip-slides un numero puo' comparire piu' volte e l'indice
         # di un'altra occorrenza non puo' descrivere questo confine.
-        idx_voce = per_indice.get(int(indice)) if indice is not None else None
-        if idx_voce is not None and int(cast(int, idx_voce.get("slide") or 0)) != s:
+        idx_voce = per_indice.get(intero_sicuro(indice, -1)) if indice is not None else None
+        if idx_voce is not None and intero_sicuro(idx_voce.get("slide") or 0, 0, stringhe=True) != s:
             idx_voce = None
         voce = idx_voce or per_slide.get(s, {})
         decisione = str(voce.get("decision") or "")
@@ -550,7 +552,7 @@ def _log_plain_summary(
         ),
     )
     gia_dichiarati = {
-        int(cast(int, f.get("slide") or 0)) for f in fatti_stimati
+        intero_sicuro(f.get("slide") or 0, 0) for f in fatti_stimati
     }
     if _spoken_offset:
         certi.append(

@@ -6531,6 +6531,38 @@ class TestConfiniStimatiNonSostenuti(unittest.TestCase):
         self.assertIn("finestre di parlato vuote", testo)
         self.assertIn("non è annunciato a voce", testo)
 
+    def test_refine_con_indici_e_slide_sporchi_non_crasha(self):
+        from pipeline_riepilogo import _estimated_boundary_facts
+
+        refine = [
+            {
+                "slide": "x",
+                "indice": "abc",
+                "sigma": 0.5,
+                "decision": "tenuto: margine dentro il rumore",
+                "nested": True,
+            },
+            {
+                "slide": 2,
+                "sigma": 0.5,
+                "decision": "tenuto: margine dentro il rumore",
+            },
+            {
+                "slide": 3,
+                "indice": 2,
+                "sigma": 0.5,
+                "decision": "tenuto: margine dentro il rumore",
+            },
+        ]
+        fatti = _estimated_boundary_facts(
+            [100.0, 100.0, 100.0],
+            [1, 2, 3],
+            {2, 3},
+            refine,
+            indici=[0, 1, 2],
+        )
+        self.assertEqual([f["slide"] for f in fatti], [2, 3])
+
     def test_indice_misto_non_perde_le_decisioni_per_slide(self):
         from pipeline_riepilogo import _estimated_boundary_facts
 
