@@ -250,7 +250,11 @@ def _never_discussed_note(
     slide_texts: Sequence[str], words_raw: Sequence[Word], skip_slides: str | None
 ) -> list[tuple[int, float, str]]:
     """Pagine mai discusse con il titolo, saltando quelle gia' nascoste a video."""
-    salta = {int(x) for x in str(skip_slides or "").split(",") if x.strip().isdigit()}
+    salta = {
+        int(x.strip())
+        for x in str(skip_slides or "").split(",")
+        if x.strip().isascii() and x.strip().isdigit()
+    }
     fuori: list[tuple[int, float, str]] = []
     for pagina, sim in _never_discussed_slides(slide_texts, words_raw):
         if pagina in salta:

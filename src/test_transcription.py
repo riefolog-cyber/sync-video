@@ -985,7 +985,11 @@ class TestAccurateBeamEscalation(unittest.TestCase):
         m._save_cache(accurate, {"transcript": "accurata"})
         # Entrambe sono cache ATTIVE: cancellare l'accurata a fine run farebbe
         # ripagare una seconda trascrizione a ogni esecuzione.
-        self.assertEqual(m._clean_orphan_cache({"slides_x", greedy, accurate}), 0)
+        from pipeline_cache import clean_orphan_cache
+
+        self.assertEqual(
+            clean_orphan_cache({"slides_x", greedy, accurate}, cache_dir=m.CACHE_DIR), 0
+        )
         self.assertIsNotNone(m._load_cache(accurate))
 
 

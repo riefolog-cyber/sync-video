@@ -73,6 +73,16 @@ class TestApplicaSkipSlides(unittest.TestCase):
         self.assertEqual(ids, [1, 1, 3])
         self.assertEqual(files, ["s1.png", "s1.png", "s3.png"])
 
+    def test_token_cifre_unicode_non_valido(self) -> None:
+        # `str.isdigit()` accetta "²", ma int("²") solleva ValueError.
+        self.assertEqual(skip.insieme_skip("2,²,3"), {2, 3})
+        with self.assertLogs("slide2video", level="INFO") as logs:
+            ids, _, _, _ = self._call("2,²", {2})
+        testo = "\n".join(logs.output)
+        self.assertIn("Token non validi", testo)
+        self.assertIn("'²'", testo)
+        self.assertEqual(ids, [1, 1, 3])
+
     def test_senza_slide_saltate_non_cambia_nulla(self) -> None:
         report: dict[str, object] = {"segments": [{"slide": 99}]}
         ids, files, ver, out = self._call("99", set(), sync_report=report)

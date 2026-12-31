@@ -116,7 +116,7 @@ def _badge_esito(esito: str) -> str:
     """
     stato, _, numero = esito.partition(":")
     if stato == "video_pronto":
-        voci = int(numero) if numero.isdigit() else 0
+        voci = int(numero) if numero.isascii() and numero.isdigit() else 0
         if voci:
             testo, classe = f"{voci} da guardare", "no"
         else:

@@ -400,8 +400,10 @@ def _physical_cpus() -> int | None:
                 text=True,
                 timeout=10,
             ).stdout.strip()
-            if out.isdigit() and int(out) > 0:
-                return int(out)
+            if out.isascii() and out.isdigit():
+                numero = int(out)
+                if numero > 0:
+                    return numero
         except Exception:
             pass
     return None

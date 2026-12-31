@@ -14,7 +14,7 @@ import re
 from collections.abc import Mapping
 
 # Stessa forma che il generatore produce: JPEG (o PNG) in data URI base64.
-ANTEPRIMA_RE = re.compile(r"^data:image/(?:png|jpeg);base64,[A-Za-z0-9+/=]+$")
+ANTEPRIMA_RE = re.compile(r"data:image/(?:png|jpeg);base64,[A-Za-z0-9+/=]+")
 ANTEPRIMA_MAX_LEN = 200_000
 
 
@@ -23,7 +23,7 @@ def dato_anteprima_valido(dato: object) -> bool:
     return (
         isinstance(dato, str)
         and len(dato) <= ANTEPRIMA_MAX_LEN
-        and ANTEPRIMA_RE.match(dato) is not None
+        and ANTEPRIMA_RE.fullmatch(dato) is not None
     )
 
 
@@ -37,8 +37,11 @@ def anteprime_valide(valore: object) -> dict[int, str]:
             continue
         if isinstance(chiave, int):
             numero = chiave
-        elif isinstance(chiave, str) and chiave.strip().isdigit():
-            numero = int(chiave.strip())
+        elif isinstance(chiave, str):
+            testo = chiave.strip()
+            if not (testo.isascii() and testo.isdigit()):
+                continue
+            numero = int(testo)
         else:
             continue
         if numero <= 0:

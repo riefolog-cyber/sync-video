@@ -239,9 +239,6 @@ from pipeline_prefetch import (
     _primo_avvio_senza_materiali as _primo_avvio_senza_materiali_impl,
 )
 from pipeline_preparazione import (
-    PreparazioneInput,
-)
-from pipeline_preparazione import (
     prepara_input as _prepara_input_impl,
 )
 from pipeline_report import TempiPerFase
@@ -261,7 +258,7 @@ from pipeline_riepilogo import (
     _log_plain_summary,
     _warn_sync_uncertainty,
 )
-from pipeline_skip_slides import applica_skip_slides
+from pipeline_skip_slides import applica_skip_slides, insieme_skip
 from pipeline_slides import (
     _apply_slide_offset,
     _log_offset_targets,
@@ -358,17 +355,11 @@ from video import (
     frame_consistency_check,
 )
 
-
 # =====================================================================
 # SHIM CACHE (P2): i wrapper iniettano la CACHE_DIR di QUESTO modulo —
 # i test fanno `main.CACHE_DIR = tmpdir` e devono vedere il cambio
 # (gli alias puri puntavano a config.CACHE_DIR, che non cambia).
 # =====================================================================
-def _clean_orphan_cache(active_keys: set[str]) -> int:
-    """Wrapper shim: vedi pipeline_cache.clean_orphan_cache (inietta CACHE_DIR)."""
-    return _clean_orphan_cache_impl(active_keys, cache_dir=CACHE_DIR)
-
-
 
 def _save_final_timeline(
     timeline: dict[int, float],
@@ -385,7 +376,6 @@ def _save_final_timeline(
         # Il contratto dei chiamanti e' `except OSError`: un dato non valido
         # non deve sfuggire come crash.
         raise OSError(f"timeline non valida: {e}") from e
-
 
 
 def _save_sync_report(report: dict[str, object]) -> bool:
@@ -1419,10 +1409,9 @@ def _rigenera_accessori(output_path: str | Path, *, cache_dir: Path | None = Non
 
 
 # Corpi spostati in pipeline_cache.py / pipeline_report.py (re-export shim
-# sopra): _clean_orphan_cache, _save_final_timeline,
-# _save_sync_report, _file_hash, _load_cache, _save_cache,
-# _format_time, _print_timing, _append_timing_history, _slide_list_text.
-
+# sopra): _save_final_timeline, _save_sync_report, _file_hash, _load_cache,
+# _save_cache, _format_time, _print_timing, _append_timing_history,
+# _slide_list_text.
 
 
 def _print_timing(
@@ -1532,6 +1521,7 @@ def _frame_check_video(
 # =====================================================================
 # CACHE TRASCRIZIONE (chiavi e parametri in pipeline_trascrizione.py)
 # =====================================================================
+
 def _carica_o_trascrivi(
     args: Any,
     *,
@@ -1566,22 +1556,6 @@ def _carica_o_trascrivi(
         avviso_materiale_poco_denso=_avviso_materiale_poco_denso,
         transcript_params=_transcript_params,
     )
-
-
-def _recupera_parole_raw(
-    args: Any, audio_path: Path, words_raw: list[Word] | None
-) -> list[Word] | None:
-    """Wrapper shim: vedi pipeline_trascrizione_fase.recupera_parole_raw."""
-    return _recupera_parole_raw_impl(
-        args,
-        audio_path,
-        words_raw,
-        raw_transcript_path=raw_transcript_path,
-        parse_transcript_raw=_parse_transcript_raw,
-    )
-
-
-
 
 
 def _compare_transcript_alignment(
@@ -1720,6 +1694,7 @@ def _transcribe_with_accurate_beam(
 # =====================================================================
 # AUTO-DETECTION FLUSSO (corpo in pipeline_zone.py)
 # =====================================================================
+
 def _resolve_flow(
     args: Any, transcript: str, words: list[Word] | None
 ) -> tuple[str, bool]:
@@ -1734,43 +1709,6 @@ _BLOCCO_ATTESA_SECONDI = 900.0
 # Blocco della run corrente: per THREAD, non un global. Due main() concorrenti
 # nello stesso processo altrimenti sovrascrivevano il riferimento a vicenda.
 _STATO_RUN = threading.local()
-
-
-# =====================================================================
-# PREFETCH E PRIMO AVVIO (corpi in pipeline_prefetch.py)
-# =====================================================================
-def _primo_avvio_senza_materiali(
-    args: Any, *, manca_presentazione: bool, manca_audio: bool
-) -> None:
-    """Wrapper shim: vedi pipeline_prefetch._primo_avvio_senza_materiali
-    (inietta BASE_DIR e _prefetch_models)."""
-    return _primo_avvio_senza_materiali_impl(
-        args,
-        manca_presentazione=manca_presentazione,
-        manca_audio=manca_audio,
-        base_dir=BASE_DIR,
-        prefetch=_prefetch_models,
-    )
-
-
-def _prepara_input(args: Any) -> PreparazioneInput | None:
-    """Wrapper shim: vedi pipeline_preparazione.prepara_input.
-
-    Inietta BASE_DIR, CACHE_DIR e i riferimenti di main: i test che fanno
-    patch su main.* continuano a funzionare.
-    """
-    return _prepara_input_impl(
-        args,
-        base_dir=BASE_DIR,
-        cache_dir=CACHE_DIR,
-        find_presentation_file=find_presentation_file,
-        find_audio_file=find_audio_file,
-        convert_presentation_to_pdf=convert_presentation_to_pdf,
-        primo_avvio_senza_materiali=_primo_avvio_senza_materiali,
-        file_hash=_file_hash,
-        trascrizione_equivalente=partial(_trascrizione_equivalente_impl, cache_dir=CACHE_DIR),
-        clean_orphan_cache=_clean_orphan_cache,
-    )
 
 
 # =====================================================================
@@ -2436,7 +2374,22 @@ def _main_impl(argv: list | None = None) -> None:
             blocco_download.tenta(attesa_secondi=0)
 
     # --- Validazione input, conversione, hash e chiavi cache ---
-    preparazione = _prepara_input(args)
+    preparazione = _prepara_input_impl(
+        args,
+        base_dir=BASE_DIR,
+        cache_dir=CACHE_DIR,
+        find_presentation_file=find_presentation_file,
+        find_audio_file=find_audio_file,
+        convert_presentation_to_pdf=convert_presentation_to_pdf,
+        primo_avvio_senza_materiali=partial(
+            _primo_avvio_senza_materiali_impl,
+            base_dir=BASE_DIR,
+            prefetch=_prefetch_models,
+        ),
+        file_hash=_file_hash,
+        trascrizione_equivalente=partial(_trascrizione_equivalente_impl, cache_dir=CACHE_DIR),
+        clean_orphan_cache=partial(_clean_orphan_cache_impl, cache_dir=CACHE_DIR),
+    )
     if preparazione is None:
         return
     pdf_path = preparazione.pdf_path
@@ -2517,7 +2470,13 @@ def _main_impl(argv: list | None = None) -> None:
         # --- Recupero parole raw (serve a detection flusso + deterministica) ---
         # Se words_raw non è in cache, prova a leggerlo dal transcript RAW
         # nella cache (nome derivato dall'audio: vedi transcription.raw_transcript_path).
-        words_raw = _recupera_parole_raw(args, audio_path, words_raw)
+        words_raw = _recupera_parole_raw_impl(
+            args,
+            audio_path,
+            words_raw,
+            raw_transcript_path=raw_transcript_path,
+            parse_transcript_raw=_parse_transcript_raw,
+        )
 
         # --- Correzione nomi propri (Whisper li storpi sistematicamente: "sigmond
         # freud", "thomas mur", "mark chiuse"...). I nomi corretti sono indizi
@@ -3635,9 +3594,7 @@ def _main_impl(argv: list | None = None) -> None:
         # per cio' che apparira' nel video.
         skip_set: set[int] = set()
         if args.skip_slides:
-            skip_set = {
-                int(x) for x in args.skip_slides.split(",") if x.strip().isdigit()
-            }
+            skip_set = insieme_skip(args.skip_slides)
             skip_set &= set(range(1, total_slides + 1))
         if anomalous:
             coherent = sorted(
@@ -4236,7 +4193,7 @@ def _main_impl(argv: list | None = None) -> None:
             scrivi_riepilogo=_scrivi_riepilogo,
             scrivi_anteprime=_write_boundary_previews,
             salva_timeline=_save_final_timeline,
-            pulisci_cache=_clean_orphan_cache,
+            pulisci_cache=partial(_clean_orphan_cache_impl, cache_dir=CACHE_DIR),
             log_plain_summary=_log_plain_summary,
             segna_completata=pipeline_progress.run_completata,
         )

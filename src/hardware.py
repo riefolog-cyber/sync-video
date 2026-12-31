@@ -163,7 +163,7 @@ def ram_total_bytes() -> int | None:
                 timeout=_FFMPEG_TIMEOUT,
                 check=False,
             ).stdout.strip()
-            if out.isdigit():
+            if out.isascii() and out.isdigit():
                 return int(out) or None
         except Exception:
             return None

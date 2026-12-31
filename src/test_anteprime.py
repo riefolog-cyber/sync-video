@@ -177,6 +177,19 @@ class TestCacheAnteprime(unittest.TestCase):
         }
         self.assertEqual(self._riusabili(dati), {"5": (10, 20, self.DATO)})
 
+    def test_anteprime_valide_rifiuta_chiavi_unicode_e_newline(self) -> None:
+        from anteprime_cache import anteprime_valide
+
+        dati = {
+            "1": self.DATO,
+            " 2 ": self.DATO,
+            "²": self.DATO,
+            "3": self.DATO + "\n",
+            "-1": self.DATO,
+            "True": self.DATO,
+        }
+        self.assertEqual(anteprime_valide(dati), {1: self.DATO, 2: self.DATO})
+
 
 class TestRiferimentiFrame(unittest.TestCase):
     def test_slide_non_mostrate_ereditano_la_precedente(self) -> None:

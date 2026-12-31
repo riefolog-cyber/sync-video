@@ -79,6 +79,62 @@ class TestRigaBaseline(unittest.TestCase):
             "| 31/12/2026 | 1 | 0 | 45s | STIMATA | 0 |",
         )
 
+    def test_aggiorna_sostituisce_la_stessa_data(self) -> None:
+        testo = (
+            "| data | slide | ancore | durata minima | fiducia | dubbi |\n"
+            "|---|---|---|---|---|---|\n"
+            "| 30/12/2026 | 1 | 0 | 45s | STIMATA | 0 |\n"
+        )
+        nuova = "| 30/12/2026 | 2 | 1/1 | 30s | ALTO | 0 |"
+        risultato = riga_baseline.aggiorna(testo, nuova, "30/12/2026")
+        self.assertEqual(risultato.count("| 30/12/2026 |"), 1)
+        self.assertIn(nuova, risultato)
+
+    def test_aggiorna_aggiunge_in_fondo_senza_toccare_altre_tabelle(self) -> None:
+        testo = (
+            "| data | slide | ancore | durata minima | fiducia | dubbi |\n"
+            "|---|---|---|---|---|---|\n"
+            "| 30/12/2026 | 1 | 0 | 45s | STIMATA | 0 |\n\n"
+            "| altra | tabella |\n"
+        )
+        nuova = "| 31/12/2026 | 1 | 1/1 | 45s | ALTO | 0 |"
+        risultato = riga_baseline.aggiorna(testo, nuova, "31/12/2026")
+        righe = risultato.splitlines()
+        indice = righe.index(nuova)
+        self.assertEqual(righe[indice - 1].split("|")[1].strip(), "30/12/2026")
+        self.assertIn("| altra | tabella |", risultato)
+
+    def test_aggiorna_senza_tabella_solleva(self) -> None:
+        with self.assertRaises(ValueError):
+            riga_baseline.aggiorna("testo senza tabella", "| x |", "31/12/2026")
+
+    def test_ultima_e_confronto(self) -> None:
+        righe = [
+            "| data | slide | ancore | durata minima | fiducia | dubbi |",
+            "|---|---|---|---|---|---|",
+            "| 30/12/2026 | 1 | 0 | 45s | STIMATA | 0 |",
+            "| 31/12/2026 | 2 | 1/1 | 1h05m00s | ALTO | 1 |",
+        ]
+        vecchia = riga_baseline.ultima(righe)
+        assert vecchia is not None
+        self.assertEqual(vecchia[0], "31/12/2026")
+        differenze = riga_baseline.confronto(
+            vecchia, ["31/12/2026", "3", "1/1", "1m30s", "ALTO", "0"]
+        )
+        self.assertTrue(any("durata minima" in d and "-3810s" in d for d in differenze))
+        self.assertEqual(
+            riga_baseline.confronto(vecchia, vecchia), []
+        )
+
+
+class TestAnalysisSync(unittest.TestCase):
+    def test_slide_di_altro_deck(self) -> None:
+        import analysis_sync
+
+        elementi = [{"slide": 1}, {"slide": 5}, {"slide": "x"}, "non dict"]
+        self.assertEqual(analysis_sync.slide_di_altro_deck(elementi, 4), [5])
+        self.assertEqual(analysis_sync.slide_di_altro_deck(elementi, 5), [])
+
 
 if __name__ == "__main__":
     unittest.main()
