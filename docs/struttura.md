@@ -34,6 +34,7 @@ pipeline_riepilogo.py    ← Riepilogo finale in parole semplici (cosa e' certo,
 pipeline_verifica.py     ← Verifica del video, anteprime slide, durate anomale e report (estratto da main)
 pipeline_prefetch.py     ← Download anticipato modelli, primo avvio, chiave cache slide ed encoder video (estratto da main)
 pipeline_preparazione.py ← Validazione input, conversione PPT, hash e chiavi cache all'avvio (estratto da main)
+pipeline_skip_slides.py ← Filtro `--skip-slides`: slide sostituite, veredetti e segmenti aggiornati (estratto da main)
 pipeline_inputs.py       ← Ricerca di presentazione e audio nella cartella del progetto
 pipeline_review.py       ← `--review`: rilegge report e trascrizione e rigenera solo le anteprime
 sottotitoli.py           ← Sottotitoli `.srt` e capitoli `.capitoli.txt` dal lavoro già fatto
@@ -115,7 +116,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2796 test)
+# Test (suite completa, unittest - 2801 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Suite veloce: salta i test che avviano davvero i launcher (piu' lenti)

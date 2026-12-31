@@ -256,6 +256,7 @@ from pipeline_riepilogo import (
     _log_plain_summary,
     _warn_sync_uncertainty,
 )
+from pipeline_skip_slides import applica_skip_slides
 from pipeline_slides import (
     _apply_slide_offset,
     _log_offset_targets,
@@ -3840,54 +3841,17 @@ def _main_impl(argv: list | None = None) -> None:
         # loro segmenti il video mostra la slide precedente valida: l'audio
         # resta sincronizzato e il video mostra solo le slide coperte.
         if args.skip_slides:
-            token_slide = [x.strip() for x in args.skip_slides.split(",")]
-            non_validi = [x for x in token_slide if not x.isdigit()]
-            if non_validi:
-                # Prima venivano ignorati in silenzio: `--skip-slides 4,abc,9`
-                # applicava 4 e 9 senza dire niente, e chi aveva sbagliato a
-                # scrivere il numero credeva di aver saltato anche quell'altro.
-                log.warning(
-                    "   [Skip] Token non validi ignorati in --skip-slides: %s "
-                    "(attesi numeri di slide separati da virgole).",
-                    ", ".join(repr(x) for x in non_validi),
-                )
-            # `skip_set` e' gia' stato calcolato prima dei gate strict-sync.
-            if skip_set:
-                replaced: dict[int, int] = {}
-                posizioni_cambiate: set[int] = set()
-                for i, s in enumerate(slide_ids):
-                    if s not in skip_set:
-                        continue
-                    # Slide precedente valida (non saltata): l'ultima mostrata
-                    # prima di questa. Se non esiste (slide 1 saltata), la
-                    # successiva valida.
-                    prev = next((j for j in range(s - 1, 0, -1) if j not in skip_set), None)
-                    if prev is None:
-                        prev = next(
-                            (j for j in range(s + 1, total_slides + 1) if j not in skip_set),
-                            s,
-                        )
-                    slide_ids[i] = prev
-                    replaced[s] = prev
-                    posizioni_cambiate.add(i)
-                if replaced:
-                    # Riallinea i file immagine alla nuova sequenza (slide_files
-                    # è ancora la lista completa 1..N).
-                    slide_files = [slide_files[s - 1] for s in slide_ids]
-                    log.info(
-                        "   [Skip] Slide non mostrate: %s (segmenti mostrano la slide precedente valida).",
-                        ", ".join(f"{s}->{p}" for s, p in sorted(replaced.items())),
-                    )
-                if posizioni_cambiate:
-                    # L'artefatto deve descrivere il video che verrà generato:
-                    # qui la sequenza mostrata è cambiata, e un verdetto
-                    # calcolato sulla slide saltata non vale più per la
-                    # posizione che ora mostra la precedente.
-                    for pos in posizioni_cambiate:
-                        verdicts.pop(pos, None)
-                    sync_report["segments"] = _build_sync_report(
-                        durations, slide_ids, total_duration, verdicts
-                    )["segments"]
+            slide_files = applica_skip_slides(
+                args.skip_slides,
+                skip_set,
+                slide_ids,
+                slide_files,
+                total_slides,
+                durations,
+                total_duration,
+                verdicts,
+                sync_report,
+            )
 
         # Anteprime delle slide per la pagina: calcolate UNA volta (miniature
         # con tetto di peso), riusate da ogni scrittura del riepilogo di questa
