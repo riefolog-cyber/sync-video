@@ -45,9 +45,9 @@ def _import_a_livello_di_modulo(path: Path, modulo: str) -> list[int]:
             if (nodo.module or "").split(".")[0] == modulo:
                 righe.append(nodo.lineno)
         elif isinstance(nodo, ast.Import):
-            for alias in nodo.names:
-                if alias.name.split(".")[0] == modulo:
-                    righe.append(nodo.lineno)
+            righe.extend(
+                nodo.lineno for alias in nodo.names if alias.name.split(".")[0] == modulo
+            )
     return righe
 
 

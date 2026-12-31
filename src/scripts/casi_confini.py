@@ -147,11 +147,11 @@ def verifica_caso(caso: Caso) -> list[str]:
             problemi.append(
                 f"slide {slide}: ancora a {ottenute[slide]:.2f}s invece di {tempo:.2f}s"
             )
-    for slide in sorted(ottenute):
-        if slide not in attese:
-            problemi.append(
-                f"slide {slide}: ancora inattesa a {ottenute[slide]:.2f}s (non deve esistere)"
-            )
+    problemi.extend(
+        f"slide {slide}: ancora inattesa a {ottenute[slide]:.2f}s (non deve esistere)"
+        for slide in sorted(ottenute)
+        if slide not in attese
+    )
     return problemi
 
 

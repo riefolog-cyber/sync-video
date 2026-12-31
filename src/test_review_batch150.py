@@ -44,7 +44,7 @@ class TestTemaQuarzo(unittest.TestCase):
         pagina = riepilogo.riepilogo_html({}, "video_finale.mp4")
         self.assertRegex(
             pagina,
-            re.compile(r"h1 \{ font: 800 [^}]*ui-sans-serif", re.S),
+            re.compile(r"h1 \{ font: 800 [^}]*ui-sans-serif", re.DOTALL),
         )
 
 

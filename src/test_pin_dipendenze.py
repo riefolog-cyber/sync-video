@@ -38,7 +38,7 @@ def _riga_requirements(pacchetto: str) -> str:
     trovato = re.search(
         rf"^\s*{re.escape(pacchetto)}(?=\s|$|[=<>!~;\[])[^#\n]*",
         testo,
-        re.M | re.I,
+        re.MULTILINE | re.IGNORECASE,
     )
     if not trovato:
         raise AssertionError(f"{REQUIREMENTS.name}: manca {pacchetto}")

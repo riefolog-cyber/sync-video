@@ -2038,7 +2038,7 @@ def transcribe_with_whisper(
     # core FISICI: i fratelli SMT non danno throughput, solo context switch)
     # e' in config.auto_thread_budget; resta pero' esposto via
     # WHISPER_THREADS perche' il tetto nasce dalla misura su una sola CPU.
-    n_threads = cpu_threads if cpu_threads else DEFAULT_WHISPER_THREADS
+    n_threads = cpu_threads or DEFAULT_WHISPER_THREADS
     # Rete di sicurezza: se l'accelerazione richiesta fallisce alla COSTRUZIONE
     # del modello, si ripiega su CPU invece di far morire la pipeline. Il
     # fallimento qui e' istantaneo (nessuna decodifica e' iniziata), quindi il
@@ -2328,7 +2328,7 @@ def retranscribe_zone(
             if res.returncode != 0 or not clip.exists():
                 log.warning("   [Gap] Estrazione clip [%.1f-%.1f] fallita: proseguo senza recovery.", t0, t1)
                 return None
-            n_threads = cpu_threads if cpu_threads else DEFAULT_WHISPER_THREADS
+            n_threads = cpu_threads or DEFAULT_WHISPER_THREADS
             model = _zone_model(model_size, device, compute_type, n_threads)
             whisper_lang = _whisper_lang(language)
             segments, _ = model.transcribe(

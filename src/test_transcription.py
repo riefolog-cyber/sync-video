@@ -1316,16 +1316,16 @@ class TestBeamChoice(unittest.TestCase):
         # finirebbe in una sottocartella inesistente e la cache fallirebbe.
         import main as m
 
-        base = dict(
-            transcriber="whisper",
-            openvino_model_dir="",
-            openvino_device="CPU",
-            whisper_device="cpu",
-            whisper_compute_type="int8",
-            whisper_beam=1,
-            whisper_batch=8,
-            lang="ita",
-        )
+        base = {
+            "transcriber": "whisper",
+            "openvino_model_dir": "",
+            "openvino_device": "CPU",
+            "whisper_device": "cpu",
+            "whisper_compute_type": "int8",
+            "whisper_beam": 1,
+            "whisper_batch": 8,
+            "lang": "ita",
+        }
         for modello in (
             "Systran/faster-whisper-small",
             "C:\\modelli\\faster-whisper-large",

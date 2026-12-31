@@ -138,9 +138,11 @@ def _import_vietati() -> tuple[list[tuple[str, str]], int]:
             elif isinstance(nodo, ast.ImportFrom) and nodo.module and nodo.level == 0:
                 nomi = [nodo.module]
                 riga = nodo.lineno
-            for nome in nomi:
-                if nome.split(".")[0] in IMPORT_VIETATI:
-                    trovati.append((f"{path.name}:{riga}", nome))
+            trovati.extend(
+                (f"{path.name}:{riga}", nome)
+                for nome in nomi
+                if nome.split(".")[0] in IMPORT_VIETATI
+            )
     return trovati, esaminati
 
 
@@ -774,14 +776,16 @@ def _accessi_solo_windows(percorsi: Sequence[Path] | None = None) -> list[tuple[
                 and isinstance(nodo.value, ast.Name)
                 and nodo.value.id == "ctypes"
             ):
-                trovati.append((path.name, nodo.lineno, f"ctypes.{nodo.attr}"))
+                trovati.append((path.name, nodo.lineno, f"ctypes.{nodo.attr}"))  # noqa: PERF401 - una voce per nodo
         # Solo il livello di modulo: un import dentro una funzione o dentro un
         # `if os.name == "nt"` e' gia' guardato.
         for nodo in albero.body:
             if isinstance(nodo, ast.Import):
-                for alias in nodo.names:
-                    if alias.name in MODULI_SOLO_WINDOWS:
-                        trovati.append((path.name, nodo.lineno, f"import {alias.name}"))
+                trovati.extend(
+                    (path.name, nodo.lineno, f"import {alias.name}")
+                    for alias in nodo.names
+                    if alias.name in MODULI_SOLO_WINDOWS
+                )
             elif isinstance(nodo, ast.ImportFrom) and nodo.module in MODULI_SOLO_WINDOWS:
                 trovati.append((path.name, nodo.lineno, f"from {nodo.module} import ..."))
     return trovati

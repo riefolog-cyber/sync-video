@@ -1522,9 +1522,10 @@ class TestSlideAudioFlow(unittest.TestCase):
             "servizio", "o", "finisce",
         )
         passo = (116.0 - 100.5) / (len(frase) * 6 - 1)
-        words = []
-        for i in range(len(frase) * 6):
-            words.append({"word": frase[i % len(frase)], "start": 100.5 + i * passo})
+        words = [
+            {"word": frase[i % len(frase)], "start": 100.5 + i * passo}
+            for i in range(len(frase) * 6)
+        ]
         zone = repetition_loops(words)
         self.assertEqual(len(zone), 1)
         self.assertAlmostEqual(zone[0][0], 100.5)
@@ -1535,9 +1536,10 @@ class TestSlideAudioFlow(unittest.TestCase):
         from timeline import repetition_loops
 
         frase = ("e", "chiudiamo", "con", "questa", "parte", "del", "discorso", "qui")
-        words = []
-        for i in range(len(frase) * 5):
-            words.append({"word": frase[i % len(frase)], "start": 10.0 + i * 0.3})
+        words = [
+            {"word": frase[i % len(frase)], "start": 10.0 + i * 0.3}
+            for i in range(len(frase) * 5)
+        ]
         self.assertEqual(repetition_loops(words), [])
 
     def test_repetition_loops_parlato_scorrevole_niente_zone(self):

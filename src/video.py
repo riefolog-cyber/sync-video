@@ -101,8 +101,7 @@ def _resize_for_video(image_path: str, max_width: int, max_height: int) -> np.nd
                 Image.Resampling.LANCZOS,
             )
             log.debug("   Dimensioni rese pari: %dx%d", image.width, image.height)
-        arr = np.array(image)
-    return arr
+        return np.array(image)
 
 
 # =====================================================================
@@ -634,9 +633,9 @@ def _run_ffmpeg(cmd: list[str], total_duration: float) -> None:
     watcher = threading.Thread(target=_watchdog, name="ffmpeg-watchdog", daemon=True)
     watcher.start()
     try:
-        for line in proc.stdout:
+        for line_grezza in proc.stdout:
             last_output = time.monotonic()
-            line = line.strip()
+            line = line_grezza.strip()
             if line.startswith("out_time="):
                 try:
                     hh, mm, ss = line.split("=", 1)[1].split(":")

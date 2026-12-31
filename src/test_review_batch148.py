@@ -159,9 +159,8 @@ class TestRiquadroTempiChiuso(unittest.TestCase):
         righe: list[str] = []
         prefisso = "INFO:slide2video:"
         for record in logs.output:
-            for riga in str(record).splitlines():
-                if riga.startswith(prefisso):
-                    riga = riga[len(prefisso) :]
+            for riga_grezza in str(record).splitlines():
+                riga = riga_grezza.removeprefix(prefisso)
                 pulita = ui._ANSI.sub("", riga).lstrip("\n")
                 if pulita.startswith(("╔", "║", "╠", "╚")):
                     righe.append(pulita)
@@ -219,9 +218,8 @@ class TestBloccoInterruzione(unittest.TestCase):
         righe: list[str] = []
         prefisso = "ERROR:slide2video:"
         for record in logs.output:
-            for riga in str(record).splitlines():
-                if riga.startswith(prefisso):
-                    riga = riga[len(prefisso) :]
+            for riga_grezza in str(record).splitlines():
+                riga = riga_grezza.removeprefix(prefisso)
                 pulita = ui._ANSI.sub("", riga)
                 if pulita.startswith(("╔", "║", "╠", "╚")):
                     righe.append(pulita)

@@ -98,10 +98,10 @@ class TestSemanticaEAb(unittest.TestCase):
         self.assertTrue(trovato)
 
     def test_chiave_ab_include_beam_accurato(self) -> None:
-        base = dict(
-            semantic_model="e5", semantic_window=4.0, semantic_min_duration=3.0,
-            semantic_temperature=0.15, no_cache=False,
-        )
+        base = {
+            "semantic_model": "e5", "semantic_window": 4.0, "semantic_min_duration": 3.0,
+            "semantic_temperature": 0.15, "no_cache": False,
+        }
         a = SimpleNamespace(**base)
         con_chiave = main._beam_ab_cache_key("slide", "a" * 32, a)
         with mock.patch.object(pipeline_trascrizione, "DEFAULT_WHISPER_BEAM_ACCURATE", 9):

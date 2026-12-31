@@ -117,10 +117,10 @@ def _anteprime_slide(
         return {}
     fuori: dict[int, str] = {}
     usati = 0
-    for percorso, numero in zip(slide_files, slide_ids, strict=False):
+    for percorso, numero_slide in zip(slide_files, slide_ids, strict=False):
         if len(fuori) >= max_slide:
             break
-        numero = int(numero)
+        numero = int(numero_slide)
         try:
             info = Path(percorso).stat()
             firma: tuple[int, int] | None = (int(info.st_size), int(info.st_mtime_ns))

@@ -17,6 +17,14 @@ select = [
     "RUF",
     "BLE",
     "PIE",
+    # Pulizia e micro-ottimizzazioni sicure: mantenerle accese evita che
+    # tornino i pattern gia' sistemati (ternari ridondanti, else dopo return,
+    # alias di re, loop che diventano extend, dict/list comprehensions inutili).
+    "FURB110", "FURB167", "FURB188",
+    "C408", "C420",
+    "RET504", "RET505",
+    "PERF401",
+    "PLW2901",  # variabile di loop sovrascritta nel corpo
 ]
 # Le regole di complessità (PLR09xx) e l'import-outside-top-level (PLC0415,
 # volutamente usato in config.py per il bootstrap lazy) sono il backlog di

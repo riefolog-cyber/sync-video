@@ -99,7 +99,10 @@ controlla, perché il `# noqa: F401` dei blocchi di re-export nasconderebbe a ru
 i nomi rimasti orfani. Le fasi di `_main_impl` già estratte in funzioni a sé
 (`_fase_slide_ocr`, `_durata_audio_o_abort`, `_verifica_durata_output`,
 `_esegui_preview`) stanno in `main.py` e hanno i test di caratterizzazione in
-`test_main_fasi.py`.
+`test_main_fasi.py`; i blocchi indipendenti (preparazione input, fase
+trascrizione, filtro `--skip-slides`, correzioni manuali della timeline)
+vivono in `pipeline_preparazione.py`, `pipeline_trascrizione_fase.py`,
+`pipeline_skip_slides.py` e `pipeline_override.py`.
 
 I `.py` stanno tutti in `src/`. In radice restano solo `genera_video.bat`, il
 file che l'utente deve trovare e cliccare, e il prompt del podcast; gli altri `.bat` stanno in
@@ -117,7 +120,7 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2810 test)
+# Test (suite completa, unittest - 2811 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Suite veloce: salta i test che avviano davvero i launcher (piu' lenti)

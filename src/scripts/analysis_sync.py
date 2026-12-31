@@ -789,7 +789,7 @@ def main(argv: list[str] | None = None) -> int:
         f"(slide {int(segs[int(np.argmin(durs))]['slide'])}) | max {max(durs):.1f}s"
     )
     short = [(int(s["slide"]), round(s["end"] - s["start"], 1)) for s in segs if s["end"] - s["start"] < 15.0]
-    print(f"Segmenti corti (<15s): {short if short else 'nessuno'}")
+    print(f"Segmenti corti (<15s): {short or 'nessuno'}")
     print(f"Similarita media slide mostrata: {np.mean(shown_sims):.3f}")
     return 0
 

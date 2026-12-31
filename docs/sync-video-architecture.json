@@ -44,8 +44,8 @@
   ],
   "cards": [
     { "dot": "cyan", "title": "Fasi pipeline", "items": ["1 · OCR → 2 · Trascrizione → 3 · Sincronizzazione → 4 · Encoding", "Tempi per fase in .cache/timing_history.jsonl", "Con cache attiva: run successive ~3 min invece di ~5"] },
-    { "dot": "emerald", "title": "Sincronizzazione", "items": ["slide → podcast: ancore 'slide N' (anche a parole) + allineamento semantico 1:1", "flusso auto-rilevato: 'slide N' (slide-audio) o 'blocco successivo' (audio-slide)", "nessun segnale nel parlato: la run si interrompe (non sincronizzabile)", "Raffinamento confini a livello di parola (embedding locale)"] },
+    { "dot": "emerald", "title": "Sincronizzazione", "items": ["slide → podcast: ancore 'slide N' (anche a parole) + allineamento semantico 1:1", "flusso auto-rilevato: 'slide N' (slide-audio) o 'blocco successivo' (audio-slide)", "nessun segnale nel parlato: flusso assunto e timeline stimata (--require-flow per fermarsi)", "Raffinamento confini a livello di parola (embedding locale)", "Correzioni manuali: timeline_override.json e --fix-slide"] },
     { "dot": "rose", "title": "Scelta motore (hardware-aware)", "items": ["GPU Qualcomm/ARM (Adreno) → faster-whisper su CPU", "iGPU Intel → OpenVINO · GPU NVIDIA → CUDA", "Fallback automatico con motivazione esplicita (machine_setup)"] },
-    { "dot": "amber", "title": "Qualità e anti-flicker", "items": ["Segmenti corti sotto soglia assorbiti dal vicino", "Avvisi durata/squilibrio validati sul contenuto (OCR vs parlato)", "Verifica durata video: audio + 3s buffer"] }
+    { "dot": "amber", "title": "Qualità e anti-flicker", "items": ["Pavimento anti-flicker: slide corte allungate spostando i confini non ancorati", "Avvisi durata/squilibrio validati sul contenuto (OCR vs parlato)", "Verifica durata video: audio + 3s buffer"] }
   ]
 }

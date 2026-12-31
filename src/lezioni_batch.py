@@ -241,8 +241,10 @@ def esegui_tutte(
             # Le lezioni che non sono partite restano nella tabella: prima il
             # riepilogo diceva "1 lezione/i" dopo aver annunciato "2 da
             # eseguire", e la seconda spariva senza una parola.
-            for restante in voci[indice + 1 :]:
-                esiti.append(EsitoLezione(restante.nome, "errore", 0.0, "non eseguita (interrotto)"))
+            esiti.extend(
+                EsitoLezione(restante.nome, "errore", 0.0, "non eseguita (interrotto)")
+                for restante in voci[indice + 1 :]
+            )
             break
         except OSError as e:
             esiti.append(

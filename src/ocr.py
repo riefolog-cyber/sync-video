@@ -211,10 +211,12 @@ def _pptx_fallback_to_pdf(ppt_path: Path, pdf_path: Path) -> bool:
                     if t:
                         texts.append(t)
                 if shape.has_table:
-                    for row in shape.table.rows:
-                        for cell in row.cells:
-                            if cell.text.strip():
-                                texts.append(cell.text.strip())
+                    texts.extend(
+                        cell_text
+                        for row in shape.table.rows
+                        for cell in row.cells
+                        if (cell_text := cell.text.strip())
+                    )
                 # Immagini
                 if shape.shape_type == 13:  # picture
                     try:
@@ -887,7 +889,7 @@ def _ocr_single_slide(image_path: Path, lang: str | None, max_retries: int = 3) 
                 except (pt.TesseractError, OSError):
                     raw = ""
     clean = _normalizza(raw)
-    return clean if clean else _TESTO_NESSUN_TESTO
+    return clean or _TESTO_NESSUN_TESTO
 
 
 # Sotto questo numero di caratteri il testo digitale di una pagina non e' una

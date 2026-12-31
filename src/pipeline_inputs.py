@@ -150,7 +150,7 @@ def _parse_transcript_raw(raw_path: Path) -> list[Word] | None:
         if not math.isfinite(inizio):
             continue
         words.append({"word": m.group(1), "start": inizio})
-    return words if words else None
+    return words or None
 
 
 def _clean_directory(directory: Path, pattern: str) -> int:

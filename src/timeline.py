@@ -197,8 +197,7 @@ def extract_timeline_from_transcript(
 
     if flow == "audio-slide":
         return _extract_audio_slide_flow(words, total_slides, total_duration, window_seconds)
-    else:
-        return _extract_slide_audio_flow(words, total_slides, total_duration)
+    return _extract_slide_audio_flow(words, total_slides, total_duration)
 
 
 def extract_slide_anchors(
@@ -1695,9 +1694,7 @@ def filter_anchor_remaps(
         rejected.append((1, accepted.pop(1)))
     # Non rimappare UNA slide su slide PDF 1 (chiave slide!=1): 1 non è un
     # confine; rifiuta target==1 e collisioni (due parlate -> stessa PDF).
-    for s in list(accepted):
-        if accepted[s] == 1:
-            rejected.append((s, accepted.pop(s)))
+    rejected.extend((s, accepted.pop(s)) for s in list(accepted) if accepted[s] == 1)
     targets = [accepted.get(s, s) for s in anchors]
     if len(set(targets)) != len(targets):
         # collisione: rimuovi i rimappi non-identità per preservare conteggio

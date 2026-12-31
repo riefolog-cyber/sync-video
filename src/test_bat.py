@@ -22,6 +22,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from hardware import project_root
 
@@ -61,11 +62,36 @@ def _bat() -> list[Path]:
     return sorted(RADICE.glob("*.bat")) + sorted(STRUMENTI.glob("*.bat"))
 
 
+def _cartella_temporanea() -> tempfile.TemporaryDirectory[str]:
+    """Temporanea per i test che copiano `src/` in una cartella di prova.
+
+    In un run parziale (`python -m unittest test_bat` da `src/`) `tempfile`
+    puo' ripiegare sulla cwd, cioe' `src/`: copiare `src/` dentro una sua
+    sottocartella copierebbe la destinazione stessa, all'infinito. In quel
+    caso la prova sta nella radice del progetto (gia' coperta da `tmp*/`).
+    """
+    base = Path(tempfile.gettempdir()).resolve()
+    if base.is_relative_to(RADICE / "src"):
+        base = RADICE / "tmp-suite"
+        base.mkdir(parents=True, exist_ok=True)
+    return tempfile.TemporaryDirectory(dir=base)
+
+
 def _codice(testo: str) -> str:
     """Il .bat senza righe di commento (i nomi citati li' non contano)."""
     return "\n".join(
         riga for riga in testo.splitlines() if not RIGA_COMMENTO.match(riga)
     )
+
+
+class TestTemporaneoSicuro(unittest.TestCase):
+    def test_cartella_temporanea_fuori_da_src(self) -> None:
+        # Simula un run parziale: tempfile ripiega sulla cwd (src/).
+        with (
+            mock.patch.object(tempfile, "gettempdir", return_value=str(RADICE / "src")),
+            _cartella_temporanea() as tmp,
+        ):
+            self.assertFalse(Path(tmp).resolve().is_relative_to(RADICE / "src"))
 
 
 class TestDisposizione(unittest.TestCase):
@@ -344,7 +370,7 @@ class TestPulisciLezioni(unittest.TestCase):
         self,
     ) -> None:
         """Esegue davvero pulisci.bat in una copia temporanea del progetto."""
-        with tempfile.TemporaryDirectory() as tmp:
+        with _cartella_temporanea() as tmp:
             root = Path(tmp)
             ignora = shutil.ignore_patterns(
                 "__pycache__", "*.pyc", ".ruff_cache", ".mypy_cache"
@@ -484,7 +510,7 @@ class TestPulisciLezioni(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
     def test_esecuzione_pulisce_i_tmp_nella_cache_spostata(self) -> None:
         """Cache spostata da .env: i .tmp si rimuovono anche li', i modelli no."""
-        with tempfile.TemporaryDirectory() as tmp:
+        with _cartella_temporanea() as tmp:
             root = Path(tmp)
             ignora = shutil.ignore_patterns(
                 "__pycache__", "*.pyc", ".ruff_cache", ".mypy_cache"
@@ -535,7 +561,7 @@ class TestPulisciLezioni(unittest.TestCase):
     @SALTA_LAUNCHER
     @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
     def test_esecuzione_con_modelli_rimuove_i_pesi_ml(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _cartella_temporanea() as tmp:
             root = Path(tmp)
             ignora = shutil.ignore_patterns(
                 "__pycache__", "*.pyc", ".ruff_cache", ".mypy_cache"
@@ -587,7 +613,7 @@ class TestPulisciLezioni(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
     def test_esecuzione_in_cartella_con_spazi_e_accenti(self) -> None:
         """Il percorso del progetto puo' avere spazi e lettere accentate."""
-        with tempfile.TemporaryDirectory() as tmp:
+        with _cartella_temporanea() as tmp:
             root = Path(tmp) / "Sync Video \u00e0\u00e8"
             ignora = shutil.ignore_patterns(
                 "__pycache__", "*.pyc", ".ruff_cache", ".mypy_cache"
@@ -639,7 +665,7 @@ class TestPulisciLezioni(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
     def test_modelli_senza_forza_chiede_conferma(self) -> None:
         """--modelli senza --forza non cancella nulla finche' non dici si'."""
-        with tempfile.TemporaryDirectory() as tmp:
+        with _cartella_temporanea() as tmp:
             root = Path(tmp)
             ignora = shutil.ignore_patterns(
                 "__pycache__", "*.pyc", ".ruff_cache", ".mypy_cache"
@@ -701,7 +727,7 @@ class TestPulisciLezioni(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "pulisci.bat e' un launcher Windows")
     def test_conferma_da_stdin_in_cartella_con_spazi_e_accenti(self) -> None:
         """La conferma [S/n] funziona anche con spazi e accenti nel percorso."""
-        with tempfile.TemporaryDirectory() as tmp:
+        with _cartella_temporanea() as tmp:
             root = Path(tmp) / "Sync Video \u00e0\u00e8"
             ignora = shutil.ignore_patterns(
                 "__pycache__", "*.pyc", ".ruff_cache", ".mypy_cache"
@@ -777,7 +803,7 @@ class TestPulisciLezioni(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "i .bat sono launcher Windows")
     def test_genera_video_e_prova_in_cartella_con_spazi_e_accenti(self) -> None:
         """I launcher partono anche con spazi e accenti nel percorso."""
-        with tempfile.TemporaryDirectory() as tmp:
+        with _cartella_temporanea() as tmp:
             root = Path(tmp) / "Sync Video \u00e0\u00e8"
             ignora = shutil.ignore_patterns(
                 "__pycache__", "*.pyc", ".ruff_cache", ".mypy_cache"

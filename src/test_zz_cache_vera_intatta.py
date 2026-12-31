@@ -58,14 +58,13 @@ _FIRMA_RADICE = _firma(RADICE, _ESCLUSE | {".env"}, solo_file=True)
 
 
 def _differenze(prima: dict[str, tuple[int, int]], dopo: dict[str, tuple[int, int]]) -> list[str]:
-    righe: list[str] = []
-    for nome in sorted(set(prima) - set(dopo)):
-        righe.append(f"rimosso: {nome}")
-    for nome in sorted(set(dopo) - set(prima)):
-        righe.append(f"creato: {nome}")
-    for nome in sorted(set(prima) & set(dopo)):
-        if prima[nome] != dopo[nome]:
-            righe.append(f"modificato: {nome} ({prima[nome]} -> {dopo[nome]})")
+    righe = [f"rimosso: {nome}" for nome in sorted(set(prima) - set(dopo))]
+    righe.extend(f"creato: {nome}" for nome in sorted(set(dopo) - set(prima)))
+    righe.extend(
+        f"modificato: {nome} ({prima[nome]} -> {dopo[nome]})"
+        for nome in sorted(set(prima) & set(dopo))
+        if prima[nome] != dopo[nome]
+    )
     return righe
 
 

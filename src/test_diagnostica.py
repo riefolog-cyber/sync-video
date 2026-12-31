@@ -168,12 +168,12 @@ class TestStrutturaNelBundle(unittest.TestCase):
                 percorso.parent.mkdir(parents=True, exist_ok=True)
                 percorso.write_text("x", encoding="utf-8")
             stato = diagnostica._stato_struttura(radice)
-        self.assertEqual(stato, {relativo: True for relativo in diagnostica._STRUTTURA_ATTESA})
+        self.assertEqual(stato, dict.fromkeys(diagnostica._STRUTTURA_ATTESA, True))
 
     def test_cartella_vuota_tutti_assenti(self) -> None:
         with TemporaryDirectory() as tmp:
             stato = diagnostica._stato_struttura(Path(tmp))
-        self.assertEqual(stato, {relativo: False for relativo in diagnostica._STRUTTURA_ATTESA})
+        self.assertEqual(stato, dict.fromkeys(diagnostica._STRUTTURA_ATTESA, False))
 
 
 class TestOscuraHome(unittest.TestCase):

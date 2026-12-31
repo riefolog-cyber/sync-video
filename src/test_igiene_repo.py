@@ -119,9 +119,11 @@ class TestIgieneRepository(unittest.TestCase):
                 for etichetta, pattern in PATTERN.items():
                     if pattern.search(riga):
                         trovati.append(f"{nome}:{riga_numero} ({etichetta})")
-                for pattern in _percorsi_personali():
-                    if pattern.search(riga):
-                        trovati.append(f"{nome}:{riga_numero} (percorso di questa macchina)")
+                trovati.extend(
+                    f"{nome}:{riga_numero} (percorso di questa macchina)"
+                    for pattern in _percorsi_personali()
+                    if pattern.search(riga)
+                )
         self.assertEqual(trovati, [], "dati personali nel repository:\n" + "\n".join(trovati))
 
     def test_percorso_personale_singolo_doppio_e_con_slash(self) -> None:

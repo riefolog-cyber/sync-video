@@ -5474,8 +5474,9 @@
         <ul>
           <li>&bull; slide → podcast: ancore &#39;slide N&#39; (anche a parole) + allineamento semantico 1:1</li>
           <li>&bull; flusso auto-rilevato: &#39;slide N&#39; (slide-audio) o &#39;blocco successivo&#39; (audio-slide)</li>
-          <li>&bull; nessun segnale nel parlato: la run si interrompe (non sincronizzabile)</li>
+          <li>&bull; nessun segnale nel parlato: flusso assunto e timeline stimata (--require-flow per fermarsi)</li>
           <li>&bull; Raffinamento confini a livello di parola (embedding locale)</li>
+          <li>&bull; Correzioni manuali: timeline_override.json e --fix-slide</li>
         </ul>
       </div>
 
@@ -5497,7 +5498,7 @@
           <h3>Qualità e anti-flicker</h3>
         </div>
         <ul>
-          <li>&bull; Segmenti corti sotto soglia assorbiti dal vicino</li>
+          <li>&bull; Pavimento anti-flicker: slide corte allungate spostando i confini non ancorati</li>
           <li>&bull; Avvisi durata/squilibrio validati sul contenuto (OCR vs parlato)</li>
           <li>&bull; Verifica durata video: audio + 3s buffer</li>
         </ul>

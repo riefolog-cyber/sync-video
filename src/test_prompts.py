@@ -210,7 +210,7 @@ class TestBlocchiIncollabili(unittest.TestCase):
     def test_nessuna_grafica_markdown(self) -> None:
         # #, **, ═, ▸ non hanno senso in un campo di testo: arrivano al
         # modello come spazzatura.
-        grafica = re.compile(r"^#|\*\*|═|▸", re.M)
+        grafica = re.compile(r"^#|\*\*|═|▸", re.MULTILINE)
         offending = [
             f"{PROMPT.name}: {riga.strip()[:40]!r}"
             for riga in self.testo.splitlines()

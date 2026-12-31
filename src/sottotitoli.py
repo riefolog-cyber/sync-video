@@ -64,8 +64,9 @@ def _parole_pulite(words: Sequence[Mapping[str, Any]]) -> list[tuple[float, floa
         grezze.append((inizio, fine, testo))
     grezze.sort(key=lambda voce: voce[0])
     fuori: list[tuple[float, float, str]] = []
-    for i, (inizio, fine, testo) in enumerate(grezze):
+    for i, (inizio, fine_grezza, testo) in enumerate(grezze):
         prossimo = grezze[i + 1][0] if i + 1 < len(grezze) else None
+        fine = fine_grezza
         if fine is None or fine <= inizio:
             fine = prossimo if prossimo is not None and prossimo > inizio else inizio + 0.25
         if prossimo is not None and fine > prossimo:

@@ -1078,8 +1078,8 @@ class TestParitaPacchetti(unittest.TestCase):
 
         radice = Path(config.__file__).resolve().parent.parent
         nomi: set[str] = set()
-        for riga in (radice / "strumenti" / "requirements.txt").read_text(encoding="utf-8").splitlines():
-            riga = riga.split("#", 1)[0].strip()
+        for riga_grezza in (radice / "strumenti" / "requirements.txt").read_text(encoding="utf-8").splitlines():
+            riga = riga_grezza.split("#", 1)[0].strip()
             if riga:
                 nomi.add(Requirement(riga).name.lower())
         return nomi
