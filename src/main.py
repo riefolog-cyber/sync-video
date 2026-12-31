@@ -376,11 +376,9 @@ def _save_sync_report(report: dict[str, object]) -> bool:
     return scritto
 
 
-
 def _load_cache(key: str) -> dict | None:
     """Wrapper shim: vedi pipeline_cache.load_cache (inietta CACHE_DIR)."""
     return _load_cache_impl(key, cache_dir=CACHE_DIR)
-
 
 
 def _save_cache(key: str, data: dict) -> None:
@@ -1494,7 +1492,6 @@ def _frame_check_video(
 
 
 # (Corpi in pipeline_review, re-esportati sopra con gli import.)
-
 
 
 def _compare_transcript_alignment(
