@@ -819,7 +819,11 @@ class TestSpiegaTrascrizioneRifatta(unittest.TestCase):
         return self._main._transcript_cache_key(audio_hash, mock.MagicMock(**base))
 
     def _spiega(self, chiave, audio_hash="a" * 32):
-        return self._main._spiega_trascrizione_rifatta(chiave, audio_hash)
+        from pipeline_trascrizione import _spiega_trascrizione_rifatta
+
+        return _spiega_trascrizione_rifatta(
+            chiave, audio_hash, cache_dir=self._main.CACHE_DIR
+        )
 
     def test_stesso_audio_parametri_diversi_nominati(self):
         in_cache = self._chiave(whisper_batch=16)

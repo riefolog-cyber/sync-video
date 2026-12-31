@@ -146,7 +146,7 @@ class TestPrefetchEStorico(unittest.TestCase):
             self.assertAlmostEqual(dato["verify"], 12.3, places=1)
 
     def test_preview_dichiara_video_non_creato(self) -> None:
-        testo = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
+        testo = (ROOT / "src" / "pipeline_finale.py").read_text(encoding="utf-8")
         # Il riepilogo di --preview passa dry_run=True anche se args.dry_run
         # e' False: il controllo statico evita una pipeline pesante nel test.
         # La chiamata ora passa anche `data=` esplicita: il controllo deve

@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "versione": "golden-1",
+  "stato": "video_pronto",
+  "motivo": "",
+  "dry_run": false,
+  "verdetto": "Tutto verificato: nessun confine da controllare a mano. 1 su 1 misurati a voce.",
+  "pagine": 2,
+  "parlato_sec": 40.0,
+  "durata_media_sec": 20.0,
+  "pagina_piu_breve": {
+    "slide": 1,
+    "durata_sec": 12.5
+  },
+  "ancore": {
+    "transizioni": 1,
+    "misurate": 1,
+    "senza_annuncio": []
+  },
+  "segmenti": [
+    {
+      "slide": 1,
+      "inizio_sec": 0.0,
+      "fine_sec": 12.5,
+      "durata_sec": 12.5,
+      "verdetto": "ok"
+    },
+    {
+      "slide": 2,
+      "inizio_sec": 12.5,
+      "fine_sec": 40.0,
+      "durata_sec": 27.5,
+      "verdetto": "ok"
+    }
+  ],
+  "da_guardare": [
+    {
+      "voce": "Niente: tutti i confini sono quelli annunciati a voce.",
+      "suggerimento": ""
+    }
+  ],
+  "decisioni": [
+    "Tutte le 1 transizioni sono fissate dagli annunci del relatore: nessun confine è stimato dal contenuto."
+  ],
+  "tempi": {
+    "ocr": 10.0,
+    "trascrizione": 5.0
+  },
+  "verifica_video": {
+    "controllati": 2,
+    "coerenti": 2,
+    "disallineati": 0
+  },
+  "correzioni_nomi": [],
+  "confronto_precedente": ""
+}

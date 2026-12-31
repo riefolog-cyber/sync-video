@@ -40,6 +40,8 @@ pipeline_inputs.py       ← Ricerca di presentazione e audio nella cartella del
 pipeline_review.py       ← `--review`: rilegge report e trascrizione e rigenera solo le anteprime
 sottotitoli.py           ← Sottotitoli `.srt` e capitoli `.capitoli.txt` dal lavoro già fatto
 anteprime.py             ← Foglio anteprime `<video>.anteprime.png`: tutte le slide in una griglia
+anteprime_cache.py       ← Validatore unico delle anteprime (data URI): usato da main, verifica e riepilogo
+pipeline_finale.py       ← Chiusura della run: anteprima timeline, dry-run e finalizzazione (estratto da main)
 lezioni.py               ← `--elenca-lezioni`, elenco delle cartelle in `lezioni/` e indice `lezioni/index.html`
 lezioni_batch.py         ← `--tutte-le-lezioni`: esecuzione in blocco di tutte le lezioni
 riepilogo.py             ← `riepilogo.html` accanto al video (una pagina per lezione)
@@ -60,7 +62,7 @@ test_integration.py      ← Test di integrazione
 test_end_to_end_minimo.py ← La pipeline intera su materiale vero (lento: run notturna)
 test_fixtures/           ← Materiale minimo per il test end-to-end (voce di 33s)
 aiuti_test.py            ← Helper dei test (Tesseract come lo trova il programma)
-src/scripts/             ← Script eseguibili (A/B fastembed, controllo modello, analisi, confronto fra due run)
+src/scripts/             ← Script eseguibili (A/B fastembed, controllo modello, analisi, confronto fra due run, benchmark fasi)
 genera_video.bat         ← Launcher 1-click
 PROMPT_PRESENTAZIONE (PREDEFINITO).md ← Prompt NotebookLM (presentazione → podcast):
                            in radice perche' si apre a ogni nuovo podcast
@@ -120,16 +122,16 @@ Comandi verificati per chi modifica il codice:
 # Verifica completa in un colpo: CI + mypy 3 piattaforme + debug hardware
 python src/controlli.py
 
-# Test (suite completa, unittest - 2815 test)
+# Test (suite completa, unittest - 2832 test)
 python -m unittest discover -s src -p "test_*.py"
 
 # Suite veloce: salta i test che avviano davvero i launcher (piu' lenti)
 SYNC_VIDEO_FAST=1 python -m unittest discover -s src -p "test_*.py"
 
-# Copertura dei test (informativa, senza soglia: dice dove i test non arrivano;
-# il job notturno della CI lo pubblica ogni notte)
+# Copertura dei test (soglia 80%: dice dove i test non arrivano e fallisce
+# sotto soglia; il job notturno della CI la verifica ogni notte)
 python -m coverage run --source=src -m unittest discover -s src -p "test_*.py"
-python -m coverage report --show-missing --skip-covered
+python -m coverage report --show-missing --skip-covered --fail-under=80
 
 # Type-check (mypy: codice di produzione e test, tranne la deny-list in
 # strumenti/mypy.ini; warn_unused_ignores: un `type: ignore` inutile e' un
@@ -142,6 +144,17 @@ python -m ruff check --config strumenti/ruff.toml .
 # Lint + autofix
 python -m ruff check --config strumenti/ruff.toml . --fix
 ```
+
+Strumenti manuali e script di supporto:
+
+| File | A cosa serve |
+|---|---|
+| `src/scripts/analysis_sync.py` | Verifica post-run del video: allineamento audio/video, confini e contratto del report |
+| `src/scripts/riga_baseline.py` | Stampa o scrive la riga della tabella delle baseline dalla run appena fatta; confronta l'ultima run con la tabella |
+| `src/_debug_hardware.py` | Debug end-to-end dell'adattamento hardware; usato da `controlli.py` e dalla CI |
+| `src/scripts/prova_materiale_reale.py` | Prova sul materiale reale: confronta la timeline con il riferimento golden (aggiornabile) |
+| `src/scripts/confronta_run.py` | Confronta due `sync_report.json` e mostra le slide il cui confine si e' mosso |
+| `src/scripts/benchmark_fasi.py` | Micro-benchmark cold/warm di report, cache trascrizione e riepilogo HTML (opzioni in `--help`) |
 
 **La suite non usa mai la cache vera.** Vale anche per una suite parziale, per
 esempio un solo modulo di test (`test_chunks`): se `SYNC_VIDEO_CACHE_DIR` non

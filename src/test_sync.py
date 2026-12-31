@@ -3861,12 +3861,12 @@ class TestReviewOnly(unittest.TestCase):
         return cache
 
     def _review(self, cache: pathlib.Path, video: pathlib.Path) -> str:
-        import main
+        import pipeline_review
 
-        with mock.patch.object(main, "CACHE_DIR", cache), mock.patch(
+        with mock.patch(
             "main.boundary_review_sheet", return_value=cache / "review" / "foglio.png"
         ), self.assertLogs("slide2video", level="INFO") as logs:
-            main._review_boundary_doubts(video)
+            pipeline_review._review_boundary_doubts(video, cache_dir=cache)
         return "\n".join(logs.output)
 
     def test_menzioni_salvate_stampate_con_anteprima(self):
@@ -3922,16 +3922,16 @@ class TestReviewOnly(unittest.TestCase):
         self.assertIn("slide 2 viene annunciata", out)
 
     def test_senza_report_lo_dice_e_non_esplode(self):
-        import main
+        import pipeline_review
 
         with tempfile.TemporaryDirectory() as tmp:
             td = pathlib.Path(tmp)
             cache = td / ".cache"
             cache.mkdir(parents=True, exist_ok=True)
-            with mock.patch.object(main, "CACHE_DIR", cache), self.assertLogs(
-                "slide2video", level="ERROR"
-            ) as logs:
-                main._review_boundary_doubts(td / "video_finale.mp4")
+            with self.assertLogs("slide2video", level="ERROR") as logs:
+                pipeline_review._review_boundary_doubts(
+                    td / "video_finale.mp4", cache_dir=cache
+                )
         self.assertIn("Nessun report da rivedere", "\n".join(logs.output))
 
 

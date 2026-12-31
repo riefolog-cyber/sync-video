@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="sync-video">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0f111a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f7f5fb" media="(prefers-color-scheme: light)">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Riepilogo · lezione.mp4</title>
+<style>/* "Quarzo": un solo set di token per chiaro e scuro. Grafite e lavanda,
+   corallo e turchese d'accento, spigoli netti e tagli a 45 gradi;
+   losanga come marchio. Niente blur fisso ne' ombre pesanti: lo
+   scorrimento resta fluido anche su computer modesti. */
+:root {
+  color-scheme: dark light;
+  --bg: #0f111a;
+  --bg2: #161927;
+  --pannello: #1b1f2e;
+  --pannello-alto: #242a3d;
+  --bordo: #3a4260;
+  --bordo2: #6e79a8;
+  --testo: #f5f4fb;
+  --tenue: #bfc3da;
+  --accento: #ff9e7a;
+  --accento2: #7fe0ff;
+  --ok: #7fe6a8;
+  --attesa: #ffd166;
+  --ko: #ff8d9e;
+  --prova: #cdb4ff;
+  --ancora: #ff9e7a;
+  --su-ancora: #0f111a;
+  --stimata: #343b55;
+  --raggio: 14px;
+  --ombra: 0 16px 34px rgba(4, 6, 14, .45);
+  --vetro: rgba(15, 17, 26, .96);
+}
+/* Nel tema chiaro i colori semantici sono piu' scuri: le tinte vive su carta
+   bianca non si leggono e il testo delle pillole sparirebbe. */
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f7f5fb;
+    --bg2: #ece9f5;
+    --pannello: #ffffff;
+    --pannello-alto: #f3f0fa;
+    --bordo: #d3cde4;
+    --bordo2: #8e87ad;
+    --testo: #161327;
+    --tenue: #524c6e;
+    --accento: #a63b12;
+    --accento2: #0e6a82;
+    --ok: #166b46;
+    --attesa: #7a5200;
+    --ko: #a11f3a;
+    --prova: #5335a8;
+    --ancora: #a63b12;
+    --su-ancora: #ffffff;
+    --stimata: #d7d2e6;
+    --ombra: 0 12px 26px rgba(22, 19, 39, .12);
+    --vetro: rgba(247, 245, 251, .97);
+  }
+}
+/* Tema scelto a mano, senza una riga di script: radio nascosti e :has().
+   Dove :has() non c'e' i pulsanti non fanno niente e resta il tema di
+   sistema, che e' il default. */
+html:has(#tema-chiaro:checked) {
+  --bg: #f7f5fb;
+  --bg2: #ece9f5;
+  --pannello: #ffffff;
+  --pannello-alto: #f3f0fa;
+  --bordo: #d3cde4;
+  --bordo2: #8e87ad;
+  --testo: #161327;
+  --tenue: #524c6e;
+  --accento: #a63b12;
+  --accento2: #0e6a82;
+  --ok: #166b46;
+  --attesa: #7a5200;
+  --ko: #a11f3a;
+  --prova: #5335a8;
+  --ancora: #a63b12;
+  --su-ancora: #ffffff;
+  --stimata: #d7d2e6;
+  --ombra: 0 12px 26px rgba(22, 19, 39, .12);
+  --vetro: rgba(247, 245, 251, .97);
+}
+html:has(#tema-scuro:checked) {
+  --bg: #0f111a;
+  --bg2: #161927;
+  --pannello: #1b1f2e;
+  --pannello-alto: #242a3d;
+  --bordo: #3a4260;
+  --bordo2: #6e79a8;
+  --testo: #f5f4fb;
+  --tenue: #bfc3da;
+  --accento: #ff9e7a;
+  --accento2: #7fe0ff;
+  --ok: #7fe6a8;
+  --attesa: #ffd166;
+  --ko: #ff8d9e;
+  --prova: #cdb4ff;
+  --ancora: #ff9e7a;
+  --su-ancora: #0f111a;
+  --stimata: #343b55;
+  --raggio: 14px;
+  --ombra: 0 16px 34px rgba(4, 6, 14, .45);
+  --vetro: rgba(15, 17, 26, .96);
+}
+/* Terzo tema: contrasto elevato scelto a mano, oltre a forced-colors. */
+html:has(#tema-contrasto:checked) {
+  --bg: #000000;
+  --bg2: #000000;
+  --pannello: #0a0a0a;
+  --pannello-alto: #1a1a1a;
+  --bordo: #ffffff;
+  --bordo2: #ffffff;
+  --testo: #ffffff;
+  --tenue: #ededed;
+  --accento: #ffe066;
+  --accento2: #7fe3ff;
+  --ok: #7dffb3;
+  --attesa: #ffe066;
+  --ko: #ff9aa8;
+  --prova: #dcc6ff;
+  --ancora: #ffe066;
+  --su-ancora: #000000;
+  --stimata: #5c5c5c;
+  --raggio: 2px;
+  --ombra: none;
+  --vetro: rgba(0, 0, 0, .98);
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100vh; color: var(--testo);
+  -webkit-tap-highlight-color: transparent;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(760px 460px at 96% -8%, color-mix(in srgb, var(--accento) 18%, transparent), transparent 68%),
+    radial-gradient(600px 420px at -4% 6%, color-mix(in srgb, var(--accento2) 16%, transparent), transparent 64%),
+    linear-gradient(165deg, var(--bg2), var(--bg) 540px);
+  font: 16px/1.62 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.salta { position: absolute; left: 14px; top: -64px; z-index: 20; padding: .55rem 1.1rem;
+  border-radius: 999px; background: var(--testo); color: var(--bg);
+  font-weight: 720; font-size: .88rem; text-decoration: none; }
+/* :focus comprende :focus-visible: se il fuoco arriva senza modalita' da
+   tastiera (script, ripristino del browser) il link deve comparire lo stesso,
+   altrimenti la tastiera "sparisce" fuori schermo. */
+.salta:focus { top: 14px; }
+main { max-width: 1060px; margin: 0 auto; padding: 40px 24px 96px; }
+h1 { font: 800 clamp(1.9rem, 4.4vw, 2.7rem)/1.05 ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; margin: 0 0 10px; letter-spacing: -.03em; }
+h2 { display: flex; align-items: center; gap: 10px; font-size: .7rem; font-weight: 800;
+  letter-spacing: .22em; text-transform: uppercase; color: var(--tenue); margin: 0 0 18px; }
+h2::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 2px; transform: rotate(45deg);
+  background: linear-gradient(135deg, var(--accento), var(--accento2)); }
+h2::after { content: ""; flex: 1; height: 1px;
+  background: linear-gradient(90deg, var(--bordo2), transparent); }
+code { font: .88em ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  background: color-mix(in srgb, var(--tenue) 14%, transparent); padding: .12em .42em;
+  border-radius: 6px; overflow-wrap: break-word; overflow-wrap: anywhere; }
+a { color: var(--accento); text-decoration-color: color-mix(in srgb, var(--accento) 55%, transparent);
+  text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accento); outline-offset: 3px; }
+.occhiello { display: flex; align-items: center; gap: 9px; margin: 0 0 10px; color: var(--accento);
+  font-size: .7rem; letter-spacing: .2em; text-transform: uppercase; font-weight: 760; }
+/* Marchio: una losanga in CSS (quadrato ruotato con la faccia interna), nessuna immagine. */
+.marchio { flex: none; position: relative; display: inline-block; width: 15px; height: 15px;
+  vertical-align: -2px; border-radius: 3px; transform: rotate(45deg);
+  background: linear-gradient(135deg, var(--accento), var(--accento2)); }
+.marchio::before { content: ""; position: absolute; left: 5px; top: 5px; width: 5px; height: 5px;
+  border-radius: 1px; background: color-mix(in srgb, var(--bg) 72%, transparent); }
+.hero { position: relative; display: grid; gap: 8px; padding: 28px 30px 26px; overflow: hidden;
+  border: 1px solid var(--bordo); border-top: 4px solid var(--accento);
+  border-radius: var(--raggio);
+  background: linear-gradient(160deg, var(--pannello-alto), var(--pannello) 68%);
+  box-shadow: var(--ombra); }
+.hero::before { content: ""; position: absolute; right: -80px; top: -100px; width: 280px; height: 280px;
+  pointer-events: none; transform: rotate(45deg);
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--accento) 15%, transparent), transparent 60%); }
+.hero::after { content: ""; position: absolute; right: 46px; bottom: 0; width: 150px; height: 3px;
+  pointer-events: none; border-radius: 2px;
+  background: linear-gradient(90deg, var(--accento2), transparent); }
+.hero > div { position: relative; }
+.hero[data-stato="ok"] { border-left-color: var(--ok); }
+.hero[data-stato="prova"] { border-left-color: var(--prova); }
+.hero[data-stato="manca"] { border-left-color: var(--attesa); }
+.hero[data-stato="ko"] { border-left-color: var(--ko); }
+.sorgenti { margin: 0 0 12px; color: var(--tenue); font-size: .95rem; }
+.verdetto { margin: 0 0 8px; font-size: 1.2rem; font-weight: 650; letter-spacing: -.01em;
+  line-height: 1.36; max-width: 62ch; }
+.sintesi { margin: 0; color: var(--tenue); }
+.sintesi b { color: var(--testo); font-weight: 740; }
+.meta { margin: 14px 0 0; color: var(--tenue); font-size: .9rem; }
+.meta a { color: var(--accento); font-weight: 640; text-decoration: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--accento) 50%, transparent); }
+.meta a:hover { border-bottom-color: var(--accento); }
+/* Il video e' l'artefatto principale: un pulsante, non un link fra il testo. */
+.meta a.video-link { display: inline-flex; align-items: center; gap: .45rem; margin-left: .15rem;
+  padding: .36rem .95rem; border: 0; border-radius: 8px; text-decoration: none;
+  max-width: 100%; vertical-align: middle; overflow-wrap: break-word; overflow-wrap: anywhere;
+  font-weight: 760; color: var(--su-ancora);
+  background: linear-gradient(135deg, var(--accento), var(--accento2));
+  box-shadow: 0 6px 0 color-mix(in srgb, var(--accento) 28%, transparent); }
+.meta a.video-link::before { content: ""; width: 0; height: 0; margin-left: 1px;
+  border-left: 7px solid currentColor; border-top: 4.5px solid transparent;
+  border-bottom: 4.5px solid transparent; }
+.meta a.video-link:hover { filter: brightness(1.06); border-bottom-color: transparent; }
+.stato { display: inline-flex; align-items: center; gap: .45rem; margin: 0; padding: .34rem .8rem;
+  border-radius: 8px; font-weight: 720; font-size: .84rem; border: 1px solid; line-height: 1.35; }
+.stato::before { content: ""; width: 7px; height: 7px; border-radius: 1px; transform: rotate(45deg);
+  background: currentColor; }
+.stato.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent);
+  border-color: color-mix(in srgb, var(--ok) 42%, transparent); }
+.stato.prova { color: var(--prova); background: color-mix(in srgb, var(--prova) 13%, transparent);
+  border-color: color-mix(in srgb, var(--prova) 42%, transparent); }
+.stato.manca { color: var(--attesa); background: color-mix(in srgb, var(--attesa) 13%, transparent);
+  border-color: color-mix(in srgb, var(--attesa) 42%, transparent); }
+.stato.ko { color: var(--ko); background: color-mix(in srgb, var(--ko) 13%, transparent);
+  border-color: color-mix(in srgb, var(--ko) 42%, transparent); }
+.motivo { margin: 16px 0 0; padding: .75rem 1rem; border-left: 4px solid var(--ko);
+  background: color-mix(in srgb, var(--ko) 10%, transparent); border-radius: 8px; font-size: .92rem; }
+.avviso { margin: 16px 0 0; padding: .75rem 1rem; border-left: 4px solid var(--attesa);
+  background: color-mix(in srgb, var(--attesa) 10%, transparent); border-radius: 8px; font-size: .92rem; }
+/* Barra sticky: stato a sinistra, sezioni al centro, tema a destra. Una barra sola. */
+.striscia { position: -webkit-sticky; position: sticky; top: 12px; z-index: 5;
+  display: flex; gap: 12px; align-items: center;
+  flex-wrap: wrap; margin: 22px 0 10px; padding: 10px 16px;
+  background: var(--vetro);
+  border: 1px solid var(--bordo); border-radius: 12px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .22); }
+.striscia .stato { flex: none; }
+.nav { display: flex; gap: 4px; flex-wrap: wrap; margin: 0; padding: 0; }
+.nav a { color: var(--tenue); text-decoration: none; font-size: .82rem; font-weight: 660;
+  padding: .28rem .68rem; border: 1px solid transparent; border-radius: 8px;
+  transition: color .15s, border-color .15s, background .15s; }
+.nav a:hover { color: var(--testo); border-color: var(--bordo2);
+  background: color-mix(in srgb, var(--pannello-alto) 80%, transparent); }
+.tema { display: flex; gap: 2px; margin-left: auto; align-items: center; padding: 3px;
+  border: 1px solid var(--bordo); border-radius: 10px;
+  background: color-mix(in srgb, var(--pannello) 75%, transparent); }
+.tema input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.tema label { cursor: pointer; font-size: .78rem; color: var(--tenue); padding: .22rem .6rem;
+  border-radius: 7px; transition: color .15s, background .15s; }
+.tema label:hover { color: var(--testo); }
+.tema input:focus-visible + label { outline: 2px solid var(--accento); outline-offset: 2px; }
+.tema input:checked + label { color: var(--su-ancora); font-weight: 720;
+  background: linear-gradient(135deg, var(--accento), var(--accento2)); }
+.kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-top: 22px; }
+.scheda { position: relative; overflow: hidden; border: 1px solid var(--bordo);
+  border-radius: 12px; background: linear-gradient(170deg, var(--pannello-alto), var(--pannello) 78%);
+  padding: 16px 15px 15px; box-shadow: var(--ombra); transition: border-color .16s; }
+.scheda:hover { border-color: var(--bordo2); }
+.scheda::before { content: ""; position: absolute; right: 14px; top: 14px; width: 18px; height: 3px;
+  border-radius: 2px; background: linear-gradient(90deg, var(--accento), var(--accento2));
+  opacity: .9; }
+.scheda .etichetta { display: block; color: var(--tenue); font-size: .64rem; font-weight: 720;
+  letter-spacing: .12em; text-transform: uppercase; }
+.scheda .valore { display: block; margin-top: 5px; font-size: 1.3rem; font-weight: 800;
+  letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word; overflow-wrap: anywhere; }
+section { margin-top: 24px; }
+section[id] { scroll-margin-top: 96px; }
+.blocco { background: linear-gradient(180deg, var(--pannello-alto), var(--pannello) 96px);
+  border: 1px solid var(--bordo); border-radius: var(--raggio);
+  padding: 20px 22px; box-shadow: var(--ombra), inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent);
+  /* Senza min-width:0 la larghezza minima della tabella delle slide (che
+     scorre dentro .elenco) allarga il blocco e la pagina sborda a destra
+     sugli schermi stretti. */
+  min-width: 0; }
+/* Dashboard: a sinistra il tempo e la misura, a destra cosa guardare e i costi. */
+.griglia { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 22px; align-items: start; margin-top: 22px; }
+@media (max-width: 920px) { .griglia { grid-template-columns: 1fr; } }
+.colonna { display: grid; gap: 22px; align-content: start; }
+.griglia section { margin-top: 0; }
+.nota-vuota { margin: 0; color: var(--tenue); }
+/* Quanto e' misurato: anello delle ancore e verifica del video. */
+.salute { display: grid; grid-template-columns: auto 1fr; gap: 26px; align-items: center; }
+@media (max-width: 560px) {
+  .salute { grid-template-columns: 1fr; justify-items: start; }
+  main { padding: 28px 16px 64px; }
+  .hero { padding: 22px 18px; }
+  /* Su schermo stretto la barra alta (stato + sezioni + tema) resterebbe
+     sticky per un quinto della pagina: meglio farla scorrere via. */
+  .striscia { position: static; margin-top: 18px; }
+  .nav { flex: 1 1 100%; }
+  .tema { margin-left: 0; }
+  /* I quattro pulsanti del tema su uno schermo da 240px non stanno in una
+     riga (269px): senza `flex-wrap` la pagina scorreva di lato. */
+  .tema { flex-wrap: wrap; border-radius: 16px; }
+  /* Su iPhone la tabella delle slide e il riquadro non devono allargare
+     la pagina: il riquadro stringe i margini, la tabella scorre da sola. */
+  .blocco { padding: 18px 16px; }
+  .elenco { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
+.anello { width: 130px; height: 130px; border-radius: 50%; position: relative; display: grid;
+  place-items: center; flex: none;
+  background: conic-gradient(from -90deg, var(--accento) calc(var(--pct) * 1%), var(--bordo) 0);
+  box-shadow: 0 0 0 1px var(--bordo), 0 10px 24px color-mix(in srgb, var(--accento) 22%, transparent); }
+.anello::before { content: ""; position: absolute; top: 14px; right: 14px; bottom: 14px; left: 14px;
+  border-radius: 50%; background: var(--pannello);
+  box-shadow: inset 0 0 0 1px var(--bordo); }
+.anello strong { position: relative; font-size: 1.45rem; font-weight: 820; letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums; }
+.salute p { margin: 0 0 6px; }
+.salute .nota, .frame .nota { color: var(--tenue); font-size: .88rem; margin: 0; line-height: 1.5; }
+.frame { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--bordo2); }
+.frame.nudo { margin-top: 0; padding: 0; border-top: 0; }
+.barra-frame { height: 9px; border-radius: 999px; background: var(--bordo); overflow: hidden; margin: 10px 0; }
+.barra-frame i { display: block; height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, var(--accento), var(--accento2)); }
+/* Riga di tempo in SVG: le posizioni sono numeri, non percentuali di flex. */
+.tempo-svg { display: block; width: 100%; height: auto; margin-top: 4px; overflow: visible;
+  padding: 8px 6px 2px; border: 1px solid color-mix(in srgb, var(--bordo) 75%, transparent);
+  border-top: 2px solid var(--accento2);
+  border-radius: 8px; background: color-mix(in srgb, var(--bg2) 62%, transparent); }
+.tempo-svg .segmento { stroke: var(--bg2); stroke-width: 2; transition: opacity .15s; }
+.tempo-svg .segmento.ancora { fill: var(--ancora); }
+.tempo-svg .segmento.stimata { fill: var(--stimata); }
+.tempo-svg a:hover .segmento, .tempo-svg .segmento:hover { opacity: .78; }
+.tempo-svg .verdetto-disallineata { stroke: var(--ko); stroke-width: 3.5; }
+.tempo-svg .verdetto-incerto { stroke: var(--attesa); stroke-width: 3.5; }
+.tempo-svg .numero { font-size: 12.5px; font-weight: 820; fill: var(--su-ancora); pointer-events: none;
+  font-variant-numeric: tabular-nums; }
+.tempo-svg .numero.stimata { fill: var(--testo); }
+.tempo-svg .scarto { fill: var(--ko); opacity: .95; }
+.tempo-svg .marker { stroke: var(--attesa); stroke-width: 2.2; opacity: .95; }
+.tempo-svg .punto { fill: var(--attesa); }
+.tempo-svg line { stroke: var(--bordo2); stroke-width: 1; }
+.tempo-svg text.tacca { fill: var(--tenue); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.tempo-svg a { text-decoration: none; cursor: pointer; }
+.tempo-svg a:focus-visible { outline: none; }
+.tempo-svg a:focus-visible rect { stroke: var(--accento); stroke-width: 3; }
+.legenda-timeline { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 14px 0 0;
+  color: var(--tenue); font-size: .82rem; }
+.chiave { display: inline-block; width: 11px; height: 11px; border-radius: 999px;
+  margin-right: 6px; vertical-align: -1px; }
+.chiave.ancora { background: var(--ancora); }
+.chiave.stimata { background: var(--stimata); }
+.chiave.ko { background: transparent; box-shadow: inset 0 0 0 2px var(--ko); }
+.chiave.attesa { background: transparent; box-shadow: inset 0 0 0 2px var(--attesa); }
+/* Elenco delle slide: la stessa sequenza della riga di tempo, in tabella. */
+.elenco { margin: 18px 0 0; border-top: 1px solid var(--bordo2); padding-top: 14px; }
+.elenco summary { cursor: pointer; color: var(--tenue); font-size: .84rem; font-weight: 640; }
+.elenco summary:hover { color: var(--testo); }
+.elenco table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: .86rem;
+  font-variant-numeric: tabular-nums; }
+.elenco th, .elenco td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--bordo); }
+.elenco tbody tr:nth-child(odd) { background: color-mix(in srgb, var(--pannello-alto) 60%, transparent); }
+.elenco thead th { color: var(--tenue); font-size: .68rem; letter-spacing: .09em;
+  text-transform: uppercase; font-weight: 660; }
+.elenco tbody th { font-weight: 760; width: 3.2em; }
+.elenco tbody tr:last-child th, .elenco tbody tr:last-child td { border-bottom: 0; }
+.elenco td a { font-weight: 650; }
+.elenco td img.anteprima { display: block; width: 96px; height: auto;
+  border: 1px solid var(--bordo); border-radius: 8px; background: var(--pannello-alto); }
+.dubbi { margin: 0; padding-left: 22px; }
+.dubbi li { margin: 10px 0; }
+.dubbi li:last-child { margin-bottom: 0; }
+.dubbi.nessuno { list-style: none; padding: 13px 16px; color: var(--ok); font-weight: 660;
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ok) 36%, transparent); border-radius: 8px; }
+.dubbi.nessuno li { margin: 0; }
+.dubbi .suggerimento { display: block; margin-top: 6px; padding: 6px 10px; border-left: 3px solid var(--accento2);
+  color: var(--tenue); font-size: .87rem; line-height: 1.5;
+  background: color-mix(in srgb, var(--pannello-alto) 60%, transparent); border-radius: 0 8px 8px 0; }
+.decisioni { margin: 0; padding-left: 22px; }
+.decisioni li { margin: 8px 0; }
+.decisioni li:last-child { margin-bottom: 0; }
+.tempi { list-style: none; margin: 0; padding: 0; display: grid; gap: 11px; }
+.tempi li { display: grid; grid-template-columns: minmax(90px, 128px) 1fr 64px; align-items: center; gap: 12px; }
+.tempi .traccia { height: 9px; border-radius: 999px; background: var(--bordo); overflow: hidden; }
+.tempi .barra { display: block; height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, var(--accento), var(--accento2)); }
+.tempi .cifra { text-align: right; color: var(--tenue); font-variant-numeric: tabular-nums; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.chips li { background: var(--pannello-alto); border: 1px solid var(--bordo); border-radius: 999px;
+  padding: .26rem .72rem; font-size: .84rem; }
+.leggi { margin-top: 42px; padding: 18px 22px; border: 1px solid var(--bordo);
+  border-top: 3px solid var(--accento2); border-radius: var(--raggio);
+  color: var(--tenue); font-size: .86rem; background: color-mix(in srgb, var(--pannello) 55%, transparent); }
+.leggi summary { cursor: pointer; color: var(--testo); font-weight: 660; margin-bottom: 8px; }
+.leggi p { margin: 6px 0; max-width: 78ch; }
+/* Intestazione che si ripete su OGNI pagina stampata (position: fixed). */
+.stampa { display: none; }
+/* Copertina di stampa: una pagina di apertura, poi il contenuto. */
+.copertina { display: none; }
+.copertina-meta { margin: 8px 0 16px; color: var(--tenue); font-size: 1.05rem; }
+/* Alto contrasto di sistema (Windows): i colori imposti dal tema grafico
+   vincono su tutto; qui si usano solo i colori di sistema, senza decorazioni. */
+@media (forced-colors: active) {
+  .salta, .scheda, .blocco, .stato, .nav a, .tema, .leggi, .dubbi.nessuno,
+  .meta a.video-link { border: 1px solid CanvasText; }
+  .meta a.video-link { background: transparent; color: CanvasText; box-shadow: none; }
+  .anello { background: none; border: 3px solid Highlight; box-shadow: none; }
+  .anello::before { display: none; }
+  .tempo-svg .segmento.ancora { fill: Highlight; }
+  .tempo-svg .segmento.stimata { fill: GrayText; }
+  .tempo-svg .numero, .tempo-svg .numero.stimata { fill: CanvasText; }
+  .tempi .barra, .barra-frame i, .marchio { background: Highlight; }
+  .marchio::before { background: CanvasText; }
+  .scheda::before, .hero::before, .hero::after { display: none; }
+  .tema input:checked + label { background: Highlight; color: HighlightText; }
+}
+@media print {
+  /* Anche col tema di sistema scuro la carta e' bianca: qui i colori tornano
+     quelli del tema chiaro, o titoli e pillole restano chiari sul foglio. */
+  :root, html:has(#tema-chiaro:checked), html:has(#tema-scuro:checked), html:has(#tema-contrasto:checked) {
+    --bg: #fff; --bg2: #fff; --pannello: #fff; --pannello-alto: #fff;
+    --bordo: #cbd5e1; --bordo2: #94a3b8;
+    --testo: #000; --tenue: #475569;
+    --accento: #8a2f0f; --accento2: #0e5a70;
+    --ok: #166b46; --attesa: #7a5200; --ko: #a11f3a; --prova: #5335a8;
+    --ancora: #8a2f0f; --su-ancora: #fff; --stimata: #cbd5e1;
+    --ombra: none; --vetro: transparent;
+  }
+  .salta { display: none; }
+  @page { margin: 15mm 14mm; }
+  body { background: #fff; color: #000; }
+  .stampa { display: block; position: fixed; top: 0; left: 0; right: 0;
+    border-bottom: 1px solid #cbd5e1; padding-bottom: 2mm; font-size: 9pt; color: #444; }
+  .copertina { display: block; break-after: page; min-height: 60vh; padding-top: 10mm; }
+  /* Titolo della copertina stampata: stesso aspetto dell'h1, ma non un secondo
+     titolo di primo livello (la pagina ne ha uno solo, quello della testata). */
+  .copertina-titolo { margin: 0 0 10px; letter-spacing: -.03em;
+    font: 800 2.5rem/1.05 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+      "Helvetica Neue", Arial, sans-serif; }
+  main { padding-top: 10mm; max-width: none; }
+  .hero { border: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+  .hero::before, .hero::after { display: none; }
+  .meta a.video-link { padding: 0; background: none; color: #000; box-shadow: none; border: 0; }
+  .meta a.video-link::before { display: none; }
+  .striscia { display: none; }
+  .tema { display: none; }
+  .elenco { display: none; }
+  .leggi { border-style: solid; }
+  .griglia { grid-template-columns: 1fr; }
+  /* Senza questo, stampanti e "risparmia inchiostro" azzerano i riempimenti
+     dell'SVG e le pillole: il foglio resterebbe senza barre e senza stato. */
+  .stato, .tempo-svg, .anello, .barra-frame i, .chiave, .marchio {
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .blocco, .scheda, .tempo-svg, .chips li { box-shadow: none; }
+  .blocco, .scheda { border-color: #ccc; }
+  .hero { border-left-color: #000; }
+  section { break-inside: avoid; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+  html { scroll-behavior: auto; }
+}
+/* Fallback per Safari/iOS prima di iOS 16.2: niente color-mix(). Le tinte
+   semitrasparenti diventano colori pieni del tema, cosi' stato, avvisi,
+   pulsante video e riga di tempo restano leggibili. */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  body { background-image: linear-gradient(170deg, var(--bg2), var(--bg)); }
+  h2::before { background: var(--accento); }
+  code { background: var(--pannello-alto); }
+  a { text-decoration-color: var(--bordo2); }
+  .marchio { background: var(--accento); }
+  .marchio::before { background: var(--bg); }
+  .hero { background: var(--pannello); }
+  .hero::before, .hero::after { display: none; }
+  .meta a { border-bottom-color: var(--bordo2); }
+  .meta a.video-link { box-shadow: none; }
+  .meta a.video-link:hover { border-bottom-color: transparent; }
+  .stato.ok { background: var(--pannello-alto); border-color: var(--ok); }
+  .stato.prova { background: var(--pannello-alto); border-color: var(--prova); }
+  .stato.manca { background: var(--pannello-alto); border-color: var(--attesa); }
+  .stato.ko { background: var(--pannello-alto); border-color: var(--ko); }
+  .motivo { background: var(--pannello-alto); }
+  .avviso { background: var(--pannello-alto); }
+  .striscia { box-shadow: none; }
+  .nav a:hover { background: var(--pannello-alto); }
+  .tema { background: var(--pannello); }
+  .blocco { box-shadow: none; }
+  .anello { box-shadow: 0 0 0 1px var(--bordo); }
+  .tempo-svg { border-color: var(--bordo); background: var(--bg2); }
+  .elenco tbody tr:nth-child(odd) { background: var(--pannello-alto); }
+  .dubbi.nessuno { background: var(--pannello-alto); border-color: var(--ok); }
+  .dubbi .suggerimento { background: var(--pannello-alto); }
+  .leggi { background: var(--pannello); }
+}
+/* Safari/iOS prima del 15.4 non ha :has(): il selettore del tema non
+   cambierebbe niente, quindi si nasconde e resta il tema di sistema. */
+@supports not selector(:has(*)) {
+  .tema { display: none; }
+}
+/* Stessa soglia per :focus-visible: senza di lui il link "Salta al
+   contenuto" non comparirebbe mai e la tastiera non vedrebbe il fuoco. */
+@supports not selector(:focus-visible) {
+  .salta:focus { top: 14px; }
+  a:focus, summary:focus, .tema input:focus + label {
+    outline: 2px solid var(--accento); outline-offset: 3px; }
+  .tempo-svg a:focus { outline: none; }
+  .tempo-svg a:focus rect { stroke: var(--accento); stroke-width: 3; }
+}
+</style>
+</head>
+<body>
+<a class="salta" href="#contenuto">Salta al contenuto</a>
+<main id="contenuto">
+<div class="stampa"><span class="marchio" aria-hidden="true"></span>Sync Video · Riepilogo · <span>lezione.mp4</span></div>
+<section class="copertina">
+<p class="occhiello"><span class="marchio" aria-hidden="true"></span>Sync Video · riepilogo della lezione</p>
+<p class="copertina-titolo">Riepilogo della lezione</p>
+<p class="copertina-meta">Lezione del 01/01/2026 · versione <code>golden-1</code></p>
+<p class="verdetto">Tutto verificato: nessun confine da controllare a mano. 1 su 1 misurati a voce.</p>
+<p class="sintesi"><b>2</b> pagine · <b>40s</b> di parlato · <b>1/1</b> confini annunciati a voce · video pronto</p>
+<p class="meta">Video: <a class="video-link" href="lezione.mp4">lezione.mp4</a></p>
+<p class="stato ok">✅ video generato</p>
+</section>
+<header class="hero" data-stato="ok">
+<div>
+<p class="occhiello"><span class="marchio" aria-hidden="true"></span>Sync Video · riepilogo della lezione</p>
+<h1>Riepilogo della lezione</h1>
+<p class="sorgenti">slide da <code>lezione.pdf</code> · voce da <code>lezione.m4a</code></p>
+<p class="verdetto">Tutto verificato: nessun confine da controllare a mano. 1 su 1 misurati a voce.</p>
+<p class="sintesi"><b>2</b> pagine · <b>40s</b> di parlato · <b>1/1</b> confini annunciati a voce · video pronto</p>
+<p class="meta">Video: <a class="video-link" href="lezione.mp4">lezione.mp4</a> · Lezione del 01/01/2026 · versione <code>golden-1</code></p>
+</div>
+</header>
+
+<p class="avviso">Report creato da una versione più nuova del programma: alcuni dati potrebbero non essere letti da questa pagina. Aggiorna il programma oppure rigenera il report con <code>python src/main.py --preview</code>.</p>
+<div class="striscia">
+<p class="stato ok">✅ video generato</p>
+<nav class="nav" aria-label="Sezioni"><a href="#tempo">Tempo</a><a href="#salute">Misurato</a><a href="#mano">Da guardare</a><a href="#decisioni">Decisioni</a><a href="#tempi">Tempi</a></nav>
+<div class="tema" role="group" aria-label="Tema della pagina">
+<input type="radio" name="tema" id="tema-auto" checked><label for="tema-auto">Auto</label>
+<input type="radio" name="tema" id="tema-chiaro"><label for="tema-chiaro">Chiaro</label>
+<input type="radio" name="tema" id="tema-scuro"><label for="tema-scuro">Scuro</label>
+<input type="radio" name="tema" id="tema-contrasto"><label for="tema-contrasto">Contrasto</label>
+</div>
+</div>
+<div class="kpi"><div class="scheda"><span class="etichetta">Pagine</span><span class="valore">2</span></div>
+<div class="scheda"><span class="etichetta">Parlato</span><span class="valore">40s</span></div>
+<div class="scheda"><span class="etichetta">Durata media</span><span class="valore">20s</span></div>
+<div class="scheda"><span class="etichetta">Pagina più breve</span><span class="valore">1 · 12s</span></div>
+<div class="scheda"><span class="etichetta">Ancore usate</span><span class="valore">1 su 1</span></div>
+<div class="scheda"><span class="etichetta">Pagine senza annuncio</span><span class="valore">nessuna</span></div>
+<div class="scheda"><span class="etichetta">DPI effettivo</span><span class="valore">150</span></div></div><div class="griglia"><div class="colonna"><section id="salute" class="blocco"><h2>Quanto è misurato</h2><div class="salute"><div class="anello" style="--pct:100" role="img" aria-label="1 confini su 1 misurati a voce"><strong>1/1</strong></div><div><p><strong>Confini misurati a voce</strong></p><p class="nota">0 su 1 sono stimati dal contenuto: nella riga di tempo sono in verde.</p></div></div><div class="frame"><p><strong>Verifica del video</strong> — 2 su 2 frame coerenti</p><div class="barra-frame"><i style="width:100%"></i></div><p class="nota">Ogni slide a schermo e' quella dichiarata dalla timeline.</p></div></section><section id="tempo" class="blocco"><h2>La lezione in una riga di tempo</h2><svg class="tempo-svg" viewBox="0 0 1000 80" role="group" aria-label="Sequenza delle slide e loro durata"><a href="lezione.mp4#t=0" aria-label="Apri il video al minuto 0:00 (slide 1)"><rect class="segmento ancora" x="0.00" y="0" width="312.50" height="54" rx="5"><title>Slide 1 · 0s → 12s (12s)</title></rect></a><text class="numero" x="156.2" y="31.0" text-anchor="middle">1</text><a href="lezione.mp4#t=12" aria-label="Apri il video al minuto 0:12 (slide 2)"><rect class="segmento ancora" x="312.50" y="0" width="687.50" height="54" rx="5"><title>Slide 2 · 12s → 40s (27s)</title></rect></a><text class="numero" x="656.2" y="31.0" text-anchor="middle">2</text><line x1="0.0" y1="54" x2="0.0" y2="59"></line><text class="tacca" x="0.0" y="72" text-anchor="start">0:00</text><line x1="250.0" y1="54" x2="250.0" y2="59"></line><text class="tacca" x="250.0" y="72" text-anchor="middle">0:10</text><line x1="500.0" y1="54" x2="500.0" y2="59"></line><text class="tacca" x="500.0" y="72" text-anchor="middle">0:20</text><line x1="750.0" y1="54" x2="750.0" y2="59"></line><text class="tacca" x="750.0" y="72" text-anchor="middle">0:30</text><line x1="1000.0" y1="54" x2="1000.0" y2="59"></line><text class="tacca" x="1000.0" y="72" text-anchor="end">0:40</text></svg><p class="legenda-timeline"><span><span class="chiave ancora"></span>annunciata a voce</span><span><span class="chiave stimata"></span>stimata dal contenuto</span><span><span class="chiave ko"></span>disallineata</span><span><span class="chiave attesa"></span>incerta</span></p><details class="elenco" open><summary>Elenco delle slide (2)</summary><table aria-label="Elenco delle slide"><thead><tr><th scope="col">Slide</th><th scope="col">Anteprima</th><th scope="col">Inizio</th><th scope="col">Durata</th><th scope="col">Confine</th></tr></thead><tbody><tr><th scope="row">1</th><td><img class="anteprima" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" alt="" width="96" height="54" loading="lazy"></td><td><a href="lezione.mp4#t=0" title="Apri il video al minuto 0:00 (slide 1)">0:00</a></td><td>12s</td><td>annunciata a voce</td></tr><tr><th scope="row">2</th><td></td><td><a href="lezione.mp4#t=12" title="Apri il video al minuto 0:12 (slide 2)">0:12</a></td><td>27s</td><td>annunciata a voce</td></tr></tbody></table></details></section></div><div class="colonna"><section id="mano" class="blocco"><h2>Cosa guardare a mano</h2><ul class="dubbi nessuno"><li>Niente: tutti i confini sono quelli annunciati a voce.</li></ul></section><section id="decisioni" class="blocco"><h2>Decisioni della run</h2><ul class="decisioni"><li>Tutte le 1 transizioni sono fissate dagli annunci del relatore: nessun confine è stimato dal contenuto.</li></ul></section><section id="tempi" class="blocco"><h2>Tempi della run</h2><ul class="tempi"><li><span>ocr</span><span class="traccia"><span class="barra" style="width:100.0%"></span></span><span class="cifra">10s</span></li>
+<li><span>trascrizione</span><span class="traccia"><span class="barra" style="width:50.0%"></span></span><span class="cifra">5s</span></li></ul></section></div></div>
+<details class="leggi" open>
+<summary>Come si legge questo foglio</summary>
+<p><strong>Le schede</strong> in alto sono i numeri della lezione; <strong>la riga
+di tempo</strong> mostra la sequenza delle slide (segno pieno = annunciata a voce,
+verde = stimata dal contenuto, bordo rosso o giallo = verdetto sospetto).</p>
+<p>Le tacche gialle sono i punti in cui l'annuncio è stato pronunciato; la
+barretta rossa è lo scarto rispetto a dove la slide appare.</p>
+<p><strong>«Cosa guardare a mano»</strong> elenca le uniche cose che chiedono un
+occhio umano: se è verde, non c'è niente da controllare.</p>
+<p>Sotto la riga di tempo, <strong>«Elenco delle slide»</strong> riporta per ogni
+pagina l'inizio, la durata e il tipo di confine, con l'eventuale verdetto (e,
+quando la pagina nasce dalla run, anche la miniatura della slide).
+Un clic su una barra o su un orario apre il video a quel minuto.</p>
+<p>Il selettore del tema offre <strong>Contrasto</strong> per chi preferisce lettere
+e bordi piu' netti; in stampa la pagina usa sempre i colori chiari.</p>
+</details>
+</main>
+</body>
+</html>

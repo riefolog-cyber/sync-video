@@ -16,6 +16,7 @@ import time
 import webbrowser
 from collections.abc import Callable, Sequence
 from contextlib import suppress
+from functools import partial
 from pathlib import Path
 from typing import Any, NoReturn, cast
 
@@ -160,6 +161,7 @@ if __name__ == "__main__" and sys.argv[1:] in (
 installa_dipendenze_se_mancano()
 
 import pipeline_progress
+from anteprime_cache import riusabili_da_cache as _riusabili_da_cache
 from boundary_snap import aggancia_confini, confini_dentro_parole, starts_parole
 from chunks import Word
 from hardware import disk_free_bytes
@@ -204,6 +206,8 @@ from pipeline_cache import load_cache as _load_cache_impl
 from pipeline_cache import save_cache as _save_cache_impl
 from pipeline_cache import save_final_timeline as _save_final_timeline_impl
 from pipeline_cache import save_sync_report as _save_sync_report_impl
+from pipeline_finale import chiudi_dry_run, finalizza_run
+from pipeline_finale import esegui_preview as _esegui_preview_impl
 from pipeline_floor import (
     _check_numerazione_stampata,
     _floor_before,
@@ -296,7 +300,6 @@ from pipeline_verifica import (
     _firme_slide,
     _first_section_verdict,
     _repair_durations_from_frames,
-    _riusabili_da_cache,
     _slide_files_per_verifica,
     _validate_anomalous_segments,
 )
@@ -1526,29 +1529,9 @@ def _frame_check_video(
 
 
 
-def _review_boundary_doubts(video_path: Path) -> int:
-    """Wrapper shim: vedi pipeline_review._review_boundary_doubts (inietta CACHE_DIR)."""
-    return _review_boundary_doubts_impl(
-        video_path,
-        cache_dir=CACHE_DIR,
-        interattivo=sys.stdin.isatty() and sys.stdout.isatty(),
-    )
-
-
-
 # =====================================================================
 # CACHE TRASCRIZIONE (chiavi e parametri in pipeline_trascrizione.py)
 # =====================================================================
-def _trascrizione_equivalente(chiave: str, params: dict[str, str]) -> str | None:
-    """Wrapper shim: vedi pipeline_trascrizione._trascrizione_equivalente (inietta CACHE_DIR)."""
-    return _trascrizione_equivalente_impl(chiave, params, cache_dir=CACHE_DIR)
-
-
-def _spiega_trascrizione_rifatta(cache_key: str, audio_hash: str) -> str:
-    """Wrapper shim: vedi pipeline_trascrizione._spiega_trascrizione_rifatta (inietta CACHE_DIR)."""
-    return _spiega_trascrizione_rifatta_impl(cache_key, audio_hash, cache_dir=CACHE_DIR)
-
-
 def _carica_o_trascrivi(
     args: Any,
     *,
@@ -1579,7 +1562,7 @@ def _carica_o_trascrivi(
         load_cache=_load_cache,
         save_cache=_save_cache,
         transcribe_audio=transcribe_audio,
-        spiega_rifatta=_spiega_trascrizione_rifatta,
+        spiega_rifatta=partial(_spiega_trascrizione_rifatta_impl, cache_dir=CACHE_DIR),
         avviso_materiale_poco_denso=_avviso_materiale_poco_denso,
         transcript_params=_transcript_params,
     )
@@ -1785,7 +1768,7 @@ def _prepara_input(args: Any) -> PreparazioneInput | None:
         convert_presentation_to_pdf=convert_presentation_to_pdf,
         primo_avvio_senza_materiali=_primo_avvio_senza_materiali,
         file_hash=_file_hash,
-        trascrizione_equivalente=_trascrizione_equivalente,
+        trascrizione_equivalente=partial(_trascrizione_equivalente_impl, cache_dir=CACHE_DIR),
         clean_orphan_cache=_clean_orphan_cache,
     )
 
@@ -1902,6 +1885,28 @@ def _verifica_durata_output(output_video: Path, total_duration: float) -> None:
         log.warning("   Impossibile verificare il video generato: %s", e)
 
 
+def _scrivi_riepilogo(
+    report: dict[str, object],
+    output: Path,
+    *,
+    data: str,
+    cache_dir: Path,
+    dry_run: bool,
+    anteprime: Any,
+) -> object:
+    """Wrapper: importa riepilogo alla chiamata, così i test lo patchano."""
+    from riepilogo import scrivi_riepilogo
+
+    return scrivi_riepilogo(
+        report,
+        output,
+        data=data,
+        cache_dir=cache_dir,
+        dry_run=dry_run,
+        anteprime=anteprime,
+    )
+
+
 def _esegui_preview(
     args: Any,
     *,
@@ -1913,63 +1918,24 @@ def _esegui_preview(
     anteprime: Any,
     dubbi_annunci: Callable[[], list[dict[str, object]]],
 ) -> None:
-    """Anteprima timeline (--preview): stampa i tempi, salva report e riepilogo."""
-    log.info("\n" + "=" * 70)
-    log.info(" [ANTEPRIMA TIMELINE]")
-    log.info("=" * 70)
-    start = 0.0
-    for i, dur in enumerate(durations):
-        end = start + dur
-        bar_len = 40
-        filled = int(bar_len * dur / total_duration)
-        bar = "█" * filled + "░" * (bar_len - filled)
-        log.info("   Slide %2d: %6.1fs ─ %6.1fs (%6.1fs) %s", slide_ids[i], start, end, dur, bar)
-        start = end
-    log.info("=" * 70)
-    log.info("   Durata totale: %.1fs", total_duration)
-    log.info(
-        "   --preview esegue OCR, trascrizione e sincronizzazione completi e "
-        "mostra solo la timeline: nessun video viene generato. "
-        "Rimuovi --preview per creare il video (--dry-run, invece, "
-        "si ferma prima di questa anteprima)."
-    )
-    # Anche --preview e' una run completa (OCR+trascrizione+sync): il
-    # report e il riepilogo devono descrivere la sequenza MOSTRATA,
-    # non quella di una run vecchia. Prima il return arrivava prima di
-    # ogni scrittura, quindi --skip-slides e i dubbi restavano solo in
-    # memoria e il giorno dopo --review ricalcolava su dati stale.
-    if isinstance(sync_notes.get("anchors"), dict):
-        cast("dict[str, object]", sync_notes["anchors"])["mentions_off"] = dubbi_annunci()
-    # `--review` considera `mentions_off` salvato come autoritativo:
-    # senza questo marchio farebbe estrarre i frame di T2 da un video
-    # che invece segue la timeline vecchia T1.
-    sync_report["anteprima"] = True
-    _save_sync_report(sync_report)
-    from riepilogo import scrivi_riepilogo
-
-    # `--preview` e `--dry-run` sono mutualmente esclusivi, quindi
-    # args.dry_run e' False: passarlo al riepilogo faceva scrivere
-    # "Video: lezione.mp4" mentre il video NON viene generato, e la
-    # data veniva presa dal mtime di un vecchio file. Si dichiara
-    # esplicitamente "non creato".
-    scrivi_riepilogo(
-        sync_report,
-        Path(args.output_video),
-        data=time.strftime("%d/%m/%Y"),
-        cache_dir=CACHE_DIR,
-        dry_run=True,
+    """Wrapper: vedi pipeline_finale.esegui_preview (callback del modulo main)."""
+    _esegui_preview_impl(
+        args,
+        durations=durations,
+        slide_ids=slide_ids,
+        total_duration=total_duration,
+        sync_report=sync_report,
+        sync_notes=sync_notes,
         anteprime=anteprime,
+        dubbi_annunci=dubbi_annunci,
+        cache_dir=CACHE_DIR,
+        salva_report=_save_sync_report,
+        scrivi_riepilogo=_scrivi_riepilogo,
+        pulisci_anteprime=_write_boundary_previews,
+        avvisa_verifica=_avvisa_verifica_non_eseguita,
+        rimuovi_timeline=_rimuovi_timeline_non_renderizzata,
+        segna_completata=pipeline_progress.run_completata,
     )
-    # Con zero dubbi si puliscono comunque le anteprime della run
-    # precedente: il return non deve saltare la pulizia come fa la
-    # strada normale.
-    _write_boundary_previews(args.output_video, [], CACHE_DIR / "review")
-    _avvisa_verifica_non_eseguita(args, "--preview")
-    # La timeline appena calcolata non descrive nessun video: senza
-    # questa rimozione analysis_sync la confronterebbe col video della
-    # run precedente, segnalando mismatch inventati.
-    _rimuovi_timeline_non_renderizzata()
-    pipeline_progress.run_completata(CACHE_DIR)
 
 
 # =====================================================================
@@ -2208,7 +2174,13 @@ def _main_impl(argv: list | None = None) -> None:
     if args.review:
         # Un errore ("nessun report") non puo' uscire 0: il verdetto stampato
         # dice che non c'e' niente da rivedere, e il codice deve dirlo anche.
-        sys.exit(_review_boundary_doubts(Path(args.output_video)))
+        sys.exit(
+            _review_boundary_doubts_impl(
+                Path(args.output_video),
+                cache_dir=CACHE_DIR,
+                interattivo=sys.stdin.isatty() and sys.stdout.isatty(),
+            )
+        )
 
     # Le fasi che seguono (OCR, Whisper, embedding, video) usano i moduli
     # pesanti importati in cima: qui si verifica che le dipendenze ci siano,
@@ -3912,41 +3884,43 @@ def _main_impl(argv: list | None = None) -> None:
 
         # --- Dry-run: fermati qui ---
         if args.dry_run:
-            # Anche il dry-run pulisce le anteprime della run precedente:
-            # altrimenti restano PNG di dubbi che il report dice non esistere.
-            _write_boundary_previews(args.output_video, [], CACHE_DIR / "review")
-            _avvisa_verifica_non_eseguita(args, "--dry-run")
             t_total = time.time() - t_total_start
-            _print_timing(
-                t_ocr,
-                t_transcribe,
-                t_sync + beam_ab_seconds,
-                embed_seconds(),
-                model_load_seconds(),
-                0.0,
-                t_total,
-                # Il video NON e' stato generato: dire "h264_nvenc (GPU)"
-                # qui faceva credere che l'encoding accelerato fosse avvenuto.
-                video_encoder=None,
-                video_presente=False,
-                ocr_workers=getattr(args, "ocr_workers", None),
-                whisper_batch=getattr(args, "whisper_batch", None),
-                thread_overrides=bool(
-                    getattr(args, "ocr_workers", None)
-                    or os.environ.get("WHISPER_THREADS")
-                    or os.environ.get("EMBED_THREADS")
-                    or os.environ.get("VIDEO_THREADS")
-                ),
-            )
-            _warn_sync_uncertainty(
-                all_anchored=_all_transitions_anchored(
-                    cast("dict[str, object] | None", sync_notes.get("anchors"))
+
+            def _stampa_timing_dry() -> None:
+                _print_timing(
+                    t_ocr,
+                    t_transcribe,
+                    t_sync + beam_ab_seconds,
+                    embed_seconds(),
+                    model_load_seconds(),
+                    0.0,
+                    t_total,
+                    # Il video NON e' stato generato: dire "h264_nvenc (GPU)"
+                    # qui faceva credere che l'encoding accelerato fosse avvenuto.
+                    video_encoder=None,
+                    video_presente=False,
+                    ocr_workers=getattr(args, "ocr_workers", None),
+                    whisper_batch=getattr(args, "whisper_batch", None),
+                    thread_overrides=bool(
+                        getattr(args, "ocr_workers", None)
+                        or os.environ.get("WHISPER_THREADS")
+                        or os.environ.get("EMBED_THREADS")
+                        or os.environ.get("VIDEO_THREADS")
+                    ),
                 )
-            )
-            _log_plain_summary(
-                durations,
-                slide_ids,
-                total_duration,
+
+            def _avvisa_incertezza_dry() -> None:
+                _warn_sync_uncertainty(
+                    all_anchored=_all_transitions_anchored(
+                        cast("dict[str, object] | None", sync_notes.get("anchors"))
+                    )
+                )
+
+            chiudi_dry_run(
+                args,
+                durations=durations,
+                slide_ids=slide_ids,
+                total_duration=total_duration,
                 verdicts=verdicts,
                 quality=quality,
                 floor_report=floor_note,
@@ -3954,17 +3928,15 @@ def _main_impl(argv: list | None = None) -> None:
                 refine=cast("Sequence[dict[str, object]]", sync_notes.get("refine") or ()),
                 never_discussed=_never_note,
                 coda_senza_parole=_coda_senza_parole,
-                title="TIMELINE PRONTA — COSA CONTERRÀ IL VIDEO",
+                cache_dir=CACHE_DIR,
+                stampa_timing=_stampa_timing_dry,
+                avvisa_incertezza=_avvisa_incertezza_dry,
+                log_plain_summary=_log_plain_summary,
+                pulisci_anteprime=_write_boundary_previews,
+                avvisa_verifica=_avvisa_verifica_non_eseguita,
+                rimuovi_timeline=_rimuovi_timeline_non_renderizzata,
+                segna_completata=pipeline_progress.run_completata,
             )
-            log.info("\n" + "=" * 70)
-            log.info(" [DRY-RUN] Timeline generata con successo.")
-            log.info(" Il video NON è stato creato (--dry-run attivo).")
-            log.info("=" * 70)
-            # Come per --preview: la timeline salvata in questa run non ha un
-            # video che la corrisponda. analysis_sync deve fermarsi (exit 2)
-            # invece di confrontarla col video vecchio.
-            _rimuovi_timeline_non_renderizzata()
-            pipeline_progress.run_completata(CACHE_DIR)
             return
 
         # --- Fase 4: Assemblaggio video ---
@@ -4244,88 +4216,30 @@ def _main_impl(argv: list | None = None) -> None:
             ),
         )
 
-        # Anteprima dei confini dubbi: il dubbio nomina DUE istanti e senza il
-        # foglio di controllo la verifica a mano costa trovare quei due punti in
-        # un video da 13 minuti. Si genera dal video FINALE, quindi qui, dopo
-        # l'eventuale riparazione e il controllo frame.
-        _review_items = cast(
-            "list[dict[str, object]]",
-            cast("dict[str, object]", sync_notes.get("anchors") or {}).get("mentions_off")
-            or [],
-        )
-        if _review_items:
-            _write_boundary_previews(
-                args.output_video, _review_items, CACHE_DIR / "review"
-            )
-            # _write_boundary_previews aggiunge la chiave "preview" agli stessi
-            # dict che sono nel report: il report viene riscritto subito dopo
-            # questo blocco, mentre il riepilogo va riscritto qui, altrimenti
-            # --review e la pagina leggibile non vedrebbero le anteprime.
-            # La data NON puo' venire dall'mtime del video: su un rilancio il
-            # vecchio e' ancora li' quando si scrive il riepilogo.
-            scrivi_riepilogo(
-                sync_report,
-                Path(args.output_video),
-                data=time.strftime("%d/%m/%Y"),
-                cache_dir=CACHE_DIR,
-                dry_run=args.dry_run,
-                anteprime=_anteprime,
-            )
-        else:
-            # Nessun dubbio: le anteprime della run precedente non hanno piu'
-            # senso e il report non le cita. Senza questa chiamata restavano
-            # sul disco per sempre (lo stesso accumulo che il batch 19 aveva
-            # coperto solo nel caso "dubbi piu' numerosi").
-            _write_boundary_previews(args.output_video, [], CACHE_DIR / "review")
-
-        # Il report in memoria e' stato ricostruito piu' volte (skip-slides,
-        # dubbi, offset effettivo, riparazioni). Senza questa scrittura
-        # incondizionata, nei run normali senza dubbi quello su disco restava
-        # quello del deck intero scritto a inizio pipeline: il riepilogo
-        # parlava della sequenza mostrata, il JSON no.
-        _save_sync_report(sync_report)
-        # La timeline su disco deve descrivere la sequenza MOSTRATA, non il
-        # deck iniziale: --skip-slides e le riparazioni frame cambiano sia i
-        # tempi sia il numero di slide visualizzato.
-        _starts_finali: list[float] = []
-        _cursore = 0.0
-        for _dur in durations:
-            _starts_finali.append(_cursore)
-            _cursore += float(_dur)
-        try:
-            _save_final_timeline(
-                {},
-                total_duration,
-                sequence=list(zip(slide_ids, _starts_finali, strict=True)),
-            )
-        except OSError as e:
-            log.warning("   Timeline finale non aggiornata (%s).", e)
-
-        # Pulizia cache orfana
-        cleaned = _clean_orphan_cache(active_cache_keys)
-        if cleaned:
-            log.info("🧹 Puliti %d file cache orfani.", cleaned)
-
-        # Riepilogo in parole semplici: è l'ULTIMA cosa che l'utente legge,
-        # così le informazioni pratiche (cosa c'è nel video, cosa dubitare) non
-        # vanno cercate dentro i log tecnici.
-        _log_plain_summary(
-            durations,
-            slide_ids,
-            total_duration,
+        finalizza_run(
+            args,
+            durations=durations,
+            slide_ids=slide_ids,
+            total_duration=total_duration,
+            sync_report=sync_report,
+            sync_notes=sync_notes,
+            anteprime=_anteprime,
+            cache_dir=CACHE_DIR,
+            active_cache_keys=active_cache_keys,
             verdicts=verdicts,
-            frame_check=cast(
-                "dict[str, object] | None", sync_report.get("frame_check")
-            ),
             quality=quality,
             repairs=repairs,
             floor_report=floor_note,
-            anchors=cast("dict[str, object] | None", sync_notes.get("anchors")),
-            refine=cast("Sequence[dict[str, object]]", sync_notes.get("refine") or ()),
             never_discussed=_never_note,
             coda_senza_parole=_coda_senza_parole,
+            salva_report=_save_sync_report,
+            scrivi_riepilogo=_scrivi_riepilogo,
+            scrivi_anteprime=_write_boundary_previews,
+            salva_timeline=_save_final_timeline,
+            pulisci_cache=_clean_orphan_cache,
+            log_plain_summary=_log_plain_summary,
+            segna_completata=pipeline_progress.run_completata,
         )
-        pipeline_progress.run_completata(CACHE_DIR)
 
     finally:
         # Potatura esplicita a fine run. La soglia di 20 scritture dentro

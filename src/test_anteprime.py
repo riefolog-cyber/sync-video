@@ -145,9 +145,9 @@ class TestCacheAnteprime(unittest.TestCase):
     DATO = "data:image/jpeg;base64,AAAA"
 
     def _riusabili(self, dati: object) -> dict[str, tuple[int, int, str]]:
-        import pipeline_verifica
+        from anteprime_cache import riusabili_da_cache
 
-        return pipeline_verifica._riusabili_da_cache(dati)
+        return riusabili_da_cache(dati)
 
     def test_cache_valida_diventa_riusabile(self) -> None:
         dati = {"anteprime": {"1": self.DATO}, "fonti": {"1": [10, 20]}}

@@ -83,11 +83,14 @@ class TestHardwareECache(unittest.TestCase):
         self.assertEqual(relazione.esiti[0].stato, verifica_pc.AVV)
 
     def test_trascrizione_equivalente_ignora_byte_rotto(self) -> None:
+        from pipeline_trascrizione import _trascrizione_equivalente
+
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             (base / "transcript_rotto.json").write_bytes(b'{"params": \xff}')
-            with mock.patch.object(main, "CACHE_DIR", base):
-                self.assertIsNone(main._trascrizione_equivalente("chiave", {}))
+            self.assertIsNone(
+                _trascrizione_equivalente("chiave", {}, cache_dir=base)
+            )
 
     def test_clean_cache_rifiuta_versione_e_frozen_report(self) -> None:
         for extra in ("--version", "--frozen-report"):

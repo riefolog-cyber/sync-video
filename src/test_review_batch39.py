@@ -356,7 +356,14 @@ class TestOrchestrazione(unittest.TestCase):
         main._rimuovi_timeline_non_renderizzata()
         self.assertFalse(timeline.exists())
         sorgente = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
-        self.assertGreaterEqual(sorgente.count("_rimuovi_timeline_non_renderizzata()"), 3)
+        sorgente_finale = (ROOT / "src" / "pipeline_finale.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertGreaterEqual(
+            sorgente.count("_rimuovi_timeline_non_renderizzata()")
+            + sorgente_finale.count("rimuovi_timeline()"),
+            3,
+        )
 
 
 class TestTitoliESintesi(unittest.TestCase):

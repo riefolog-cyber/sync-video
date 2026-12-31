@@ -44,12 +44,12 @@ class TestReportEBlocco(unittest.TestCase):
         self.addCleanup(patch.stop)
 
     def test_report_riscritto_anche_senza_dubbi(self) -> None:
-        testo = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
+        testo = (ROOT / "src" / "pipeline_finale.py").read_text(encoding="utf-8")
         # La timeline finale viene riscritta in mezzo: importa che il report
-        # sia salvat PRIMA della pulizia cache, non che siano righe contigue.
+        # sia salvato PRIMA della pulizia cache, non che siano righe contigue.
         self.assertLess(
-            testo.index("        _save_sync_report(sync_report)"),
-            testo.index("        # Pulizia cache orfana"),
+            testo.index("salva_report(sync_report)"),
+            testo.index("pulisci_cache(active_cache_keys)"),
         )
 
     def test_abort_prima_render_marca_report(self) -> None:
@@ -85,8 +85,8 @@ class TestReportEBlocco(unittest.TestCase):
         blocco.release.assert_called_once_with()
 
     def test_dry_run_pulisce_anteprime(self) -> None:
-        testo = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
-        self.assertIn("_write_boundary_previews(args.output_video, [], CACHE_DIR / \"review\")", testo)
+        testo = (ROOT / "src" / "pipeline_finale.py").read_text(encoding="utf-8")
+        self.assertIn("pulisci_anteprime(args.output_video, [], cache_dir / \"review\")", testo)
 
 
 class TestScriptERobustezza(unittest.TestCase):

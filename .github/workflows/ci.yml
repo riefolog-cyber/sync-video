@@ -336,14 +336,14 @@ jobs:
         run: python -m unittest discover -s src -p "test_*.py"
         timeout-minutes: 50  # sotto il tetto del job (60): il log dice lo step
 
-      - name: Copertura dei test (informativa, non blocca)
-        # Report notturno senza soglia: dice DOVE i test non arrivano.
+      - name: Copertura dei test (soglia 80%)
+        # Report notturno con soglia: dice DOVE i test non arrivano e fallisce
+        # il job se la copertura scende sotto l'80%.
         # Suite VELOCE (SYNC_VIDEO_RUN_SLOW=0): un secondo giro coi test lenti
         # (E2E, modelli veri) non starebbe nel tetto del job e non aggiunge
         # niente alla mappa della copertura.
-        # Non fallisce il job (`|| true`): all'inizio e' una fotografia, non
-        # un cancello. Non e' in controlli.py: la verifica locale resta quella
-        # di sempre, il report si guarda qui una volta al giorno.
+        # Non e' in controlli.py: la verifica locale resta quella di sempre,
+        # il cancello sulla soglia scatta qui una volta al giorno.
         env:
           SYNC_VIDEO_RUN_SLOW: "0"
         # Come ogni step che esegue unittest: il tetto esplicito, cosi' un
@@ -352,8 +352,8 @@ jobs:
         # job (test_review_batch49: la somma dei passi non supera il tetto).
         timeout-minutes: 5
         run: |
-          python -m coverage run --source=src -m unittest discover -s src -p "test_*.py" || true
-          python -m coverage report --show-missing --skip-covered || true
+          python -m coverage run --source=src -m unittest discover -s src -p "test_*.py"
+          python -m coverage report --show-missing --skip-covered --fail-under=80
 
   windows-rapido:
     # La prima installazione vive su Windows (.bat, Program Files, registry,
@@ -361,7 +361,7 @@ jobs:
     # Python per tenere corto il job (le versioni le copre la matrice sopra);
     # gli strumenti di sistema servono al test del PC sano.
     runs-on: windows-latest
-    # 10 (test) + 12 (hardware) + margine per installazione e Tesseract.
+    # 10 (test veloci) + 3 (launcher reale) + 12 (hardware) = 25.
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
@@ -474,8 +474,18 @@ jobs:
           }
 
       - name: Test veloci su Windows
+        # SYNC_VIDEO_FAST=1 salta i launcher reali (lenti): qui resta un solo
+        # test launcher reale nello step successivo, cosi' Windows continua a
+        # coprire .bat e percorsi con spazi senza allungare il job.
+        env:
+          SYNC_VIDEO_FAST: "1"
         run: python -m unittest discover -s src -p "test_*.py"
         timeout-minutes: 10  # sotto il tetto del job (25)
+
+      - name: Test launcher reale su Windows
+        working-directory: src
+        run: python -m unittest test_bat.TestPulisciLezioni.test_esecuzione_rimuove_gli_artefatti_delle_lezioni_senza_toccare_input_e_modelli
+        timeout-minutes: 3  # sotto il tetto del job (25)
 
       # Windows e' l'unica piattaforma supportata: il controllo hardware non
       # puo' girare solo su Ubuntu (batch 46 l'aveva messo li' soltanto).

@@ -81,9 +81,9 @@ def _moduli_controlli() -> set[str]:
 
 
 # Moduli che la CI esegue ma che `controlli.py` non ripete: la copertura e' un
-# report informativo notturno (senza soglia), non un cancello; rilanciare la
-# suite sotto coverage a ogni `controlli.bat` la raddoppierebbe. Se un giorno
-# la copertura entra nei controlli, questa eccezione si toglie.
+# report notturno (ora con soglia 80%), non un passo di `controlli.bat`;
+# rilanciare la suite sotto coverage a ogni `controlli.bat` la raddoppierebbe.
+# Se un giorno la copertura entra nei controlli, questa eccezione si toglie.
 MODULI_SOLO_CI = frozenset({"coverage"})
 
 

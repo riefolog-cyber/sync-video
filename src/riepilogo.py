@@ -26,6 +26,7 @@ from urllib.parse import quote
 
 import tema
 import ui
+from anteprime_cache import anteprime_valide as _anteprime_valide
 from config import atomic_write_text, log, ultime_righe
 from numeri_json import float_sicuro, intero_sicuro, numero_finito
 from pipeline_report import SCHEMA_REPORT, TempiPerFase, format_time
@@ -817,35 +818,6 @@ def _esc_attr(valore: object) -> str:
 # Le anteprime delle slide viaggiano DENTRO la pagina come data URI: si
 # accetta solo un'immagine bitmap in base64 (niente SVG, che puo' portare
 # script, e niente schemi eseguibili), con un tetto di lunghezza per voce.
-_ANTEPRIMA_RE = re.compile(r"^data:image/(?:png|jpeg);base64,[A-Za-z0-9+/=]+$")
-_ANTEPRIMA_MAX_LEN = 200_000
-
-
-def _anteprime_valide(valore: object) -> dict[int, str]:
-    """Solo anteprime ``data:image/...;base64`` con chiave intera positiva."""
-    if not isinstance(valore, Mapping):
-        return {}
-    fuori: dict[int, str] = {}
-    for chiave, dato in valore.items():
-        if isinstance(chiave, bool):
-            continue
-        if isinstance(chiave, int):
-            numero = chiave
-        elif isinstance(chiave, str) and chiave.strip().isdigit():
-            numero = int(chiave.strip())
-        else:
-            continue
-        if numero <= 0:
-            continue
-        if (
-            isinstance(dato, str)
-            and len(dato) <= _ANTEPRIMA_MAX_LEN
-            and _ANTEPRIMA_RE.match(dato)
-        ):
-            fuori[numero] = dato
-    return fuori
-
-
 # Caratteri che non possono stare in un href costruito dal nome del video:
 # `:` (uno schema, es. `javascript:`), i separatori di percorso, gli apici, `#`,
 # `?` e `%`. Un frozenset si confronta con la stringa senza costruire set.
