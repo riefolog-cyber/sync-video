@@ -133,6 +133,14 @@ class TestSaveFinalTimeline(_CacheTemp):
 
         self.assertFalse(vecchia.exists(), "la timeline vecchia non deve sopravvivere")
 
+    def test_durata_non_valida_diventa_errore_os_e_rimuove_il_file(self) -> None:
+        vecchia = self.base / "timeline_finale.json"
+        vecchia.write_text('[{"slide": 1}]', encoding="utf-8")
+        with self.assertRaises(OSError) as ctx:
+            save_final_timeline({1: 0.0}, total_duration=float("nan"), cache_dir=self.base)
+        self.assertIn("timeline non valida", str(ctx.exception))
+        self.assertFalse(vecchia.exists())
+
     def test_errore_di_scrittura_senza_file_vecchio(self) -> None:
         with (
             mock.patch("pipeline_cache.atomic_write_text", side_effect=OSError("disco pieno")),
@@ -305,7 +313,6 @@ class TestShimMainCompatibile(_CacheTemp):
             "_file_hash",
             "_load_cache",
             "_save_cache",
-            "_save_final_timeline",
             "_save_sync_report",
             "_print_timing",
             "_append_timing_history",

@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
+import json
 import sys
 import tempfile
 import unittest
@@ -125,6 +128,58 @@ class TestRigaBaseline(unittest.TestCase):
         self.assertEqual(
             riga_baseline.confronto(vecchia, vecchia), []
         )
+
+    def test_cli_scrive_e_confronta_la_tabella(self) -> None:
+        tabella = (
+            "| data | slide | ancore | durata minima | fiducia | dubbi |\n"
+            "|---|---|---|---|---|---|\n"
+            "| 30/12/2026 | 1 | 0 | 45s | STIMATA | 0 |\n"
+        )
+        report = {
+            "segments": [{"slide": 1, "duration": 30.0}],
+            "anchors": {"transitions": 1, "anchored": 1, "mentions_off": []},
+            "sorgenti": {"pdf": "presentazione.pdf", "audio": "podcast.m4a"},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            cache = base / "cache"
+            cache.mkdir()
+            (cache / "sync_report.json").write_text(json.dumps(report), encoding="utf-8")
+            documento = base / "verifica.md"
+            documento.write_text(tabella, encoding="utf-8")
+            stdout = io.StringIO()
+            with (
+                mock.patch.object(riga_baseline, "CACHE_DIR", cache),
+                contextlib.redirect_stdout(stdout),
+            ):
+                codice = riga_baseline.main(
+                    [
+                        "--data",
+                        "31/12/2026",
+                        "--scrivi",
+                        str(documento),
+                        "--confronta",
+                        str(documento),
+                    ]
+                )
+            self.assertEqual(codice, 0)
+            testo = documento.read_text(encoding="utf-8")
+            self.assertIn("| 31/12/2026 | 1 | 1/1 | 30s | ALTO | 0 |", testo)
+            self.assertIn("| 30/12/2026 | 1 | 0 | 45s | STIMATA | 0 |", testo)
+            uscita = stdout.getvalue()
+            self.assertIn("Confronto con l'ultima baseline (30/12/2026)", uscita)
+            self.assertIn("durata minima: 45s -> 30s (-15s)", uscita)
+
+    def test_cli_senza_report_esce_con_uno(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            stdout = io.StringIO()
+            with (
+                mock.patch.object(riga_baseline, "CACHE_DIR", Path(tmp)),
+                contextlib.redirect_stdout(stdout),
+            ):
+                codice = riga_baseline.main([])
+        self.assertEqual(codice, 1)
+        self.assertIn("Nessun report da leggere", stdout.getvalue())
 
 
 class TestAnalysisSync(unittest.TestCase):

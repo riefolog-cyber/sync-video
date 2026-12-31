@@ -131,12 +131,14 @@ def save_final_timeline(
                 )
                 entries.append({"slide": s, "start": round(float(timeline[s]), 3), "end": round(float(end), 3)})
         atomic_write_text(path, json.dumps(entries, ensure_ascii=False, allow_nan=False))
-    except (OSError, ValueError, TypeError, OverflowError):
+    except (OSError, ValueError, TypeError, OverflowError) as e:
         # Contratto: se la scrittura fallisce il file precedente viene RIMOSSO,
-        # e i dati non validi non propagano lasciando una timeline stale.
+        # e i dati non validi restano un errore OSError per i chiamanti.
         with contextlib.suppress(OSError):
             path.unlink(missing_ok=True)
-        raise
+        if isinstance(e, OSError):
+            raise
+        raise OSError(f"timeline non valida: {e}") from e
     log.info("   Timeline finale salvata in cache per la verifica (timeline_finale.json).")
 
 

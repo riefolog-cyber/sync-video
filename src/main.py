@@ -278,9 +278,6 @@ from pipeline_trascrizione import (
     _trascrizione_equivalente as _trascrizione_equivalente_impl,
 )
 from pipeline_trascrizione_fase import (
-    EsitoTrascrizione,
-)
-from pipeline_trascrizione_fase import (
     carica_o_trascrivi as _carica_o_trascrivi_impl,
 )
 from pipeline_trascrizione_fase import (
@@ -360,23 +357,6 @@ from video import (
 # i test fanno `main.CACHE_DIR = tmpdir` e devono vedere il cambio
 # (gli alias puri puntavano a config.CACHE_DIR, che non cambia).
 # =====================================================================
-
-def _save_final_timeline(
-    timeline: dict[int, float],
-    total_duration: float,
-    *,
-    sequence: Sequence[tuple[int, float]] | None = None,
-) -> None:
-    """Wrapper shim: vedi pipeline_cache.save_final_timeline (inietta CACHE_DIR)."""
-    try:
-        _save_final_timeline_impl(timeline, total_duration, cache_dir=CACHE_DIR, sequence=sequence)
-    except OSError:
-        raise
-    except (ValueError, TypeError, OverflowError) as e:
-        # Il contratto dei chiamanti e' `except OSError`: un dato non valido
-        # non deve sfuggire come crash.
-        raise OSError(f"timeline non valida: {e}") from e
-
 
 def _save_sync_report(report: dict[str, object]) -> bool:
     """Scrive il report e restituisce True solo se l'operazione e' riuscita.
@@ -1409,9 +1389,8 @@ def _rigenera_accessori(output_path: str | Path, *, cache_dir: Path | None = Non
 
 
 # Corpi spostati in pipeline_cache.py / pipeline_report.py (re-export shim
-# sopra): _save_final_timeline, _save_sync_report, _file_hash, _load_cache,
-# _save_cache, _format_time, _print_timing, _append_timing_history,
-# _slide_list_text.
+# sopra): _save_sync_report, _file_hash, _load_cache, _save_cache,
+# _format_time, _print_timing, _append_timing_history, _slide_list_text.
 
 
 def _print_timing(
@@ -1516,46 +1495,6 @@ def _frame_check_video(
 
 # (Corpi in pipeline_review, re-esportati sopra con gli import.)
 
-
-
-# =====================================================================
-# CACHE TRASCRIZIONE (chiavi e parametri in pipeline_trascrizione.py)
-# =====================================================================
-
-def _carica_o_trascrivi(
-    args: Any,
-    *,
-    audio_path: Path,
-    audio_hash: str,
-    num_slides: int,
-    total_duration: float,
-    cache_key_transcript: str,
-    cache_key_transcript_gap: str,
-    chiave_trascrizione_equivalente: str | None,
-    chiave_parole_effettiva: str,
-) -> EsitoTrascrizione:
-    """Wrapper shim: vedi pipeline_trascrizione_fase.carica_o_trascrivi.
-
-    Inietta i riferimenti di main (cache, transcribe_audio, avvisi): i patch
-    dei test su main.* continuano a valere.
-    """
-    return _carica_o_trascrivi_impl(
-        args,
-        audio_path=audio_path,
-        audio_hash=audio_hash,
-        num_slides=num_slides,
-        total_duration=total_duration,
-        cache_key_transcript=cache_key_transcript,
-        cache_key_transcript_gap=cache_key_transcript_gap,
-        chiave_trascrizione_equivalente=chiave_trascrizione_equivalente,
-        chiave_parole_effettiva=chiave_parole_effettiva,
-        load_cache=_load_cache,
-        save_cache=_save_cache,
-        transcribe_audio=transcribe_audio,
-        spiega_rifatta=partial(_spiega_trascrizione_rifatta_impl, cache_dir=CACHE_DIR),
-        avviso_materiale_poco_denso=_avviso_materiale_poco_denso,
-        transcript_params=_transcript_params,
-    )
 
 
 def _compare_transcript_alignment(
@@ -2447,7 +2386,7 @@ def _main_impl(argv: list | None = None) -> None:
 
         # Impronte delle zone cieche gia' ritrascritte e origine della
         # trascrizione: arrivano dalla fase estratta qui sotto.
-        _esito_trascrizione = _carica_o_trascrivi(
+        _esito_trascrizione = _carica_o_trascrivi_impl(
             args,
             audio_path=audio_path,
             audio_hash=audio_hash,
@@ -2457,6 +2396,12 @@ def _main_impl(argv: list | None = None) -> None:
             cache_key_transcript_gap=cache_key_transcript_gap,
             chiave_trascrizione_equivalente=_chiave_trascrizione_equivalente,
             chiave_parole_effettiva=chiave_parole_effettiva,
+            load_cache=_load_cache,
+            save_cache=_save_cache,
+            transcribe_audio=transcribe_audio,
+            spiega_rifatta=partial(_spiega_trascrizione_rifatta_impl, cache_dir=CACHE_DIR),
+            avviso_materiale_poco_denso=_avviso_materiale_poco_denso,
+            transcript_params=_transcript_params,
         )
         transcript = _esito_trascrizione.transcript
         words_raw = _esito_trascrizione.words_raw
@@ -3431,7 +3376,7 @@ def _main_impl(argv: list | None = None) -> None:
         # run precedente, generando falsi mismatch. Viene sovrascritto a ogni
         # run con gli start/end validati.
         try:
-            _save_final_timeline(timeline, total_duration)
+            _save_final_timeline_impl(timeline, total_duration, cache_dir=CACHE_DIR)
         except OSError as e:
             # Il file vecchio è già stato rimosso da save_final_timeline: senza
             # timeline vera la verifica post-run si ferma invece di confrontare
@@ -4062,9 +4007,10 @@ def _main_impl(argv: list | None = None) -> None:
                         _starts_riparati.append(_cursore_riparato)
                         _cursore_riparato += float(_dur)
                     try:
-                        _save_final_timeline(
+                        _save_final_timeline_impl(
                             {},
                             total_duration,
+                            cache_dir=CACHE_DIR,
                             sequence=list(zip(slide_ids, _starts_riparati, strict=True)),
                         )
                     except OSError as e:
@@ -4192,7 +4138,7 @@ def _main_impl(argv: list | None = None) -> None:
             salva_report=_save_sync_report,
             scrivi_riepilogo=_scrivi_riepilogo,
             scrivi_anteprime=_write_boundary_previews,
-            salva_timeline=_save_final_timeline,
+            salva_timeline=partial(_save_final_timeline_impl, cache_dir=CACHE_DIR),
             pulisci_cache=partial(_clean_orphan_cache_impl, cache_dir=CACHE_DIR),
             log_plain_summary=_log_plain_summary,
             segna_completata=pipeline_progress.run_completata,
