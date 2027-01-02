@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from config import atomic_write_text, log, ultime_righe
+from numeri_json import intero_sicuro
 from numeri_json import numero_finito as _numero_finito
 from pipeline_report import format_time
 
@@ -182,8 +183,10 @@ def fase_completata(cache_dir: Path, fase: str, secondi: float) -> None:
     """Salva il tempo della fase e aggiorna la stima che resta."""
     dati = leggi_checkpoint(cache_dir) or inizia_run(cache_dir)
     etichetta = FASI.get(fase, (fase, ""))[0]
-    indice = int(dati.get("fase_indice") or 0)
-    totale = int(dati.get("totale_fasi") or 4)
+    indice = max(0, intero_sicuro(dati.get("fase_indice"), 0, stringhe=True))
+    totale = intero_sicuro(dati.get("totale_fasi"), 4, stringhe=True)
+    if totale <= 0:
+        totale = 4
     tempi = dati.get("tempi")
     tempi = dict(tempi) if isinstance(tempi, dict) else {}
     secondi_valore = _numero_finito(secondi)
@@ -197,6 +200,8 @@ def fase_completata(cache_dir: Path, fase: str, secondi: float) -> None:
         {
             "fase": None,
             "fase_etichetta": etichetta,
+            "fase_indice": indice,
+            "totale_fasi": totale,
             "tempi": tempi,
             "stima_rimanente": round(rimanente, 1) if rimanente is not None else None,
         }

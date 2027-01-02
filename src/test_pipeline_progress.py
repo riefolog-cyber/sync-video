@@ -158,6 +158,35 @@ class TestStima(unittest.TestCase):
                 assert dati is not None
                 self.assertIsNone(dati["stima_rimanente"])
 
+    def test_checkpoint_con_indici_sporchi(self) -> None:
+        sporchi = [("x", "y"), (float("inf"), float("nan")), ({"a": 1}, [1])]
+        for indice, totale in sporchi:
+            with self.subTest(indice=indice, totale=totale), tempfile.TemporaryDirectory() as tmp:
+                cache = Path(tmp)
+                (cache / "run_progress.json").write_text(
+                    json.dumps(
+                        {"stato": "in_corso", "fase_indice": indice, "totale_fasi": totale}
+                    ),
+                    encoding="utf-8",
+                )
+                with self.assertLogs("slide2video", level="INFO") as logs:
+                    pipeline_progress.fase_completata(cache, "ocr", 1.0)
+                self.assertIn("Slide e OCR completata", "\n".join(logs.output))
+                dati = pipeline_progress.leggi_checkpoint(cache)
+                assert dati is not None
+                self.assertEqual(dati["tempi"]["ocr"], 1.0)
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            (cache / "run_progress.json").write_text(
+                json.dumps(
+                    {"stato": "in_corso", "fase_indice": "2", "totale_fasi": "4"}
+                ),
+                encoding="utf-8",
+            )
+            with self.assertLogs("slide2video", level="INFO") as logs:
+                pipeline_progress.fase_completata(cache, "ocr", 1.0)
+            self.assertIn("Fase 2/4: Slide e OCR", "\n".join(logs.output))
+
     def test_fase_completata_con_intero_enorme(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             cache = Path(tmp)
